@@ -533,6 +533,10 @@ pub(crate) fn source_note(text: &str, kind: &str, count: usize, note: String) ->
             "{note} Mình chưa xác minh được hạn đăng ký. Bạn xem ngày hết hạn trong tin gốc nhé."
         );
     }
+    // A request taken for a question must not look done.
+    if kind == "unsupported" && crate::command::names_an_action(text) {
+        return "Câu này mình chưa trả lời được. Nếu bạn cần mình làm giúp thì nhắn thẳng nhé, ví dụ “dời Toán sang thứ sáu”. Lịch của bạn vẫn giữ nguyên.".into();
+    }
     if count == 0 {
         return note;
     }

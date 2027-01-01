@@ -17,13 +17,7 @@
       "value": "Hệ quản trị cơ sở dữ liệu"
     }
   ],
-  "kiem bai dang tuyen cong tac vien ben muc tin tuc di": [
-    {
-      "targets": [],
-      "title": "dang tuyen cong tac vien",
-      "tool": "find_news"
-    }
-  ],
+  "kiem bai dang tuyen cong tac vien ben muc tin tuc di": [],
   "Mình cần file bảng phân phối chuẩn, tìm trong Thống kê toán học giúp nhé.": [
     {
       "targets": [],
@@ -168,5 +162,6 @@
       "title": "ôn chương tích phân",
       "tool": "add_task"
     }
-  ]
+  ],
+  "cho xem lịch thi cái": []
 }

@@ -1,5 +1,5 @@
 use super::{
-    Act, Blank, Card, Kind, Reply, Thing, World, available, flat, matching, question, read,
+    Act, Blank, Card, Kind, Reply, Thing, World, ask, available, flat, matching, question, read,
     refuse::{self, is},
     understand,
 };
@@ -494,6 +494,10 @@ pub(super) fn refine(text: &str, card: &Card, world: &World) -> Reply {
         .is_match(&f)
         || words.last().is_some_and(|w| w == "hả" || w == "ha" && words.len() > 1)
     {
+        return Reply::Nothing;
+    }
+    // "Mai học phòng nào" is no name for the new task on the card.
+    if ask::asks(text, world) {
         return Reply::Nothing;
     }
     let mut c = card.clone();

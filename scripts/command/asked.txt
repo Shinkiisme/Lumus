@@ -1,0 +1,804 @@
+question	mai học gì
+question	mai có học không
+question	tuần này có deadline nào
+question	tuần này còn bài nào chưa nộp
+question	deadline gần nhất là gì
+question	deadline sắp tới
+question	bài tập sắp hết hạn
+question	lịch thi
+question	lịch thi của mình
+question	xem lịch thi
+question	cho xem lịch thi giữa kỳ
+question	lịch học tuần sau
+question	lịch tuần này thế nào
+question	xem lịch tuần sau
+question	có lịch thi chưa
+question	thi mạng máy tính phòng nào
+question	mạng máy tính học phòng nào
+question	phòng học mạng máy tính
+question	chiều nay rảnh không
+question	thứ sáu này rảnh lúc nào
+question	hôm nay có gì
+question	hôm nay cần làm gì
+question	có tin gì mới không
+question	có thông báo gì mới từ trường
+question	tin học phí
+question	thông báo học phí
+question	có tin học phí tuần này không
+question	trường có thông báo nghỉ tết chưa
+question	tết này nghỉ từ ngày nào
+question	có lịch nghỉ tết chưa
+question	tuần sau có nghỉ buổi nào không
+question	buổi nào bị nghỉ tuần này
+question	môn nào đổi phòng
+question	có môn nào dời lịch không
+question	thầy có dời buổi mạng không
+question	buổi mạng hôm nay có dời không
+question	buổi bơi mai nghỉ hả
+question	mai được nghỉ à
+question	mai nghỉ học đúng không
+question	mình đã nộp bài lab chưa
+question	bài nào nộp rồi
+question	bài nào chưa xong
+question	việc nào xong rồi
+question	mình đã xong mấy bài
+question	còn mấy bài chưa xong
+question	tài liệu môn mạng máy tính
+question	tài liệu mới của môn mạng
+question	có tài liệu mới không
+question	slide mạng máy tính có chưa
+question	thầy up slide chưa
+question	tài liệu chương 3 xác suất ở đâu
+question	nộp bài ở đâu
+question	nộp lab ở đâu
+question	bài này nộp ở đâu
+question	bài này nộp chỗ nào
+question	bài này cần nộp gì
+question	yêu cầu bài này là gì
+question	bài này hạn khi nào
+question	hạn nộp bài này
+question	bài này còn bao lâu
+question	còn bao nhiêu ngày nữa thi
+question	còn bao lâu nữa tới hạn đồ án
+question	môn này mấy tín chỉ
+question	mấy giờ học xong
+question	mấy giờ tan học
+question	chiều nay mấy giờ học
+question	giờ này học môn gì
+question	đang học môn gì
+question	buổi tiếp theo
+question	buổi học tiếp theo ở đâu
+question	nhắc trước mấy tiếng vậy
+question	lumus nhắc mình trước bao lâu
+question	giờ yên lặng là từ mấy giờ
+question	có nhắc bài này không
+question	bài này có được nhắc không
+question	đang bật nhắc không
+question	sao không thấy nhắc
+question	sao lịch mình trống
+question	sao môn bơi biến mất rồi
+question	đổi giờ học thì làm sao
+question	làm sao để dời buổi học
+question	làm thế nào để thêm việc
+question	cách thêm việc
+question	cách đổi nền tối
+question	cách tắt thông báo
+question	muốn hoàn tác thì làm sao
+question	hướng dẫn nộp bài
+question	có đổi nền tối được không
+question	lumus có nền tối không
+question	app có dark mode ko
+question	lumus làm được gì
+question	bạn làm được gì
+question	bạn có thể dời lịch không
+question	bạn có thêm việc được không
+question	thêm việc được không
+question	xoá việc được không
+question	dời lịch được không
+question	mở cài đặt ở đâu
+question	cài đặt ở chỗ nào
+question	tin trường nằm ở đâu
+question	mình vừa đổi gì vậy
+question	mình đã dời buổi nào
+question	mình dời buổi mạng qua ngày nào rồi
+question	nãy thêm việc gì vậy
+question	việc mình thêm hôm qua đâu rồi
+question	nghỉ buổi bơi có sao không
+question	nghỉ mấy buổi thì bị cấm thi
+question	mình có nên nghỉ buổi mai không
+question	có nên dời buổi mạng không
+question	dời buổi mạng qua thứ năm có trùng không
+question	thứ năm có trống để dời buổi mạng không
+question	dời qua thứ sáu có bị trùng lịch không
+question	học bù khi nào
+question	có học bù không
+question	lịch học bù môn mạng
+question	môn mạng học bù hôm nào
+question	thi cuối kỳ xác suất ngày mấy
+question	bao giờ thi
+question	bao giờ có điểm
+question	có điểm chưa
+question	xem điểm
+question	điểm xác suất
+question	tuần này học mấy buổi
+question	tuần sau học những môn nào
+question	môn nào học nhiều nhất
+question	thứ 2 học gì
+question	thu 2 hoc gi
+question	mai hoc phong nao
+question	tuan nay co bai nao can nop
+question	bai nao chua nop
+question	deadline tuan nay
+question	lich thi cuoi ky
+question	con may bai chua lam
+question	co thong bao gi moi k
+question	mai co nghi khong
+question	mai nghi ha
+question	slide mang co chua
+question	nop bai o dau
+question	chieu nay hoc may gio
+question	bài nào đang nháp
+question	nhóm đồ án của mình có ai
+question	ai dạy môn mạng
+question	giáo viên môn mạng là ai
+question	email thầy dạy mạng
+question	có bài nhóm nào không
+question	tìm phòng học mạng máy tính
+question	tìm deadline môn mạng
+question	tìm lịch thi xác suất
+question	kiểm tra xem mai có học không
+question	kiểm tra giúp mình tuần này có deadline nào
+question	coi giúp mình mai học gì
+question	coi dùm mai có lịch gì
+question	cho mình biết lịch tuần sau
+question	cho mình xem deadline tuần này
+question	nói mình nghe hôm nay có gì
+question	liệt kê deadline tuần này
+question	tóm tắt tuần này
+question	tóm tắt tin học phí
+question	đồ án hạn chừng nào
+question	chừng nào nộp đồ án
+question	chừng nào thi xác suất
+question	buổi này phòng nào
+question	buổi này học tới mấy giờ
+question	buổi này có dời không
+question	buổi này ai dạy
+question	trường có đổi lịch thi không
+question	có đổi phòng thi không
+question	lịch thi có thay đổi gì không
+question	có ai đổi lịch thi chưa
+question	thi xong chưa
+question	học phí đóng khi nào
+question	hạn đóng học phí
+question	đăng ký môn khi nào
+question	bao giờ đăng ký học phần
+question	tìm tin về học bổng
+question	có học bổng nào không
+question	học bổng mới nhất
+question	tin đăng hôm nay
+undo	hoàn tác giúp mình được không
+undo	bạn hoàn tác lại giùm được chứ
+undo	trả lại như cũ giúp mình với được không
+undo	undo giup minh dc ko
+undo	quay lại như lúc nãy giùm mình nhé
+cancel_lesson	lớp vi sinh chiều nay nghỉ, thầy mới nhắn
+cancel_lesson	cô báo mai nghỉ tiết kinh tế lượng rồi
+cancel_lesson	hoá hữu cơ sáng thứ hai được nghỉ, lớp trưởng mới báo
+cancel_lesson	thay moi bao t6 nghi lop ve ky thuat
+cancel_lesson	bữa nay thầy bận nên lớp luật nghỉ nha
+move_lesson	phòng học triết tuần này là C12 chứ không phải C21
+move_lesson	lớp đại số giờ học ở B305 rồi
+move_lesson	tiết sinh học đổi xuống phòng A4
+move_lesson	kinh te vi mo hoc 9h chu k phai 7h
+change_exam	giờ thi hoá mới là 9h30
+change_exam	phòng thi triết không phải D2 mà là D5
+change_exam	thi vật lý dời qua 15/1 rồi, trường mới báo
+mark_done	báo cáo thực tập mình gửi cô từ hôm qua rồi
+mark_done	cái slide nhóm xong rồi đó
+mark_undone	chuyển bài tiểu luận về chưa xong, mình còn thiếu một phần
+mark_undone	cho bài lab về lại chưa làm, mình cần sửa tiếp
+remind_before	mai có tiết nào không, có thì nhắc trước 20 phút
+remind_before	tuần này môn nào còn bài thì nhắc mình trước một ngày
+cancel_lesson	tuần sau còn lớp nào thì nghỉ hết
+set_due	bài nào chưa có giờ thì đặt 9h tối hết đi
+set_due	việc nào trễ rồi thì dời qua thứ hai giúp mình
+question	Chiều nay mình học môn gì, ở phòng nào?
+question	Thứ hai tuần sau có tiết buổi sáng không?
+question	Lịch thi cuối kỳ của mình gồm những môn nào?
+question	Môn nào thi sớm nhất trong đợt cuối kỳ?
+question	Báo cáo Wireshark hạn nộp là mấy giờ?
+question	Tiểu luận lạm phát còn bao nhiêu ngày nữa tới hạn?
+question	Phòng thi Mạng máy tính là phòng nào vậy?
+question	Trong tuần này còn bài nào chưa nộp?
+question	Từ giờ đến ngày 10/1 mình có việc riêng gì?
+question	Buổi tập văn nghệ khoa bắt đầu lúc mấy giờ?
+question	Lần khám răng của mình rơi vào thứ mấy?
+question	Hai môn Hoá và Kinh tế chính trị học cùng ngày phải không?
+question	Trường có thông báo nghỉ lễ nào mới không?
+question	Có tin gì từ phòng đào tạo về lịch thi lại không?
+question	Buổi Xác suất nào bị dời trong tháng này không?
+question	Thầy Mạng máy tính có báo nghỉ buổi nào chưa?
+question	Lịch thi giữa kỳ Xác suất có đổi so với lúc đầu không?
+question	Mình đã đánh dấu xong bài tập quan hệ tương đương chưa?
+question	Lúc nãy mình vừa nhờ bạn đổi cái gì vậy?
+question	Tuần trước mình có xoá việc nào không?
+question	Nếu dời khám răng sang thứ bảy kế thì có đụng lịch bơi không?
+question	Giả sử lớp Cấu trúc rời rạc học bù chiều thứ ba thì có trùng Hoá không?
+question	Nhắc nhở cho deadline Lab 4 đang được đặt lúc mấy giờ?
+question	Giờ yên lặng hiện tại là từ mấy giờ đến mấy giờ?
+question	Làm sao để thêm một việc cá nhân vào app?
+question	Muốn hoàn tác một thay đổi thì mình phải bấm vào đâu?
+question	App này giúp được những việc gì cho sinh viên?
+question	Bạn lấy lịch học của mình từ đâu ra thế?
+question	Nghỉ một buổi Bơi lội thì app có tự trừ vào số buổi vắng không?
+question	Khi giảng viên đổi phòng, app có tự cập nhật không?
+question	Dữ liệu của mình có bị xoá nếu đăng xuất không?
+question	Mình nộp phúc trình chuẩn độ trễ một ngày thì có bị sao không?
+question	Đồ án cờ caro làm nhóm hay làm một mình?
+question	Hôm nay còn phải nộp gì nữa không?
+question	Sau buổi Anh văn ngày mai mình rảnh bao lâu trước tiết kế tiếp?
+question	Thi vấn đáp Anh văn nằm trong giờ học bình thường đúng không?
+question	mai học gì
+question	phòng thi Hoá
+question	hạn Lab 4
+question	thi XSTK ngày nào
+question	deadline gần nhất
+question	lịch tuần sau
+question	nay nghỉ không
+question	tiểu luận nộp chưa
+question	Anh văn phòng mấy
+question	khi nào thi MMT
+question	còn mấy bài
+question	lịch khám răng
+question	có dời lịch không
+question	bơi mấy giờ
+question	việc đã xoá
+question	nhắc lúc mấy giờ
+question	môn nào đổi phòng
+question	giờ thi CTRR
+question	tin trường mới nhất
+question	cuối tuần rảnh không
+question	quiz Unit 6 chưa
+question	thẻ xe buýt
+question	chiều thứ ba
+question	nền tối ở đâu
+question	hoàn tác kiểu gì
+question	tuần này nộp gì
+question	lịch vấn đáp
+question	mai hc phòng nào z
+question	ê t còn dl nào chưa nộp k
+question	cô av có cho nghỉ hông á
+question	thi xs cuối kì phòng j v
+question	bài wireshark bao h hết hạn z trời
+question	tuần sau t rảnh bữa nào hỉ
+question	lthdt mai hc tới mấy h lận
+question	ủa ctrr thi ngày mấy z
+question	có ai dời lịch thi mmt chưa hay vẫn y cũ
+question	nãy giờ m đổi gì trong lịch t r
+question	cái lab4 t tick xong chưa ta
+question	app m biết làm mấy trò j
+question	llm hc ở đâu dọ
+question	trường mình nghỉ tết tây mấy bữa z
+question	đổi phòng thì t coi ở đâu
+question	sao hqua t k thấy nhắc j hết trơn z
+question	hoá 1 có dời qua tuần khác k hay vẫn t3
+question	bộ deadline tiểu luận bị dời rồi hả
+question	h mà nghỉ buổi bơi thì có sao hong ta
+question	chieu nay hoc may gio
+question	thu 6 tuan sau co mon gi
+question	deadline do an co caro la ngay nao
+question	minh con viec gi trong ngay mai
+question	thi cuoi ky hoa o phong nao vay
+question	lich thi co thay doi gi khong
+question	mon mang may tinh tuan nay co nghi ko
+question	bai tap bien ngau nhien nop truoc may gio
+question	toi da them viec kham rang vao ngay nao
+question	sang thu bay hoc boi o dau
+question	phong G301 la mon gi
+question	co thong bao nao ve hoc phi khong
+question	truoc khi thi xstk con may buoi hoc
+question	neu doi lich tap van nghe sang t3 thi co trung mon nao khong
+question	vua roi ban da huy nhac nho nao
+question	cach danh dau mot bai da nop la gi
+question	app co nhac truoc gio thi bao lau
+question	t7 nay ranh buoi chieu ko
+question	ngay 15/1 co nhung gi
+question	tuan thi bat dau tu hom nao
+question	lich hom qua minh sua co luu chua
+question	thay doi phong hoc cua lthdt la tu khi nao
+question	cho mình hỏi cái, mai mấy giờ vô lớp vậy
+question	ủa mà thứ bảy này có đi bơi không ta
+question	nè, cái hạn nộp chuẩn độ là bữa nào á
+question	à khoan, phòng Xác suất là E mấy nhỉ
+question	coi giùm mình tuần sau thi cái gì với
+question	hình như thầy có đổi phòng rồi đúng không
+question	mình quên mất rồi, tập văn nghệ là tối thứ mấy
+question	ờ thì cái tiểu luận đó nộp chưa ta
+question	bạn ơi hồi nãy bạn làm gì với lịch của mình thế
+question	nghe đồn mai trường cho nghỉ, có thiệt không
+question	tui hổng nhớ nữa, đã đặt nhắc cho buổi khám răng chưa
+question	rồi nếu mà lỡ xoá nhầm việc thì có lấy lại được hông
+question	cái vụ dời thi giữa kỳ á, có thông báo chính thức chưa
+question	để coi, từ đây tới thi Mạng còn bao lâu nữa ha
+question	mà nè, bật nền tối thì có đỡ hao pin không
+question	ý là bài nào gấp nhất bây giờ
+question	chiều mai học xong là mấy giờ được về vậy
+question	có môn nào học ở dãy E không bạn
+question	đánh dấu xong rồi thì nó biến đi đâu vậy
+question	thêm việc bằng giọng nói được không hay phải gõ, hỏi cho biết thôi
+question	hom nay t5 dung khong, co nop gi ko
+question	con bai nao qua han chua lam
+question	mon nao nghi nhieu nhat roi
+question	mà thầy xstk có cho đổi nhóm thi k ta, app có tin j hong
+question	Danh sách những thay đổi mình đã làm hôm nay gồm những gì?
+question	ai đổi phòng
+question	xong bài nào rồi
+question	Môn Kinh tế chính trị tuần này có buổi nào không?
+question	Bạn có đọc được thời khoá biểu từ ảnh chụp không?
+question	Hạn gia hạn thẻ xe buýt của mình là bữa nào?
+question	Giữa Anh văn và Hoá, môn nào thi cuối trước?
+question	phòng học bù
+question	dời thi chưa
+question	nay có gì mới
+question	tuan nay truong co thong bao nghi mon nao ko
+question	lich nop bai thang 1 gom nhung gi
+question	mon roi rac tuan sau hoc ngay may
+question	app nhac deadline bang cach nao
+question	mai cóa phải nộp j k á
+question	thi giữa kì xs còn nhiu ngày nữa v
+question	ủa phòng I44 là học môn chi
+question	t đặt giờ yên lặng chưa ha
+question	cho hỏi chút, sáng thứ hai mấy giờ vô học vậy ta
+question	mà cái hạn tiểu luận có ai dời chưa hay vẫn ngày mười một
+question	tui đang tính coi chiều thứ tư tuần sau có trống không
+question	nhắc mới nhớ, khi nào thì thi vấn đáp ha
+request	Dời buổi Xác suất chiều nay sang chiều thứ sáu tuần sau.
+request	Huỷ tiết Anh văn ngày mai trong lịch của mình.
+request	Đổi phòng Mạng máy tính ngày 6/1 thành E405.
+request	Chuyển giờ thi cuối kỳ Cấu trúc rời rạc sang 13:30.
+request	Đánh dấu Quiz Unit 6 là đã làm xong.
+request	Thêm việc mua giáo trình Hoá vào sáng thứ hai.
+request	Xoá việc tập văn nghệ khoa khỏi danh sách.
+request	Đặt nhắc mình trước hạn Wireshark một ngày.
+request	Bật giờ yên lặng từ 23 giờ đến 6 giờ sáng.
+request	Chuyển ứng dụng sang giao diện tối.
+request	Hoàn tác thay đổi vừa rồi.
+request	Gia hạn tiểu luận lạm phát tới ngày 14/1 trên lịch giúp mình.
+request	Thêm deadline bài viết Anh văn, hạn 20 giờ ngày 9/1.
+request	Bỏ dấu hoàn thành ở bài tập quan hệ tương đương, mình chưa nộp.
+request	Lùi lịch khám răng xuống 17 giờ cùng ngày.
+request	Cập nhật ngày thi vấn đáp Anh văn thành 22/1.
+request	Buổi Hoá ngày 12/1 nghỉ, ghi nhận giúp mình.
+request	Tắt nhắc nhở cho mấy buổi học bơi.
+request	Ghi thêm buổi học bù Cấu trúc rời rạc chiều thứ bảy 9/1 ở G302.
+request	Phiền bạn sửa hạn đồ án cờ caro thành ngày 23/1 được không?
+request	Bạn có thể chuyển việc gia hạn thẻ xe buýt sang thứ hai giúp mình không?
+request	Mình nhờ bạn đổi phòng thi Hoá sang C54 được chứ?
+request	Lab 4 mình nộp hồi sáng rồi.
+request	Giảng viên Lập trình hướng đối tượng vừa báo ngày mai lớp nghỉ.
+request	Lớp Kinh tế chính trị tuần sau chuyển qua phòng F204 rồi đấy.
+request	Nhắc mình mang đồ bơi vào tối thứ sáu được không?
+request	Có cách nào bạn dời giúp mình buổi tập văn nghệ sang 19 giờ không?
+request	Sao không đánh dấu luôn bài biến ngẫu nhiên là xong giùm mình nhỉ, mình làm rồi.
+request	Màn hình chói quá, cho mình nền tối đi.
+request	Đêm mai mình cần ngủ sớm, từ 21 giờ đừng báo gì nữa.
+request	huỷ bơi thứ bảy
+request	xong Lab 4 rồi
+request	xoá việc khám răng
+request	bật nền tối
+request	hoàn tác giúp
+request	dời quiz sang mai
+request	thêm việc giặt đồ
+request	nhắc nộp Wireshark
+request	nghỉ Anh văn 8/1
+request	đổi phòng XS: E207
+request	tắt giờ yên lặng
+request	đã nộp tiểu luận
+request	trả về nền sáng
+request	bỏ nhắc khám răng
+request	lùi hạn cờ caro
+request	thêm lịch họp nhóm
+request	Lab 4 chưa xong
+request	dời dl wireshark qua 8/1 giùm t
+request	xoá hộ cái vụ xe buýt đi m
+request	tick xong bài xstk cho tui nha
+request	mai t hk đi bơi đc, huỷ buổi t7 dùm
+request	đặt báo thức nhắc t 7h tối nay làm quiz av nhe
+request	đổi thi mmt qua phòng F306 nhen
+request	thầy ctrr nghỉ t2 r, ghi vô hộ cái
+request	cho xin cái dark mode lẹ lẹ
+request	ê undo cái vừa nãy dùm, lộn r
+request	thêm cho t cái kèo đá banh 17h cn này
+request	giờ hoá t3 đổi thành 13h nhé b
+request	im thông báo từ 22h tới 7h giúp mk vs
+request	cái phúc trình t nộp r á, gạch đi
+request	nhét thêm dl bài thuyết trình llm ngày 18/1 vô
+request	chuyển giùm tớ buổi khám răng qa t7 tuần sau nữa dc hông
+request	m sửa lại hạn quan hệ tương đương thành 23h59 hộ t cái
+request	bỏ tick quiz đi, t bấm lộn
+request	lịch xs tuần sau dời qa sáng t6 đc k m
+request	doi buoi mmt ngay 13/1 sang chieu 14h
+request	xoa deadline tieu luan lam phat giup minh
+request	them viec nop don xin mien giam hoc phi ngay 5/1
+request	danh dau da xong phuc trinh chuan do
+request	huy lop hoa ngay 19/1
+request	doi giao dien sang mau toi
+request	nhac minh truoc gio thi xac suat 2 tieng
+request	hoan tac viec xoa luc nay
+request	doi phong av thanh B25 nhe
+request	co bao tuan sau lthdt hoc o I41, sua lai di
+request	bat che do khong lam phien tu 12h trua den 1h chieu
+request	minh chua lam xong lab 4 dau, bo danh dau di
+request	thi cuoi ky xstk doi sang 9h30 roi, cap nhat giup
+request	them nhac nho uong thuoc luc 8h toi moi ngay trong tuan nay
+request	chuyen tap van nghe sang toi thu 3 duoc ko ban
+request	lich boi 16/1 bi huy roi nhe
+request	tat nhac nho deadline quiz dum minh
+request	gio kham rang doi thanh 14h, sua ho nha
+request	ban oi ghi giup minh la bai wireshark nop roi duoc khong
+request	lam on xoa buoi hop nhom minh them hom qua
+request	thầy báo mai nghỉ môn Anh văn rồi, ghi vô nha
+request	cô mới nhắn lớp Xác suất tuần sau học phòng E210 đó
+request	thôi cái việc xe buýt mình làm xong hồi chiều rồi nè
+request	ừm dời giúp mình hạn chuẩn độ qua thứ tư đi
+request	bạn ơi nhắc mình tối chủ nhật soạn đồ thể dục với
+request	chết, mình đánh dấu nhầm rồi, trả lại như cũ đi
+request	à thêm giùm cái hẹn cắt tóc chiều thứ năm tuần sau nghen
+request	giúp mình huỷ cái nhắc hồi nãy với được hông
+request	tối quá trời, chuyển lại nền trắng giùm cái
+request	buổi Mạng ngày 20 thầy cho nghỉ luôn á, xoá khỏi lịch đi
+request	mình muốn lúc đi ngủ khỏi bị réo, cài từ 11 giờ đêm tới sáng giúp nha
+request	hồi nãy thầy nói hạn đồ án lùi một tuần, sửa theo vậy đi
+request	được không nếu bạn ghi thêm lịch trả sách thư viện sáng thứ ba cho mình
+request	cái buổi văn nghệ đó khoa huỷ rồi, bỏ ra giùm
+request	mai nhớ hú mình trước tiết Lập trình nửa tiếng nghen
+request	bữa khám răng nha sĩ hẹn lại qua ngày 10 rồi á
+request	phiền ghi lại là tiểu luận mình gửi thầy xong xuôi rồi
+request	làm ơn đổi giờ bơi sáng mốt thành 8 giờ giùm mình với
+request	giờ thi vấn đáp cô dời xuống 13 giờ, bạn chỉnh được hông
+request	xstk gk hoãn qa 21/1 r đó, sửa lịch đi m
+request	them deadline bao cao nhom mmt 23h ngay 15/1
+request	dua lich lthdt ngay 15/1 sang sang thu 7 16/1
+request	ghi học bù thứ 7
+request	gỡ nhắc quiz
+request	sửa phòng Hoá C43
+request	xong bài tương đương
+request	cho nền tối
+request	thi MMT dời 23/1
+request	thêm việc photo đề
+request	nhắc tập văn nghệ
+request	huỷ khám răng
+request	mai nghỉ LTHĐT nha
+request	undo giúp tui
+request	xoá hết nhắc nhở quiz
+request	Bạn ghi giúp mình lịch gặp cố vấn học tập lúc 10 giờ ngày 8/1 được không?
+request	Có thể nào lùi nhắc nhở khám răng xuống trước một tiếng không bạn?
+request	Nhờ bạn đổi phòng thi cuối kỳ Mạng sang F305 được không ạ?
+request	Bạn đánh dấu giúp mình bài thí nghiệm chuẩn độ là xong được chứ?
+request	Mình muốn bỏ việc gia hạn thẻ xe buýt, bạn gỡ đi nhé.
+request	Cho mình hoàn lại thao tác xoá lúc nãy được không?
+request	Bạn chỉnh giờ tập văn nghệ sang 17 giờ 30 giùm được không?
+request	Giảng viên Hoá báo buổi 5/1 chuyển sang phòng C43, cập nhật giúp mình.
+request	xoá việc vừa thêm
+request	b ơi dời giùm t cái deadline lab4 qa cn đc hông
+request	sao k tắt giùm t cái nhắc bơi đi m, phiền quá
+request	có thể cho t cái nền tối hơm, mỏi mắt ghê
+request	thầy oop bảo dời hạn đồ án qa 20/1 r, m sửa đc k
+request	giúp tui ghi cái lịch đi khám mắt 9h sáng 10/1 vs đc hông nà
+request	cô llm nhắn nghỉ bữa 5/1 á, cập nhật hộ cái
+request	m đổi phòng thi ctrr thành E303 giùm đc k
+request	ban co the doi han quiz unit 6 sang 22h giup minh khong
+request	minh nho ban them viec in bao cao sang thu 4 duoc khong
+request	sao ban khong chuyen lich kham rang qua chieu chu nhat giup minh
+request	thay vua bao thu 6 nghi lthdt, cap nhat duoc khong
+request	giup minh bat gio yen lang tu 10h toi duoc hong
+request	lam sao thi lam, xoa cai nhac nop lab giup minh voi
+request	ban dat nhac truoc gio thi mmt mot ngay dum duoc khong
+request	bạn ơi, đổi giùm mình cái giờ thi giữa kỳ Xác suất qua 15 giờ được hông
+request	có gì bạn ghi luôn là mình tập xong văn nghệ rồi nha, được không
+request	ủa được thì dời giúp mình buổi bơi mùng 9 qua chiều với
+request	phiền bạn chút xíu, thêm cho mình cái hạn đóng tiền ký túc ngày 12 được không
+request	mình lỡ tay, bạn quay lại bước trước giùm mình được không
+request	hay là bạn nhắc mình tối nay đi ngủ sớm lúc 10 giờ nha, được không
+request	thầy Mạng kêu tuần sau học bên E403, bạn sửa giúp với
+request	nhờ chút, gỡ dấu xong của bài Wireshark ra được không, mình nộp thiếu file
+question	Kinh tế chính trị thường bắt đầu và kết thúc lúc mấy giờ?
+question	Giữa hai môn Mạng máy tính và Cấu trúc rời rạc, mình thi môn nào trước?
+question	Khoảng cách giữa hai kỳ thi Xác suất là bao nhiêu tuần?
+question	Ngày 5/1 mình có tổng cộng mấy tiết học và mấy bài phải nộp?
+question	Tháng này còn buổi Anh văn nào rơi vào trước hôm thi vấn đáp?
+question	Buổi học dài nhất trong tuần của mình là buổi nào?
+question	Từ phòng E401 mà qua phòng E205 thì lịch hai môn đó cách nhau mấy ngày?
+question	Phúc trình và đồ án, cái nào tới hạn sau?
+question	Sáng chủ nhật này mình có bị vướng lịch gì không?
+question	Nhà trường vừa đăng tin gì liên quan tới kỳ thi cuối kỳ không?
+question	Đợt đăng ký học phần học kỳ sau được thông báo vào ngày nào?
+question	Vì sao hôm nay mình không nhận được lời nhắc nào trước giờ học?
+question	Ứng dụng có hoạt động khi điện thoại mất mạng không?
+question	Những thay đổi do mình tự sửa có bị ghi đè khi đồng bộ lại không?
+question	Bạn hiểu được câu nói bằng tiếng Anh chứ?
+question	Khi trường công bố nghỉ lễ thì lịch của mình được xử lý ra sao?
+question	Chức năng hoàn tác lùi lại được tối đa bao nhiêu bước?
+question	Việc đã đánh dấu xong được lưu lại trong bao lâu?
+question	Mật khẩu cổng sinh viên của mình được app giữ ở đâu?
+question	Nếu mình vắng buổi thực hành Hoá thì ảnh hưởng tới điểm thế nào?
+question	Buổi huỷ lớp gần đây nhất mà app ghi nhận là của môn nào?
+question	Hồi sáng mình bảo bạn thêm việc gì, nhắc lại xem.
+question	Liệt kê giúp mình những hạn nộp rơi vào ngày thứ bảy hoặc chủ nhật.
+question	Cho mình biết tuần nào trong tháng 1 bận rộn nhất.
+question	Nếu tiểu luận nộp sớm từ mùng 8 thì mình còn lại bao nhiêu deadline sau đó?
+question	Đổi giờ khám răng xuống 18 giờ thì có kẹt gì không, mình chỉ hỏi trước thôi.
+question	Liệu mình có kịp bơi xong rồi về kịp trước 9 giờ sáng thứ bảy không?
+question	Lỡ thầy cho nghỉ buổi 13/1 thì tuần đó mình còn học những gì?
+question	Trong app, nút chuyển giao diện sáng tối nằm ở mục nào?
+question	Ai có quyền dời lịch thi, giảng viên hay phòng đào tạo?
+question	Lab 4 yêu cầu nộp qua đâu vậy?
+question	Nghỉ quá bao nhiêu buổi thì bị cấm thi?
+question	Hiện mình đang có bao nhiêu việc cá nhân chưa làm?
+question	Tối thứ hai tập văn nghệ xong thì sáng hôm sau mấy giờ phải có mặt ở lớp?
+question	Lịch ngày mùng 2 trông như thế nào?
+question	Thêm một môn vào lịch thì mình làm ở đâu?
+question	Có lần nào bạn tự ý dời lịch của mình mà không hỏi chưa?
+question	Có phải quiz Anh văn đóng lúc 8 giờ tối mai?
+question	hôm nào thi Hoá
+question	mấy hạn hôm nay
+question	ai nghỉ dạy mai
+question	KTCT phòng nào
+question	lịch chủ nhật
+question	sắp phải nộp gì
+question	đổi phòng thi chưa
+question	đã nhắc gì
+question	lễ kéo mấy hôm
+question	học bù khi nào
+question	đổi giờ học chưa
+question	Wireshark xong chưa
+question	lịch đã sửa gần đây
+question	việc quá hạn
+question	vấn đáp mấy giờ
+question	sáng mai rảnh không
+question	đã huỷ buổi nào
+question	hạn đóng học phí
+question	nộp ở đâu
+question	bơi học ở đâu
+question	XSTK giữa kỳ phòng
+question	tổng số buổi nghỉ
+question	việc ngày mai
+question	nút hoàn tác đâu
+question	cách xoá việc
+question	khung im lặng hiện giờ
+question	app làm được gì
+question	thứ tư học gì
+question	đồ án còn lâu không
+question	khám răng ngày mấy
+question	ai cho nghỉ
+question	thông báo dời lịch
+question	toi nay co phai nop bai nao khong
+question	ki nay mon nao thi van dap
+question	phong hoc mang may tinh la phong may hay ly thuyet
+question	tu nay toi tet con may buoi hoa
+question	bai thuyet trinh kinh te chinh tri co han chua
+question	hom nay truong co dang tin gi moi khong
+question	ngay 22 thi mon gi luc may gio
+question	sau khi thi xong ctrr con lai mon nao
+question	lich boi thang nay co nghi buoi nao ko
+question	cho hoi diem danh mon anh van tinh sao
+question	tuan sau deadline nao roi vao thu ba
+question	nhac nho cua app co keu khi tat may khong
+question	co cach nao xem lai cac viec da huy khong
+question	phong thi cuoi ky xac suat khac phong hoc dung khong
+question	thu sau minh nop gi khong hay chi di hoc
+question	minh dang bat nen toi hay nen sang vay
+question	viec dong tien ky tuc xa minh ghi chua
+question	thay lap trinh co gui thong bao gi khong
+question	hai buoi hoc ngay mai cach nhau bao lau
+question	thu bay tuan toi nua co viec gi ngoai boi
+question	app co doc duoc thong bao tren lms khong
+question	neu xoa nham deadline thi tim lai o dau
+question	han nop gan nhat cua mon hoa la khi nao
+question	mai nghi tet duong lich co phai di hoc khong
+question	toi hoi that la ban co phai nguoi that khong
+question	hoc ky nay minh da nghi buoi nao chua
+question	tu hom nay den luc thi mmt con may tuan
+question	bao cao chuan do viet may trang vay
+question	dang ky nghi phep thi lam o dau
+question	bh vô học lại sau tết tây z
+question	hk này t có thi vđ mấy môn ta
+question	cô hoá có báo nghỉ thực hành hông á
+question	mốt t bận gì hong
+question	deadline nào dí t nhất z trời
+question	ktct cuối kì thi bữa nào hay chưa có lịch v
+question	ủa quiz av làm trên web nào dọ
+question	t còn nợ bài nào của mmt k
+question	thầy ctdl mới đăng j mới hong á
+question	h này còn kịp nộp phúc trình hong ta
+question	bộ mai trường đóng cửa thiệt hả
+question	sao lịch t trống trơn bữa cn v
+question	app m có coi đc điểm k á
+question	ê phòng E302 có bị đổi qua phòng khác k z
+question	ngày 14 t học 1 môn mà thi luôn hả
+question	lỡ tick lộn thì gỡ sao z m
+question	dời lịch trong app có mất phí hong :))
+question	t nghỉ hoá mấy bữa r nhỉ
+question	tập văn nghệ xong lúc mấy h lận, có ghi hông
+question	có ai đổi hạn đồ án chưa hay t nhớ lộn
+question	chừng nào mới hết mùa thi z
+question	thứ 5 tới t trống nguyên buổi sáng ha
+question	m nhắc trước giờ học bao nhiêu phút z
+question	cái thẻ xe buýt hết hạn hôm nào á
+question	huỷ lớp thì app báo kiểu j
+question	dạo này trường có tin j về học bổng k
+question	tối t6 có gì phải nộp hong dạ
+question	cho tui hỏi xíu, môn nào thi chót vậy cà
+question	ê mà mai là ngày lễ, vậy có tiết nào hông
+question	à mình đang thắc mắc sao Anh văn lại ghi phòng B23
+question	thế còn cái bài tương đương thì mấy giờ khoá nộp
+question	đợi chút, mình có hẹn gì chiều ngày mùng 9 không nhỉ
+question	bạn nói lại coi, hồi nãy đã sửa những chỗ nào
+question	ủa chứ đổi nền tối xong có tự sáng lại ban ngày không ha
+question	kiểu như tuần tới có buổi nào bị đổi giờ không á
+question	phòng thi bên Xác suất bị dời đi đâu hay chưa vậy
+question	thôi cho hỏi, cái nhắc việc nó hiện ở đâu trên máy
+question	rồi giả bộ mình nghỉ buổi mai thì buổi Anh văn kế là khi nào
+question	mình hơi lú, hạn nộp tiểu luận là thứ mấy vậy
+question	chị ơi cho em hỏi môn bơi có thi cuối kỳ không ạ
+question	ờm, đăng xuất rồi đăng nhập lại thì việc tự thêm còn không ta
+question	anh bạn, tóm tắt giùm tình hình tuần này cái coi
+question	hồi trưa trường đăng cái gì mà thấy xôn xao vậy
+question	vậy chớ muốn huỷ một lời nhắc thì làm kiểu gì
+question	coi thử buổi học bù Rời rạc đã có trong lịch chưa nghen
+question	má ơi, thi mà bị dời thì mình biết bằng cách nào vậy
+question	ủa rồi cái tiểu luận có bắt in ra nộp không
+question	à há, vậy là thầy không dời buổi Xác suất chiều nay đúng hem
+question	hỏi thiệt, bạn có nghe được giọng miền Trung không
+question	đang đi ngoài đường, đọc giúm mình mấy cái nhắc hôm nay
+question	coi lại giùm coi mình có lỡ hạn nào chưa
+request	Khôi phục buổi Anh văn ngày 8/1 mà mình đã huỷ nhầm.
+request	Đổi tên việc "Khám răng" thành "Tái khám nha khoa".
+request	Dời đợt nhắc bài tương đương sang 8 giờ sáng ngày 3/1.
+request	Xếp buổi Kinh tế chính trị ngày 19/1 sang chiều 21/1.
+request	Ghi vào lịch buổi bảo vệ đồ án Lập trình lúc 14 giờ ngày 18/1.
+request	Gạch tên việc gia hạn thẻ xe buýt vì mình đã làm rồi.
+request	Loại bỏ hạn nộp Quiz Unit 6 khỏi danh sách của mình.
+request	Nâng thời gian báo trước mỗi buổi học lên 45 phút.
+request	Để giao diện tự đổi theo cài đặt của điện thoại.
+request	Rút ngắn giờ yên lặng, kết thúc lúc 5 giờ rưỡi sáng thay vì như cũ.
+request	Sửa hạn Lab 4 thành 12 giờ trưa ngày 4/1.
+request	Tạo việc photo tài liệu Mác - Lênin, làm trước ngày 12/1.
+request	Ngưng mọi lời nhắc liên quan tới môn Bơi lội cho tới hết tháng.
+request	Buổi Mạng máy tính ngày 13/1 bắt đầu trễ hơn, ghi lại là 8 giờ 15.
+request	Trả hạn báo cáo Wireshark về mốc ban đầu.
+request	Xin ghi nhận lớp Cấu trúc rời rạc ngày 11/1 không diễn ra.
+request	Làm ơn thay phòng buổi Xác suất 14/1 sang E301.
+request	Mình vừa gửi bài tiểu luận cho giảng viên xong.
+request	Nhà thi đấu đóng cửa nên tiết bơi ngày 9/1 bị hoãn vô thời hạn.
+request	Phòng đào tạo chuyển môn Hoá cuối kỳ qua ngày 31/1.
+request	Từ tối nay mình không muốn bị chuông báo làm phiền sau 10 giờ rưỡi.
+request	Bạn làm ơn lập giúp một lời nhắc ôn Xác suất mỗi tối trước hôm thi được chăng?
+request	Liệu bạn có thể gộp hạn phúc trình vào đúng 12 giờ trưa hôm đó cho mình?
+request	Có phiền không nếu mình nhờ bạn xếp lại buổi tập văn nghệ vào thứ năm?
+request	Nhờ trợ lý đóng dấu hoàn tất cho bài biến ngẫu nhiên nhé.
+request	Mình muốn huỷ bỏ lần sửa phòng ban nãy.
+request	Thầy Hoá dặn lớp học bù sáng chủ nhật 10/1 tại C41.
+request	Cô Anh văn vừa dời vấn đáp sang chiều, lúc 2 giờ.
+request	Mắt mỏi rồi, hạ màn hình xuống tông đen hộ.
+request	Buổi khám răng không đi được nữa, bạn xử lý giúp.
+request	Gỡ lịch thi giữa kỳ cũ và đặt lại vào ngày 15/1.
+request	Chèn thêm hạn nộp sơ đồ lớp cho môn hướng đối tượng, 22 giờ ngày 13/1.
+request	Ngày mốt mình phải ra bến xe lúc 5 giờ chiều, lưu giúp.
+request	Đừng nhắc mình chuyện thẻ xe buýt nữa.
+request	Kích hoạt lại lời báo trước giờ thi mà hôm trước mình đã tắt.
+request	Xoá sạch các việc cá nhân đã hoàn thành.
+request	Chuyển trạng thái đồ án game sang đã nộp.
+request	Tuần thi mình cần im lặng, bật không làm phiền từ 8 giờ tối.
+request	khôi phục buổi bơi
+request	đổi tên việc xe buýt
+request	xong chuẩn độ
+request	bỏ hạn quiz
+request	thêm học nhóm CN
+request	KTCT sang F105
+request	hoãn hẹn nha sĩ
+request	gạch bài Wireshark
+request	nhắc sớm 30 phút
+request	bỏ tick bài KTCT
+request	giao diện sáng
+request	im lặng sau 22h
+request	lùi lại một bước
+request	lùi phúc trình 6/1
+request	huỷ Mạng 20/1
+request	chỉnh thi Hoá 13h30
+request	tạo việc cắt tóc
+request	cất việc văn nghệ
+request	ngưng nhắc học
+request	tích xong đồ án
+request	ghi bù Anh văn
+request	mốt nghỉ bơi nhé
+request	báo mình 6h sáng
+request	sửa giờ tập 19h
+request	phục hồi deadline xoá
+request	đổi XSTK sang G202
+request	bỏ luôn Lab 4
+request	CTRR dời chiều 4/1
+request	bật lại nhắc
+request	tối màn hình giùm
+request	đánh dấu xong hết
+request	thêm việc trả sách
+request	khoi phuc lai buoi xac suat toi lo huy
+request	tao giup viec nop hoc bong truoc ngay 10/1
+request	sang thu hai toi khong hoc roi rac nua vi thay om, ghi lai
+request	ha man hinh sang mau den di ban
+request	cho han bai tuong duong lui them mot ngay
+request	co anh van chuyen sang phong A12 tu tuan sau
+request	toi gui phuc trinh cho thay roi nha
+request	dung keu toi trong luc dang hoc
+request	doi lich gap nha si qua sang ngay 16
+request	go bo moi loi nhac cua mon kinh te chinh tri
+request	ban co the ghi buoi thuc hanh bu luc 13h ngay 8/1 khong
+request	nho ban chinh han tieu luan ve toi ngay 10 duoc chu
+request	minh dang ranh, keo viec photo the sinh vien len hom nay duoc khong
+request	sao chua thay danh dau lab 4, minh nop xong tu toi qua roi
+request	truong bao thi mmt doi sang 7h30 sang, ban cap nhat nhe
+request	lam on lay lai cai viec minh vua bo
+request	giup toi tao nhac nho sac laptop toi thu nam
+request	thoi khoi nhac chuyen tap mua nua
+request	lop llm ngay mai co doi phong sang F201, sua giup
+request	xoa luon cai han game co caro, nhom minh rut mon roi
+request	ngay 7 thay xstk nghi, cho buoi do vao dien huy
+request	dat chuong truoc deadline bien ngau nhien 3 tieng
+request	gio boi chuyen thanh 9h tu tuan toi, chinh ho
+request	bo che do toi, choi lai nen trang
+request	ghi them lich hien mau sang 12/1
+request	bai quiz toi lam xong roi, tich vao
+request	co the keo dai gio yen lang toi 8h sang khong ban
+request	doi phong thi van dap sang B21 dum
+request	lui deadline nhom mang 2 ngay
+request	thêm giúp t bữa nộp sổ đoàn t4 tuần sau đi m
+request	đổi tên cái hẹn văn nghệ thành tổng duyệt nha b
+request	ktct t3 tới nghỉ r, cất khỏi lịch hộ
+request	trễ quá, cho thi xstk ck qa 8h đc hem, cô mới báo
+request	hủy hộ t bữa lthđt mùng 8 đi, thầy đi công tác
+request	m ghi dùm t cái lịch đi sinh nhật tối 3/1 nha
+request	bài chuẩn độ xong xuôi r á, check vô
+request	t hk muốn nghe chuông nữa, câm nín tới sáng giùm
+request	kéo hạn lab4 ra thêm 2 bữa đc hem
+request	ê sửa phòng boi thành hồ số 2 i
+request	trả lại cái deadline t lỡ tay xóa nãy
+request	cho app đen thui đi cho ngầu
+request	đổi giờ nhắc quiz qa 5h chiều hộ cái
+request	cô ktct bảo nộp tiểu luận trễ hơn 3 ngày, cập nhật dùm
+request	skip buổi mmt mai mốt giùm, à nhầm, buổi ngày 6 nha
+request	thêm vụ trả tiền trọ mùng 5 vô lịch cho t vs
+request	cái khám răng t đi r, xong nha
+request	m nhắc t đem áo blouse trước bữa hoá đc hông
+request	llm dời qa phòng F103 đó, fix lẹ
+request	bỏ cái học bù t mới thêm đi m
+request	xin 1 cái nhắc ôn ctrr tối cn
+request	ngưng báo thức 6h đi, phiền vđ
+request	chỉnh vấn đáp av thành 16/1 giúp tớ dc k
+request	thui gỡ đánh dấu lab4 ra, nộp lộn file r
+request	thầy xs cho nghỉ bữa 21, cập nhật đi b
+request	nhích giờ tập văn nghệ lên 5h chiều nha
+request	đc thì m tắt hết thông báo cuối tuần giúp t
+request	cái buổi học bù hôm bữa ghi lộn ngày, sửa qua mùng 10 giùm mình nghen
+request	vầy nè, hễ tới giờ đi ngủ là bạn im luôn cho mình, từ 11 giờ rưỡi nha
+request	trời đất, quên mất, mình nộp cái bài biến ngẫu nhiên rồi, đánh dấu giùm
+request	cô Hoá mới kêu phúc trình cho nộp trễ tới mùng 7, ghi lại giúp mình
+request	chiều nay thầy Xác suất không lên lớp đâu, bỏ tiết đó đi
+request	phiền bạn xíu nghen, mai đúng 7 giờ tối hú mình làm quiz
+request	mà cái việc gia hạn thẻ đó, đẩy qua tuần sau giùm được hông
+request	thôi khỏi, cái nhắc mình vừa đặt á, gỡ ra đi
+request	rồi, bài Lab xong hết trơn, tích vào cho mình cái
+request	à mà thầy vừa nhắn là bữa Mạng tuần sau học online, sửa phòng giùm mình
+request	thôi hổng đi tập văn nghệ nữa đâu, xoá đi cho rồi
+request	ủa nãy mình bấm bậy, làm ơn quay về như trước
+request	bạn ơi cho mình gửi cái hẹn trả laptop chiều thứ hai vô lịch nghen
+request	nè, mai mình nghỉ Anh văn luôn, đánh vô giùm
+request	cái đồ án nhóm mình nộp rồi đó nha, khỏi nhắc nữa
+request	ờ tiện thể đổi hạn bài tương đương qua tối mùng 4 luôn đi
+request	hay là vầy, bạn réo mình dậy lúc 6 giờ sáng thứ bảy đi bơi nghen
+request	giùm mình cái, cô dặn thi vấn đáp qua phòng B30 rồi
+request	đó, vậy đổi luôn sang giao diện tối cho mình nhờ
+request	nói thiệt là chói mắt quá, trả nền đen lại giùm cái
+request	bạn làm ơn dẹp mấy lời nhắc môn Hoá đi được hông
+request	hổm rày quên, phúc trình mình nộp rồi mà chưa gạch, gạch giùm với
+request	ừ thì cứ chuyển bữa bơi qua chủ nhật cho mình đi
+request	cho mình nhờ xíu, hạn Wireshark dời tới mùng 8 được không nè

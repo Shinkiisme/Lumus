@@ -1631,3 +1631,47 @@ fn asking_about_a_change_is_not_asking_for_it() {
         assert!(!only_asks(text), "{text}");
     }
 }
+
+#[test]
+fn a_question_is_answered_not_carried_out() {
+    let things = calendar(include_str!("fixtures/calendar.jsonl"));
+    let mut w = world(&things);
+    for text in [
+        "buổi nào bị nghỉ tuần này",
+        "môn nào đổi phòng",
+        "mai được nghỉ à",
+        "mai nghi ha",
+        "cách đổi nền tối",
+        "làm sao để thêm việc",
+        "nghỉ mấy buổi thì bị cấm thi",
+        "dời qua thứ sáu có bị trùng lịch không",
+        "nhắc trước mấy tiếng vậy",
+        // Answered in the chat, without going to another page.
+        "lịch thi",
+        "deadline tuần này",
+        "tin học phí",
+        "có thông báo gì mới từ trường",
+        // Neither what to change nor to change it.
+        "giờ thi giải tích",
+        "phòng học giải tích",
+    ] {
+        assert_eq!(understand(text, &w), Reply::Nothing, "{text}");
+    }
+    // With a card open these are no answer to it, and no name for a new task.
+    let mut task = Card::new(Act::AddTask);
+    task.text = Some("Mua sách".into());
+    for text in ["mai học gì", "tuần này còn bài nào chưa nộp"] {
+        assert_eq!(refine(text, &task, &w), Reply::Nothing, "{text}");
+    }
+    w.open = Some("L:gt2:2026-12-31");
+    assert_eq!(understand("buổi này ai dạy", &w), Reply::Nothing);
+    for text in [
+        "buổi này nghỉ nha",
+        "mở lịch thi",
+        "chuyển nền tối",
+        "thêm việc mua sách tối mai 8h được không",
+        "tài liệu môn giải tích",
+    ] {
+        assert!(!cards(understand(text, &w)).is_empty(), "{text}");
+    }
+}

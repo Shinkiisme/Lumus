@@ -136,6 +136,8 @@ macro_rules! re {
     }};
 }
 
+#[path = "command/ask.rs"]
+mod ask;
 #[path = "command/e5.rs"]
 mod e5;
 #[path = "command/follow.rs"]
@@ -350,6 +352,11 @@ pub(crate) fn understand(text: &str, world: &World) -> Reply {
         return Reply::Nothing;
     }
     e5::understand(request, world, hush)
+}
+
+// Whether the sentence has a word for something Lumus can do.
+pub(crate) fn names_an_action(text: &str) -> bool {
+    refuse::acts(&read::tokens(text).0)
 }
 
 // "Thôi bỏ hết", with several requests waiting.

@@ -11,6 +11,24 @@
 - "Thôi" chỉ bỏ thẻ đang hiện. Các yêu cầu còn lại trong câu vẫn được hỏi tiếp. "Thôi bỏ hết" bỏ tất cả.
 - Câu dài hơn 300 ký tự phải tách nhỏ. Một số yêu cầu gồm cả tra cứu và chỉnh lịch cần nhập riêng. Mốc nhắc chung chỉ nhận số giờ tròn từ 1 đến 168.
 
+## Hỏi hay nhờ
+
+Ô chat nhận cả câu hỏi lẫn lời nhờ. Trước khi tạo thẻ, Lumus xét câu đó có phải chỉ để hỏi không.
+
+- `command/ask.rs` chấm điểm câu bằng một mô hình tuyến tính 32 KB. Tên môn và tên bài được che trước khi chấm. Trên 0,6 thì Lumus trả lời, không tạo thẻ. Khi có thẻ đang mở, câu hỏi cũng không bị lấy làm câu trả lời cho thẻ hay tên việc mới.
+- Câu chỉ muốn xem như “lịch thi”, “tin học phí” được trả lời ngay trong khung chat nếu phần hỏi đáp nhận ra đúng chủ đề. Lumus chỉ chuyển trang khi câu nói mở hoặc vào trang đó, hoặc khi khung chat không trả lời được. Tài liệu môn vẫn mở ở trang môn học.
+- Câu không có động từ nhờ và không nêu thay đổi, như “giờ thi Toán”, không tạo thẻ.
+- Khi không có câu trả lời mà câu có nhắc đến một thao tác, Lumus nói rõ là lịch vẫn giữ nguyên và gợi ý cách nhờ.
+
+Hai bộ câu do một công cụ độc lập viết, mỗi bộ 150 câu hỏi và 150 lời nhờ, được chấm lần đầu khi mã đã chốt. Bản cũ là 0.17.0.
+
+| | Bộ một, cũ | Bộ một, mới | Bộ hai, cũ | Bộ hai, mới |
+| --- | ---: | ---: | ---: | ---: |
+| Câu hỏi bị coi là lời nhờ | 18/150 | 7/150 | 21/150 | 11/150 |
+| Lời nhờ bị coi là câu hỏi | 12/150 | 12/150 | 23/150 | 28/150 |
+
+Sau đó cả hai bộ được thêm vào dữ liệu dạy và ngưỡng hạ từ 0,7 xuống 0,6, nên bản cuối chưa có bộ câu mới để đo. Trên 582 câu nhờ dài mà mô hình chưa thấy, khoảng 15 câu bị coi là câu hỏi, phần lớn là lệnh có điều kiện như “lớp nào đụng giờ thi thì cho nghỉ”. Dạy lại bằng `scripts/command/train_ask.py`.
+
 ## Cách đo độ đúng
 
 Dùng lại năm lịch tổng hợp `t06`–`t10` của `teach14`, đặt thời điểm tại 14h20 ngày 10/03/2027. Trong 750 câu, 620 câu thuộc phạm vi so sánh cũ sau khi loại các yêu cầu chỉ xem lịch, tìm giờ trống hoặc tìm buổi học theo bộ lọc. Mỗi câu tính một lần, phải đúng cả yêu cầu. Đây là dữ liệu đã dùng để đánh giá trước đây. Chưa đo trên câu do sinh viên gửi. Không dùng đáp án để chọn ngưỡng, dạy lại hoặc sửa dự đoán.

@@ -2275,3 +2275,10 @@ fn tuition_notices_use_the_requested_source_and_publication_window() {
         }
     }
 }
+
+#[test]
+fn a_request_taken_for_a_question_says_nothing_changed() {
+    let note = |text: &str| chat::source_note(text, "unsupported", 0, "khác".into());
+    assert!(note("cách dời buổi học").contains("vẫn giữ nguyên"));
+    assert_eq!(note("thời tiết mai thế nào"), "khác");
+}

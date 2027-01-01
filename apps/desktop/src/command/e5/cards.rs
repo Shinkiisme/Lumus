@@ -1,7 +1,7 @@
 use super::super::{
-    Act, Blank, Card, Kind, Reply, Way, World, flat, matching,
+    Act, Blank, Card, Kind, Reply, Way, World, ask, flat, matching,
     plan::{self, Step},
-    read,
+    read, refuse,
 };
 use super::{
     ReadError, ReadResult,
@@ -293,6 +293,27 @@ fn to_way(r: &Reading, world: &World, text: &str) -> ReadResult<Way> {
     }
     Ok(Way { cards, p: r.p })
 }
+
+// Hỏi Lumus answers in place: "lịch thi" and "tin học phí" need no other page when it knows the
+// topic, and a question about a change gets no card. Documents can only be shown on their page.
+fn only_wants_to_know(text: &str, world: &World, best: &Reading) -> bool {
+    let kind = || crate::intelligence::query_kind(text);
+    let going =
+        re!(r"\b(?:mo|vao|vo|dua|nhay|ghe|quay|tab|trang|man hinh|chuyen (?:qua|sang|toi|den))\b");
+    if let [step] = &best.steps[..]
+        && let Some(topics) = match step.op.as_str() {
+            "find-news" | "open-news" => Some("news inbox"),
+            "open-exams" => Some("exams"),
+            "open-deadlines" => Some("open submitted draft group"),
+            "open-today" | "open-calendar" => Some("lessons schedule free"),
+            "open-settings" | "open-courses" | "get-files" => Some(""),
+            _ => None,
+        }
+    {
+        return !going.is_match(&flat(text)) && topics.split(' ').any(|t| t == kind());
+    }
+    ask::asks(text, world)
+}
 const FAILED: &str = "Chưa đọc được câu lệnh. Lịch của bạn vẫn giữ nguyên.";
 pub(in super::super) fn understand(text: &str, world: &World, hush: bool) -> Reply {
     let readings = match ranking::read(text, world) {
@@ -329,6 +350,9 @@ pub(in super::super) fn understand(text: &str, world: &World, hush: bool) -> Rep
         readings = again
     }
     let best = &readings[0];
+    if only_wants_to_know(text, world, best) {
+        return Reply::Nothing;
+    }
     // Undo bypasses ordinary previews. It must be explicitly requested on its own.
     // "Hoàn tác được không?" may only ask whether there is such a thing.
     if best.steps.iter().any(|s| s.op == "undo")
@@ -380,6 +404,15 @@ pub(in super::super) fn understand(text: &str, world: &World, hush: bool) -> Rep
     let Ok(first) = to_way(best, world, text) else {
         return Reply::Problem("Mình chưa hiểu đủ các bước. Bạn nói rõ việc và thời gian nhé.");
     };
+    // "Giờ thi Toán" says neither what to change nor to change it.
+    if first
+        .cards
+        .iter()
+        .any(|c| c.change_missing() == Some(Blank::Change))
+        && !refuse::acts(&read::tokens(text).0)
+    {
+        return Reply::Nothing;
+    }
     let n = ranking::visible(&readings.iter().map(|r| r.p).collect::<Vec<_>>());
     let mut ways = vec![first];
     if ways[0].cards.iter().all(|c| c.blank.is_none()) {
