@@ -898,6 +898,7 @@ fn questions_about_the_app_get_an_answer() {
         ("nghỉ quá mấy buổi thì bị cấm thi", "điểm danh"),
         ("ai dạy môn này", "giảng viên"),
         ("dữ liệu lưu ở đâu", "trên máy của bạn"),
+        ("đánh dấu tất cả các môn đã kết thúc", "Mở Môn học"),
         ("đổi qua đt mới thì lịch còn không", "đăng nhập lại"),
         ("bo danh dau xong kieu gi", "Đã xong"),
     ] {
@@ -912,4 +913,24 @@ fn questions_about_the_app_get_an_answer() {
     ] {
         assert_eq!(how::how(text), None, "{text}");
     }
+}
+
+#[test]
+fn a_question_with_nothing_to_choose_says_so() {
+    let mut b = book();
+    b.items.clear();
+    b.tasks.clear();
+    let mut c = card(Act::MarkDone, "");
+    c.targets.clear();
+    c.blank = Some(Blank::Target);
+    let mut talk = Talk::default();
+    assert_eq!(
+        talk.hear(Reply::Cards(vec![vec![c]]), &b),
+        Answer::Problem("Bạn không còn bài hay việc nào chưa xong.")
+    );
+    // Finishing a course is not ticking off a piece of work.
+    assert_eq!(
+        Talk::default().say("đánh dấu tất cả các môn đã kết thúc", &b, None),
+        Answer::Question
+    );
 }

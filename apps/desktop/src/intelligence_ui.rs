@@ -1065,12 +1065,17 @@ impl App {
                 self.synced.map(|at| (now - at).num_minutes()),
             )
         };
+        let ready = if matches!(plan.kind.as_str(), "lessons" | "schedule") {
+            self.preview || !self.portal.classes.is_empty()
+        } else {
+            self.has_work_source()
+        };
         Task::batch([
             widget::operation::focus("ask-lumus"),
             chat_end(),
             worker(
                 move || {
-                    let (mut note, rows) = planned_answer(plan, now, data);
+                    let (mut note, rows) = planned_answer(plan, now, data, ready);
                     if let Some(hint) = stale
                         && !rows.is_empty()
                     {
@@ -1932,13 +1937,14 @@ fn answer(
 ) -> (String, Vec<Answer>) {
     let mut plan = chat::plan(question, "", &[], "", "");
     plan.follow = follow;
-    planned_answer(plan, now, data)
+    planned_answer(plan, now, data, true)
 }
 
 fn planned_answer(
     plan: chat::Plan,
     now: NaiveDateTime,
     data: Vec<(Fact, Answer)>,
+    ready: bool,
 ) -> (String, Vec<Answer>) {
     let (facts, answers): (Vec<_>, Vec<_>) = data.into_iter().unzip();
     let question = &plan.query;
@@ -1959,7 +1965,7 @@ fn planned_answer(
         intelligence::ask_at(question, now, &facts)
     };
     let ambiguous = chat::ambiguous(question, hits.len());
-    let warning = chat::review_answer(&kind, &facts, &hits);
+    let warning = chat::review_answer(&kind, &facts, &hits, ready, now);
     let note = if let Some(message) = warning {
         message
     } else if !ambiguous

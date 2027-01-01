@@ -539,7 +539,8 @@ private fun answerRows(question: String, ui: UiState, today: LocalDate, prior: C
     val first = rows.firstOrNull()
     val warning = if (newsWarning != null && rows.isEmpty()) newsWarning
         else if (kind == "exams" && rows.isEmpty() && ui.examsLoading) "Lịch thi đang cập nhật. Bạn thử lại sau một lát nhé."
-        else reviewChatAnswer(kind, studyFacts.map { it.copy(text = it.text.substringBefore('\n')) }, indices)
+        else reviewChatAnswer(kind, studyFacts.map { it.copy(text = it.text.substringBefore('\n')) }, indices,
+            ui.sample || if (kind == "lessons" || kind == "schedule") ui.hasTimetable else ui.hasDeadlineSource, now)
     val note = warning ?: if (kind == "free") availabilitySummary(input, now, studyFacts)
         else first?.let { groundedReply(kind, input, rows.size.toUInt(), it.fact, now) }
             ?: chatReply(input, kind, rows.size.toUInt(), first?.course.orEmpty(), first?.fact?.date.orEmpty(),

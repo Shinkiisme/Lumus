@@ -101,6 +101,19 @@ impl Book {
     }
 }
 
+fn nothing_for(act: Act) -> Option<&'static str> {
+    Some(match act {
+        Act::MoveLesson | Act::CancelLesson => "Mình không thấy buổi học nào sắp tới trong lịch.",
+        Act::ChangeExam => "Mình không thấy ca thi nào sắp tới trong lịch.",
+        Act::MarkUndone => "Chưa có bài hay việc nào được đánh dấu xong.",
+        Act::Delete => "Bạn chưa có việc riêng nào để xoá.",
+        Act::MarkDone | Act::SetDue | Act::OpenSubmit => {
+            "Bạn không còn bài hay việc nào chưa xong."
+        }
+        _ => return None,
+    })
+}
+
 impl Talk {
     // Reads a sentence. `open` is the thing on screen.
     pub(crate) fn say(&mut self, text: &str, book: &Book, open: Option<&str>) -> Answer {
@@ -250,6 +263,15 @@ impl Talk {
                 return Answer::Problem(WHOLE_HOURS);
             }
             if let Some(view) = book.preview(card, &readings[1..]) {
+                // "Việc nào?" with nothing to choose from leads nowhere.
+                if card.blank == Some(Blank::Target)
+                    && view.choices.is_empty()
+                    && self.open.len() == 1
+                    && let Some(why) = nothing_for(card.act)
+                {
+                    self.idle();
+                    return Answer::Problem(why);
+                }
                 return Answer::Look(Box::new(view));
             }
             let go = go(card);

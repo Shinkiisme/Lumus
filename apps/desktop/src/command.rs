@@ -285,7 +285,7 @@ fn outside(words: &[String], f: &str) -> bool {
                     .any(|w| refuse::is(&w[0], "cho với phòng lớp") && person(&w[1])))
     });
     let chore = re!(
-        r"^(?:\w+ ){0,3}(?:kiem tra (?:chinh ta|loi)|soat loi|tom (?:tat|gon|luoc)|dang k[yi] (?:hoc|mon|lop|tin)|phuc khao|rut (?:hoc phan|mon|lop)|(?:huy|doi) (?:hoc phan|dang k[yi])|mua ve|dat (?:mua|do an|com)|dat (?:\w+ ){0,4}(?:ve|xe|ban|phong (?:hoc|hop|tu hoc))|dong (?:tien|hoc phi)|giai (?:bai|giup|ho|gium)|dich (?:bai|giup|ho)|viet (?:giup|ho|gium|bai|bao cao|luan))\b|^(?:(?:u|o|nho|ban|lumus|em) ){0,2}(?:nop|lam) (?:\w+ ){1,6}(?:ho|gium|giup|dum)\b"
+        r"^(?:\w+ ){0,3}(?:kiem tra (?:chinh ta|loi)|soat loi|tom (?:tat|gon|luoc)|dang k[yi] (?:hoc|mon|lop|tin)|phuc khao|rut (?:hoc phan|mon|lop)|(?:huy|doi) (?:hoc phan|dang k[yi])|mua ve|dat (?:mua|do an|com)|dat (?:\w+ ){0,4}(?:ve|xe|ban|phong (?:hoc|hop|tu hoc))|dong (?:tien|hoc phi)|giai (?:bai|giup|ho|gium)|dich (?:bai|giup|ho)|viet (?:giup|ho|gium|bai|bao cao|luan))\b|\b(?:danh dau|cho|dat) (?:\w+ ){0,8}(?:mon|hoc phan) (?:\w+ ){0,6}ket thuc\b|^(?:\w+ ){0,2}ket thuc (?:\w+ ){0,3}(?:mon|hoc phan)\b|^(?:(?:u|o|nho|ban|lumus|em) ){0,2}(?:nop|lam) (?:\w+ ){1,6}(?:ho|gium|giup|dum)\b"
     );
     elsewhere.is_match(f)
         && !re!(

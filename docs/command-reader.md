@@ -19,6 +19,8 @@
 - Câu chỉ muốn xem như “lịch thi”, “tin học phí” được trả lời ngay trong khung chat nếu phần hỏi đáp nhận ra đúng chủ đề. Lumus chỉ chuyển trang khi câu nói mở hoặc vào trang đó, hoặc khi khung chat không trả lời được. Tài liệu môn vẫn mở ở trang môn học.
 - Câu không có động từ nhờ và không nêu thay đổi, như “giờ thi Toán”, không tạo thẻ.
 - `tell.rs` trả lời từ lịch: buổi nghỉ, đổi phòng, trùng giờ, chỗ bạn đã sửa, lời nhắc đang bật, một ngày có gì. `how.rs` trả lời về cách dùng app. Điểm số, học phí, quy định điểm danh thì Lumus nói rõ là không có và chỉ nơi xem.
+- Không tìm thấy gì thì Lumus phân biệt hai trường hợp: đã hết deadline, hoặc chưa kết nối nguồn nên chưa biết. Nếu còn bài khác hoặc bài quá hạn, Lumus nói còn bao nhiêu.
+- Thẻ hỏi "Việc nào?" mà không còn gì để chọn thì được thay bằng câu nói rõ là không còn việc nào.
 - Khi không có câu trả lời mà câu có nhắc đến một thao tác, Lumus nói rõ là lịch vẫn giữ nguyên và gợi ý cách nhờ.
 
 Hai bộ câu do một công cụ độc lập viết, mỗi bộ 150 câu hỏi và 150 lời nhờ, được chấm lần đầu khi mã đã chốt. Bản cũ là 0.17.0.

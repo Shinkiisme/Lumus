@@ -1100,7 +1100,7 @@ impl App {
             .into()
     }
 
-    fn has_work_source(&self) -> bool {
+    pub(in crate::ui) fn has_work_source(&self) -> bool {
         (self.preview && self.disconnected.is_empty())
             || self.synced.is_some()
             || self.classroom.connected()

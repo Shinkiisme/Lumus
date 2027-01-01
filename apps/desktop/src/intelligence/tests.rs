@@ -2165,13 +2165,46 @@ fn verify_submission_even_when_the_other_record_was_filtered_out() {
         study_row("draft", "Khảo sát · Đất học", "2026-12-24", "10:30"),
     ];
     assert!(
-        chat::review_answer("open", &facts, &[0])
-            .unwrap()
-            .contains("đối chiếu")
+        chat::review_answer(
+            "open",
+            &facts,
+            &[0],
+            true,
+            monday().and_time(NaiveTime::MIN)
+        )
+        .unwrap()
+        .contains("đối chiếu")
     );
-    assert!(chat::review_answer("draft", &facts, &[2]).is_none());
-    assert!(chat::review_answer("status", &facts, &[7]).is_some());
-    assert!(chat::review_answer("submitted", &facts, &[]).is_none());
+    assert!(
+        chat::review_answer(
+            "draft",
+            &facts,
+            &[2],
+            true,
+            monday().and_time(NaiveTime::MIN)
+        )
+        .is_none()
+    );
+    assert!(
+        chat::review_answer(
+            "status",
+            &facts,
+            &[7],
+            true,
+            monday().and_time(NaiveTime::MIN)
+        )
+        .is_some()
+    );
+    assert!(
+        chat::review_answer(
+            "submitted",
+            &facts,
+            &[],
+            true,
+            monday().and_time(NaiveTime::MIN)
+        )
+        .is_none()
+    );
     let p = chat::plan_turn(
         "Nộp rồi chưa?",
         "",
@@ -2281,4 +2314,22 @@ fn a_request_taken_for_a_question_says_nothing_changed() {
     let note = |text: &str| chat::source_note(text, "unsupported", 0, "khác".into());
     assert!(note("cách dời buổi học").contains("vẫn giữ nguyên"));
     assert_eq!(note("thời tiết mai thế nào"), "khác");
+}
+
+#[test]
+fn nothing_left_is_not_the_same_as_nothing_fetched() {
+    let now = monday().and_hms_opt(10, 0, 0).unwrap();
+    let says = |kind: &str, facts: &[Fact], ready: bool| {
+        chat::review_answer(kind, facts, &[], ready, now).unwrap_or_default()
+    };
+    assert!(says("open", &[], true).contains("hết deadline"));
+    assert!(says("open", &[], false).contains("kết nối Courses"));
+    assert!(says("lessons", &[], false).contains("thời khoá biểu"));
+    assert!(says("lessons", &[], true).contains("không có buổi học"));
+    let handed = study_row("submitted", "Lab 1 · Quang học", "2099-01-01", "16:00");
+    assert!(says("open", &[handed], true).contains("hết deadline"));
+    let ahead = study_row("open", "Lab 2 · Quang học", "2099-01-01", "16:00");
+    let late = study_row("open", "Lab 0 · Quang học", "2020-01-01", "16:00");
+    assert!(says("open", &[ahead, late.clone()], true).contains("còn 1 bài khác"));
+    assert!(says("open", &[late], true).contains("1 bài quá hạn"));
 }

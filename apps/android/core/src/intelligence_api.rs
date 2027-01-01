@@ -323,9 +323,16 @@ pub fn study_chat_turn(
 }
 
 #[uniffi::export]
-pub fn review_chat_answer(kind: String, facts: Vec<StudyFact>, hits: Vec<u32>) -> Option<String> {
+pub fn review_chat_answer(
+    kind: String,
+    facts: Vec<StudyFact>,
+    hits: Vec<u32>,
+    ready: bool,
+    now: String,
+) -> Option<String> {
+    let now = local_clock(&now).unwrap_or_else(|| chrono::Local::now().naive_local());
     let indices = hits.into_iter().map(|n| n as usize).collect::<Vec<_>>();
-    intelligence::chat::review_answer(&kind, &study_rows(facts), &indices)
+    intelligence::chat::review_answer(&kind, &study_rows(facts), &indices, ready, now)
 }
 
 #[uniffi::export]

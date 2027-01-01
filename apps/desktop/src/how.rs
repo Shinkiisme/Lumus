@@ -144,6 +144,11 @@ const RULES: &[(&str, bool, &str)] = &[
         "Mở {source}, chọn trang bạn cần rồi đăng nhập.",
     ),
     (
+        r"\b(?:danh dau|cho|dat|de) (?:\w+ ){0,8}(?:mon|hoc phan) (?:\w+ ){0,6}ket thuc\b|^(?:\w+ ){0,2}ket thuc (?:\w+ ){0,3}(?:mon|hoc phan)\b",
+        false,
+        "Mình chưa đánh dấu kết thúc môn giúp được. Mở Môn học, chọn môn rồi bấm Đánh dấu đã kết thúc. Buổi học từ hôm nay được gỡ khỏi lịch, còn lịch thi, hạn nộp và tài liệu vẫn giữ.",
+    ),
+    (
         r"\b(?:danh dau|tick|xong) (?:\w+ ){0,5}(?:di dau|bien dau|bien mat|o dau|xem lai)\b|\b(?:bo|go|huy) (?:\w+ )?(?:danh dau|tick)\b|\b(?:danh dau|tick) (?:\w+ )?nham\b",
         false,
         "Bài đánh dấu xong chuyển sang mục Đã xong. Mở Đã xong để xem lại hoặc hoàn tác. Dấu này chỉ nằm trên máy, không nộp bài thay bạn.",

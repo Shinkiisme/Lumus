@@ -871,7 +871,19 @@ pub(crate) fn same_record(before: &Fact, current: &Fact) -> bool {
 
 // Compare with unfiltered records too. A "pending only" or time filter can
 // otherwise hide a conflicting copy and make an answer look definitive.
-pub(crate) fn review_answer(kind: &str, facts: &[Fact], hits: &[usize]) -> Option<String> {
+// `ready`: the school's side of this kind was fetched at least once.
+pub(crate) fn review_answer(
+    kind: &str,
+    facts: &[Fact],
+    hits: &[usize],
+    ready: bool,
+    now: chrono::NaiveDateTime,
+) -> Option<String> {
+    if hits.is_empty()
+        && let Some(note) = nothing(kind, facts, ready, now)
+    {
+        return Some(note);
+    }
     if hits.iter().any(|&i| i >= facts.len()) {
         return Some("Danh sách đã thay đổi. Bạn tra lại trước khi chọn nhé.".into());
     }
@@ -900,6 +912,46 @@ pub(crate) fn review_answer(kind: &str, facts: &[Fact], hits: &[usize]) -> Optio
             .iter()
             .filter(|f| task_identity(f).is_some_and(|key| identities.contains(&key))),
     )
+}
+
+// Nothing left to do is good news; nothing fetched yet is not. Say which of the two it is.
+fn nothing(kind: &str, facts: &[Fact], ready: bool, now: chrono::NaiveDateTime) -> Option<String> {
+    let work = matches!(kind, "open" | "countdown" | "draft" | "group");
+    if !ready {
+        return match kind {
+            _ if work || matches!(kind, "submitted" | "status" | "content" | "requirements") => Some(
+                "Lumus chưa có danh sách bài tập của bạn. Bạn kết nối Courses hoặc Google Classroom trong Cài đặt nhé.",
+            ),
+            "lessons" | "schedule" => Some(
+                "Lumus chưa có thời khoá biểu của bạn. Bạn kết nối Portal trong Cài đặt nhé.",
+            ),
+            _ => None,
+        }
+        .map(str::to_owned);
+    }
+    match kind {
+        "lessons" => return Some("Bạn không có buổi học nào trong phần vừa hỏi.".into()),
+        "schedule" => {
+            return Some("Bạn không có buổi học hay ca thi nào trong phần vừa hỏi.".into());
+        }
+        _ if !work => return None,
+        _ => {}
+    }
+    let left = (facts.iter()).filter(|f| matches!(f.kind.as_str(), "open" | "draft" | "personal"));
+    let now = now.format("%Y-%m-%d %H:%M").to_string();
+    let (ahead, late): (Vec<_>, Vec<_>) =
+        left.partition(|f| format!("{} {}", f.date, f.time) >= now);
+    Some(match (ahead.len(), late.len()) {
+        (0, 0) => "Bạn hết deadline rồi, không còn bài nào cần nộp.".into(),
+        (0, n) => format!("Không còn hạn nộp nào sắp tới, nhưng có {n} bài quá hạn chưa xong."),
+        (n, _) if kind == "draft" => {
+            format!("Không có bài nào đang để nháp. Bạn còn {n} bài chưa xong.")
+        }
+        (n, _) if kind == "group" => format!("Không có bài nhóm nào. Bạn còn {n} bài chưa xong."),
+        (n, _) => {
+            format!("Không có bài nào đúng với phần vừa hỏi. Bạn còn {n} bài khác chưa xong.")
+        }
+    })
 }
 
 fn task_identity(f: &Fact) -> Option<(&str, &str)> {
