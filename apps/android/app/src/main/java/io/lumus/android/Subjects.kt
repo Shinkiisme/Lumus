@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import java.io.File
 import uniffi.lumus_core.DocInfo
+import uniffi.lumus_core.ExamRow
 import uniffi.lumus_core.SiteInfo
 import uniffi.lumus_core.SubjectInfo
 
@@ -69,6 +70,10 @@ internal fun subjectCardSubtitle(s: SubjectInfo): String = listOfNotNull(
     if (s.saved > 0u) "${s.saved} tệp đã tải" else null,
     if (s.classroomWork > 0u) "${s.classroomWork} bài" else null,
 ).joinToString(", ")
+
+// The soonest exam of each subject; one may still have both its midterm and its final.
+internal fun nextExams(rows: List<ExamRow>, now: Long): Map<String, Long> =
+    rows.filter { (it.at ?: 0) > now }.groupBy { subjectKey(it.name) }.mapValues { (_, list) -> list.minOf { it.at!! } }
 
 internal fun cardTag(exam: Boolean, work: Int?, newItems: UInt): String = listOfNotNull(
     if (exam) "Thi" else work?.let { "$it bài" },
@@ -203,7 +208,7 @@ fun SubjectsTab(ui: UiState, modifier: Modifier, model: LumusModel, header: @Com
     val today = dayOf(now)
     val next = ui.lessonsAhead.flatMap { it.lessons }.filter { !it.off && it.end > now }
         .groupBy { subjectKey(it.name) }.mapValues { (_, lessons) -> lessons.minOf { it.start } }
-    val exams = ui.exams?.rows.orEmpty().filter { (it.at ?: 0) > now }.associate { subjectKey(it.name) to it.at }
+    val exams = nextExams(ui.exams?.rows.orEmpty(), now)
     val work = allDeadlines(ui, now).filter { it.status != DeadlineStatus.SUBMITTED }
         .groupingBy { subjectKey(it.course) }.eachCount()
     val columns = if (LocalDensity.current.fontScale > 1.4f) 1 else 2
@@ -279,10 +284,11 @@ fun SubjectsTab(ui: UiState, modifier: Modifier, model: LumusModel, header: @Com
                                     at == null -> subjectCardSubtitle(s)
                                     else -> {
                                         val date = dayOf(at)
-                                        val whenText = when (date) {
-                                            today -> "Hôm nay"
-                                            today.plusDays(1) -> "Ngày mai"
-                                            else -> if (date <= today.plusDays(7)) weekday(date) else shortDate(date)
+                                        val whenText = when {
+                                            date == today -> "Hôm nay"
+                                            date == today.plusDays(1) -> "Ngày mai"
+                                            date < today.plusDays(7) -> weekday(date)
+                                            else -> "${date.dayOfMonth} tháng ${date.monthValue}"
                                         }
                                         "$whenText, ${clockText(at)}"
                                     }

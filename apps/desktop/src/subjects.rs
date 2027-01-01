@@ -2368,6 +2368,33 @@ impl App {
                 .into(),
         )
     }
+    // The next lesson or exam of each subject, and whether it is an exam.
+    fn upcoming_by_subject(
+        &self,
+    ) -> std::collections::BTreeMap<String, (NaiveDate, chrono::NaiveTime, bool)> {
+        let mut upcoming = std::collections::BTreeMap::new();
+        for offset in 0..14 {
+            let day = self.now.date() + chrono::Days::new(offset);
+            let mut blocks = self.blocks(day);
+            blocks.sort_by_key(|b| b.start);
+            for b in blocks {
+                if day.and_time(b.end) > self.now {
+                    upcoming.entry(planner::subject_key(&b.title)).or_insert((
+                        day,
+                        b.start,
+                        b.kind == planner::Kind::Exam,
+                    ));
+                }
+            }
+        }
+        // Exams are often announced further ahead than the two weeks of lessons above.
+        for (at, name, ..) in self.scheduled_exams(None) {
+            upcoming
+                .entry(planner::subject_key(name))
+                .or_insert((at.date(), at.time(), true));
+        }
+        upcoming
+    }
     pub(super) fn subjects_view(&self, p: Colors) -> Column<'static, Msg> {
         let groups = self.subject_groups();
         let state = &self.subjects;
@@ -2467,21 +2494,7 @@ impl App {
         let reveal = self.transition(Change::SubjectList);
         let p = p.fade(0.6 + 0.4 * reveal);
         let mut rows = Vec::new();
-        let mut upcoming = std::collections::BTreeMap::new();
-        for offset in 0..14 {
-            let day = self.now.date() + chrono::Days::new(offset);
-            let mut blocks = self.blocks(day);
-            blocks.sort_by_key(|b| b.start);
-            for b in blocks {
-                if day.and_time(b.end) > self.now {
-                    upcoming.entry(planner::subject_key(&b.title)).or_insert((
-                        day,
-                        b.start,
-                        b.kind == planner::Kind::Exam,
-                    ));
-                }
-            }
-        }
+        let upcoming = self.upcoming_by_subject();
         let columns = if self.width >= 900. {
             4
         } else if self.width >= 680. {
@@ -2528,9 +2541,10 @@ impl App {
                 "Đã kết thúc".into()
             } else if let Some(&(day, time, _)) = next {
                 let day_name = match (day - self.now.date()).num_days() {
-                    0 => "Hôm nay",
-                    1 => "Ngày mai",
-                    _ => weekday(day),
+                    0 => "Hôm nay".to_owned(),
+                    1 => "Ngày mai".to_owned(),
+                    n if n < 7 => weekday(day).to_owned(),
+                    _ => format!("{} tháng {}", day.day(), day.month()),
                 };
                 format!("{day_name}, {}", time.format("%H:%M"))
             } else {
@@ -2637,6 +2651,24 @@ impl App {
 
 #[cfg(all(test, not(lumus_mobile)))]
 mod tests {
+    #[test]
+    fn a_card_names_an_exam_weeks_away_but_a_lesson_before_it_comes_first() {
+        let (mut app, _) = App::new(true);
+        let name = app.portal.classes[0].name.clone();
+        let at = (app.now.date() + chrono::Days::new(20))
+            .and_hms_opt(9, 55, 0)
+            .unwrap();
+        app.exams = exams::State::sample(&name, at, "");
+        let key = planner::subject_key(&name);
+        assert!(!app.upcoming_by_subject()[&key].2);
+        app.portal.classes.clear();
+        assert_eq!(
+            app.upcoming_by_subject()[&key],
+            (at.date(), at.time(), true)
+        );
+        let (day, block) = app.next_day_with_blocks().unwrap();
+        assert_eq!((day, block.kind), (at.date(), planner::Kind::Exam));
+    }
     #[test]
     fn ended_scope() {
         let day = NaiveDate::from_ymd_opt(2026, 12, 17).unwrap();

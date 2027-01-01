@@ -219,9 +219,13 @@ impl App {
     }
 
     // The first day after today with a class or an exam.
-    fn next_day_with_blocks(&self) -> Option<(NaiveDate, Block)> {
+    pub(super) fn next_day_with_blocks(&self) -> Option<(NaiveDate, Block)> {
+        let today = self.now.date();
+        // An exam may be announced further ahead than two weeks.
+        let exams = self.scheduled_exams(None);
         (1..=14)
-            .map(|n| self.now.date() + chrono::Days::new(n))
+            .map(|n| today + chrono::Days::new(n))
+            .chain(exams.iter().map(|e| e.0.date()).filter(|day| *day > today))
             .find_map(|day| {
                 let mut blocks = self.day_blocks(day);
                 blocks.sort_by_key(|b| b.start);

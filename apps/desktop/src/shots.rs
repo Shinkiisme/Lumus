@@ -57,6 +57,7 @@ const SCENES: &[&str] = &[
     "news-dark",
     "subjects",
     "subjects-dark",
+    "subjects-exam",
     "subject",
     "subject-classroom",
     "classroom-missing",
@@ -312,6 +313,13 @@ impl App {
                 self.portal.classes.clear();
                 let at = (day + chrono::Days::new(11)).and_hms_opt(9, 55, 0).unwrap();
                 self.exams = exams::State::sample("Cơ sở trí tuệ nhân tạo", at, "");
+            }
+            "subjects-exam" => {
+                let name = self.portal.classes[0].name.clone();
+                self.portal.classes.truncate(2);
+                self.portal.classes.remove(0);
+                let at = (day + chrono::Days::new(20)).and_hms_opt(9, 55, 0).unwrap();
+                self.exams = exams::State::sample(&name, at, "");
             }
             "today-change" => {
                 self.portal.classes[0].room = "cs2:E105".into();
@@ -599,7 +607,7 @@ impl App {
                 send(self, Msg::Settings);
                 send(self, Msg::Pick(Picker::Faculty));
             }
-            "subjects" => send(self, Msg::Section(SUBJECTS)),
+            "subjects" | "subjects-exam" => send(self, Msg::Section(SUBJECTS)),
             "subject" => {
                 send(self, Msg::Section(SUBJECTS));
                 if let Some(id) = self.first_subject_id(false) {

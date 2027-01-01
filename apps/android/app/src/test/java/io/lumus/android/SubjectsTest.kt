@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import uniffi.lumus_core.DocInfo
+import uniffi.lumus_core.ExamRow
 import uniffi.lumus_core.SubjectInfo
 
 class SubjectsTest {
@@ -57,6 +58,13 @@ class SubjectsTest {
         assertEquals("2 bài, 3 mục mới", cardTag(false, 2, 3u))
         assertEquals("Thi", cardTag(true, 2, 0u))
         assertEquals("", cardTag(false, null, 0u))
+    }
+
+    @Test fun aCardTakesTheSoonestComingExamOfItsSubject() {
+        fun exam(name: String, at: Long?) =
+            ExamRow("$name$at", name, "", at, "", "", false, false, false, false, emptyList(), "", null)
+        val rows = listOf(exam("Quang học", 50), exam("Quang học", 200), exam("Quang học", 900), exam("Hoá học", null))
+        assertEquals(mapOf(subjectKey("Quang học") to 200L), nextExams(rows, 100))
     }
 
     @Test fun queryMatchesMergedNamesCodesAndClassroomWork() {
