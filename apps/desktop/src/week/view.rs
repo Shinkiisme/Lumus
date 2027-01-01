@@ -85,7 +85,8 @@ impl Desktop {
         let title = planner::week_title(self.start()).replace(" đến ", " – ");
         let dom = crate::dom::Dom::new(1, true)
             .pose()
-            .svg(64., p.dark(), (0., 8.));
+            // Room under the feet, or the light is cut off in the dark theme.
+            .svg(84., p.dark(), (0., -1.));
         let heading = self
             .week
             .as_ref()
