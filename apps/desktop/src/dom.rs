@@ -11,6 +11,9 @@ const UNIT: f32 = SIZE / 120.;
 fn rim(width: f32) -> f32 {
     if width < 760. { -10. } else { 2. }
 }
+// How small it is as the handle of a scrolling page. There its middle is this far above its feet.
+const SMALL: f32 = 0.5;
+pub const MIDDLE: f32 = 11.;
 const GRAVITY: f32 = 2300.;
 // Its nose, above the feet: what a finger grabs and where food goes in.
 const NOSE: f32 = 22.;
@@ -110,6 +113,8 @@ enum Mode {
     Run,
     Faint,
     Hide,
+    /// On the thread of a scrolling page, where the page draws it.
+    Ride,
     Gone,
 }
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -135,6 +140,8 @@ enum Then {
     Rest,
     Nap,
     Eat,
+    Ride,
+    Edge,
     Leave,
 }
 #[derive(Clone, Copy, Debug)]
@@ -183,6 +190,8 @@ pub struct Dom {
     page: u64,
     size: (f32, f32),
     home: Option<(f32, f32)>,
+    // Whether home is a thread: as the app says, and as the last scene had it.
+    thread: (bool, bool),
     line: Option<Perch>,
     perches: Vec<Perch>,
     mood: Mood,
@@ -236,6 +245,7 @@ impl Dom {
             page: 0,
             size: (0., 0.),
             home: None,
+            thread: (false, false),
             line: None,
             perches: vec![],
             mood: Mood::Day,
@@ -295,6 +305,7 @@ impl Dom {
         let moved = std::mem::replace(&mut self.page, page) != page;
         let before = std::mem::replace(&mut self.home, home);
         let changed = std::mem::replace(&mut self.mood, mood) != mood;
+        let other = std::mem::replace(&mut self.thread.1, self.thread.0) != self.thread.0;
         // A peeking firefly has no perch to follow when the window resizes.
         if self.mode == Mode::Hide && self.size != size {
             if self.hide_x > self.size.0 / 2. {
@@ -317,7 +328,7 @@ impl Dom {
             (self.x, self.y) = (size.0 * 0.4, -30.);
             return self.go_home(Then::Rest);
         }
-        if moved || before.is_some() != home.is_some() {
+        if moved || other || before.is_some() != home.is_some() {
             if !matches!(self.mode, Mode::Held | Mode::Fall | Mode::Hide | Mode::Fly)
                 || (self.mode == Mode::Hide && before.is_none())
                 || (self.mode == Mode::Fly && self.meals.is_empty())
@@ -352,6 +363,15 @@ impl Dom {
         {
             self.stand();
         }
+    }
+    /// Whether the home of the next scene is the thread of a scrolling page.
+    pub fn on_thread(&mut self, thread: bool) {
+        self.thread.0 = thread;
+    }
+    /// On the thread of `page`: where it looks and whether it blinks.
+    pub fn rides(&self, page: u64) -> Option<((f32, f32), bool)> {
+        (self.mode == Mode::Ride && self.page == page)
+            .then_some((self.look, self.eyes == Eyes::Closed))
     }
     /// Reduced motion: it stands still and everything it does for the app still works.
     pub fn set_still(&mut self, still: bool) {
@@ -440,7 +460,7 @@ impl Dom {
 
     /// Whether a press here is meant for it. It lets clicks through while it moves by itself.
     pub fn hit(&self, x: f32, y: f32, slop: f32) -> bool {
-        if matches!(self.mode, Mode::Gone | Mode::Fly | Mode::Eat) {
+        if matches!(self.mode, Mode::Gone | Mode::Fly | Mode::Eat | Mode::Ride) {
             return false;
         }
         let (nx, ny) = self.nose();
@@ -538,7 +558,7 @@ impl Dom {
     }
     fn poke(&mut self) {
         match self.mode {
-            Mode::Gone => {}
+            Mode::Gone | Mode::Ride => {}
             Mode::Hide if self.home.is_some() => {
                 self.say("hehe", 1.5);
                 self.go_home(Then::Rest);
@@ -769,8 +789,19 @@ impl Dom {
         }
     }
     fn go_home(&mut self, then: Then) {
+        let riding = self.mode == Mode::Ride || self.flight.is_some_and(|f| f.then == Then::Ride);
         match self.home {
+            Some(home) if self.thread.1 => {
+                self.fly(home, Mouth::Flat, Then::Ride);
+                if self.mode == Mode::Fly {
+                    self.grow.1 = SMALL;
+                }
+            }
             Some(home) => self.fly(home, Mouth::Flat, then),
+            None if riding => {
+                let edge = (self.size.0 - rim(self.size.0), self.size.1 * 0.62);
+                self.fly(edge, Mouth::Flat, Then::Edge);
+            }
             None => {
                 // Nowhere to stand: it only looks in from the right edge.
                 self.enter(Mode::Hide);
@@ -822,6 +853,24 @@ impl Dom {
                     self.timers.clear();
                     self.after(0.5, Do::Sleep);
                 }
+            }
+            Then::Ride => {
+                self.enter(Mode::Ride);
+                (self.angle.1, self.squash.1, self.pivot.1) = (0., 1., 0.);
+                self.grow = (SMALL, SMALL);
+                self.face(Eyes::Open, Mouth::Flat);
+                if self.mood == Mood::Late && !std::mem::replace(&mut self.told, true) {
+                    self.say("còn bài kìa", 2.6);
+                }
+                if !self.still {
+                    let blink = self.between(4., 9.);
+                    self.after(blink, Do::Blink);
+                }
+            }
+            Then::Edge => {
+                self.enter(Mode::Hide);
+                (self.hide_x, self.pivot.1) = (self.x, 0.);
+                self.peek();
             }
             Then::Leave => {
                 self.enter(Mode::Gone);
@@ -1121,7 +1170,7 @@ impl Dom {
                     self.y = line.top + self.sag(self.x);
                 }
             }
-            Mode::Eat | Mode::Gone => {}
+            Mode::Eat | Mode::Ride | Mode::Gone => {}
         }
         self.cord.under = self.sag(self.x);
     }
@@ -1231,7 +1280,9 @@ impl Dom {
                 (*a, *v) = (*to, 0.);
             }
         }
-        self.grow.0 = glide(self.grow.0, self.grow.1, 14., dt, 0.002);
+        // In the air it shrinks or grows along the whole way.
+        let rate = self.flight.map_or(14., |f| 4. / f.time);
+        self.grow.0 = glide(self.grow.0, self.grow.1, rate, dt, 0.002);
         self.pivot.0 = glide(self.pivot.0, self.pivot.1, 12., dt, 0.1);
         let to = self.gaze();
         self.look.0 = glide(self.look.0, to.0, 7., dt, NEAR);
@@ -1401,6 +1452,10 @@ pub struct Shape {
     pub path: &'static str,
     pub paint: Paint,
 }
+pub const OUTLINE: &str =
+    "M60 24C85 24 98 46 100 69C102 95 85 106 60 106C35 106 18 95 20 69C22 46 35 24 60 24Z";
+pub const CAP: &str =
+    "M28.1 42.7C34.7 31.7 45.2 24 60 24C74.8 24 85.3 31.7 91.9 42.7Q60 39.3 28.1 42.7Z";
 const NIGHT: u32 = 0x1b2238;
 const BLUE: u32 = 0x2f62e6;
 /// Colours of its body from top to belly, and the one it turns to while it holds its breath.
@@ -1456,16 +1511,8 @@ pub const SHAPES: [Shape; 36] = [
     ),
     stroke(Part::LeftLeg, "M48 103v9", BLUE, 4.2),
     stroke(Part::RightLeg, "M72 103v9", BLUE, 4.2),
-    fill(
-        Part::Body,
-        "M60 24C85 24 98 46 100 69C102 95 85 106 60 106C35 106 18 95 20 69C22 46 35 24 60 24Z",
-        BODY.0,
-    ),
-    fill(
-        Part::Mark,
-        "M28.1 42.7C34.7 31.7 45.2 24 60 24C74.8 24 85.3 31.7 91.9 42.7Q60 39.3 28.1 42.7Z",
-        0x3f73f0,
-    ),
+    fill(Part::Body, OUTLINE, BODY.0),
+    fill(Part::Mark, CAP, 0x3f73f0),
     vein("M64.1 105.6L79 78", 0.9),
     vein("M71.7 105L86 78", 1.26),
     vein("M79.9 102.7L93 78", 1.62),
@@ -1921,6 +1968,44 @@ mod tests {
         assert!(d.bubble(50., 30.).1 > d.y);
         d.y = 300.;
         assert!(d.bubble(50., 30.).1 < d.y);
+    }
+
+    #[test]
+    fn it_flies_to_the_thread_shrinks_and_leaves_it_again() {
+        let (mut d, mut now) = ready(Mood::Day);
+        let size = (1080., 680.);
+        let thread = |d: &mut Dom, now: f64, page, home: Option<(f32, f32)>| {
+            d.on_thread(home.is_some());
+            d.scene(now, page, size, home, None, Mood::Day, vec![]);
+        };
+        thread(&mut d, now, 2, Some((1050., 100.)));
+        assert_eq!((d.mode, d.rides(2)), (Mode::Fly, None));
+        d.step(now + 0.2);
+        assert!(d.grow.0 > SMALL && d.grow.0 < 1.);
+        run(&mut d, &mut now, 2.);
+        assert!(d.rides(2).is_some() && d.rides(3).is_none());
+        assert_eq!((d.x, d.y, d.grow.0), (1050., 100., SMALL));
+        // The handle belongs to the page, and it goes along with it.
+        assert!(!d.hit(1050., 90., 10.));
+        thread(&mut d, now, 2, Some((1050., 400.)));
+        assert_eq!((d.y, d.rides(2).is_some()), (400., true));
+        // Work handed in comes first, then back to the thread.
+        d.eat(now, Some((60., 430.)), false);
+        assert_eq!(d.mode, Mode::Fly);
+        run(&mut d, &mut now, 5.);
+        assert!(d.rides(2).is_some() && d.belly == 1.);
+        // No thread and no other place: it flies to the edge instead of jumping there.
+        thread(&mut d, now, 3, None);
+        assert_eq!((d.mode, d.x), (Mode::Fly, 1050.));
+        run(&mut d, &mut now, 3.);
+        assert_eq!((d.mode, d.grow.0), (Mode::Hide, 1.));
+        // The marker wins over the thread.
+        thread(&mut d, now, 4, Some((1050., 100.)));
+        run(&mut d, &mut now, 2.);
+        d.on_thread(false);
+        page(&mut d, now, 1, Mood::Day);
+        run(&mut d, &mut now, 2.5);
+        assert!(at_home(&d) && d.mode == Mode::Stand && d.grow.0 == 1.);
     }
 
     #[test]

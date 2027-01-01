@@ -1,7 +1,7 @@
 // Đóm on the desktop: a layer over the page that draws the firefly and hands it the mouse. The
 // pages say where their blocks and the time marker are while they draw, so it moves with them.
 use super::*;
-use crate::dom::{Dom, Mood, Perch, Pose, Wish};
+use crate::dom::{self, Dom, Mood, Perch, Pose, Wish};
 use iced::advanced::{
     Clipboard, Layout, Renderer as _, Shell, Widget, layout, renderer,
     svg::{Renderer as _, Svg},
@@ -9,7 +9,10 @@ use iced::advanced::{
     widget::{Tree, tree},
 };
 use iced::{Event, Point, Rectangle, mouse, touch};
-use std::cell::{Cell, RefCell};
+use std::{
+    cell::{Cell, RefCell},
+    sync::atomic::Ordering::Relaxed,
+};
 
 // The square it is drawn on: room for it at its fattest, holding its breath.
 const SIDE: f32 = 240.;
@@ -25,14 +28,37 @@ struct Scene {
     spot: Option<Rectangle>,
     perches: Vec<Perch>,
     curve: Option<(Rectangle, svg::Handle)>,
+    // The handle of the first scrolling part of the page.
+    thread: Option<(f32, f32)>,
 }
 thread_local! {
     // What the page drew in this frame, in window coordinates.
     static SCENE: RefCell<Scene> = RefCell::default();
     // How far the marker's line hangs down, and where along it.
     static BEND: Cell<(f32, f32)> = const { Cell::new((0., 0.)) };
+    // On the thread of the page: where that is, where it looks and whether it blinks.
+    static RIDER: Cell<Option<Rider>> = const { Cell::new(None) };
     // The last press anywhere: a ticked circle is right under it.
     static PRESS: Cell<Option<(f32, f32)>> = const { Cell::new(None) };
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Rider {
+    pub(super) at: (f32, f32),
+    pub(super) look: (f32, f32),
+    pub(super) blinks: bool,
+}
+pub(super) fn rider() -> Option<Rider> {
+    RIDER.get()
+}
+// The handle of a scrolling part, a place for it to go when it has nothing to do. What a panel over
+// the page draws comes after the page took its scene, and is not meant for it.
+pub(super) fn thread(x: f32, y: f32) {
+    SCENE.with_borrow_mut(|s| {
+        if s.spot.is_some() {
+            s.thread.get_or_insert((x, y));
+        }
+    });
 }
 
 // Where something inside a page is on screen. Pages scroll below the bar, so what they are shown
@@ -114,7 +140,9 @@ impl<M> Widget<M, Theme, iced::Renderer> for Spot {
         _: &iced::Renderer,
         limits: &layout::Limits,
     ) -> layout::Node {
-        layout::Node::new(limits.max())
+        // Without any width iced would not draw it, and the scene starts with it.
+        let Size { width, height } = limits.max();
+        layout::Node::new(Size::new(width.max(1.), height))
     }
     fn draw(
         &self,
@@ -221,6 +249,7 @@ impl Widget<Msg, Theme, iced::Renderer> for Layer<'_> {
         if !dom.on() {
             state.held = Held::Nothing;
             BEND.set((0., 0.));
+            RIDER.set(None);
             return;
         }
         match event {
@@ -229,6 +258,12 @@ impl Widget<Msg, Theme, iced::Renderer> for Layer<'_> {
                 dom.set_dark(self.dark);
                 let wait = dom.step(clock(*at));
                 BEND.set(dom.line());
+                // On the first frame of another page it is still where it was.
+                RIDER.set(dom.rides(self.page * 2 + 1).map(|(look, blinks)| Rider {
+                    at: (dom.pose().x, dom.pose().y - dom::MIDDLE),
+                    look,
+                    blinks,
+                }));
                 if std::mem::take(&mut state.fresh) || wait == Some(0.) {
                     shell.request_redraw();
                 } else if let Some(wait) = wait {
@@ -359,12 +394,14 @@ impl Widget<Msg, Theme, iced::Renderer> for Layer<'_> {
             spot,
             perches,
             curve,
+            thread,
         } = SCENE.take();
         let home = line
             .map(|(l, at)| {
                 let x = l.left + (l.right - l.left) * at;
                 (x.clamp(l.left + 30., l.right - 30.), l.top)
             })
+            .or(thread.map(|(x, y)| (x, y + dom::MIDDLE)))
             .or_else(|| {
                 spot.filter(|s| s.width >= ROOM)
                     .map(|s| (s.center_x(), s.y + s.height))
@@ -374,6 +411,7 @@ impl Widget<Msg, Theme, iced::Renderer> for Layer<'_> {
             return;
         }
         dom.set_still(self.still);
+        dom.on_thread(line.is_none() && thread.is_some());
         dom.scene(
             0.,
             self.page * 2 + u64::from(line.is_some()) + 1,
@@ -440,7 +478,8 @@ impl Widget<Msg, Theme, iced::Renderer> for Layer<'_> {
             let handle = svg::Handle::from_memory(drawn.into_bytes());
             *picture = Some((pose, self.dark, handle));
         }
-        if let Some((_, _, handle)) = &*picture {
+        // On a thread the page draws it, as the handle.
+        if let (Some((_, _, handle)), None) = (&*picture, dom.rides(self.page * 2 + 1)) {
             // Not `area`: on the graphics card iced 0.14 can merge a layer as large as the window
             // into an empty one below it, which cuts this off at the edge of the page.
             renderer.with_layer(bounds, |r| {
@@ -559,6 +598,8 @@ impl App {
         let still = !motion_allowed();
         #[cfg(debug_assertions)]
         let still = still || self.shots.is_some();
+        scroll::MOVES.store(!still, Relaxed);
+        scroll::AWAKE.store(self.dom.borrow().on(), Relaxed);
         Element::new(Layer {
             dom: &self.dom,
             page,

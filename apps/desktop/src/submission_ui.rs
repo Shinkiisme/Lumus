@@ -1502,11 +1502,14 @@ impl Flow {
                                 }
                             }
                             card = card.push(
-                                container(scroll_with_fade(
-                                    p.paper,
-                                    24.,
-                                    container(list).width(Fill).padding(padding::right(10)),
-                                ))
+                                container(
+                                    scroll_with_fade(
+                                        p.paper,
+                                        24.,
+                                        container(list).width(Fill).padding(padding::right(10)),
+                                    )
+                                    .thread(4.),
+                                )
                                 .max_height(180.),
                             );
                         }

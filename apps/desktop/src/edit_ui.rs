@@ -649,10 +649,9 @@ impl App {
         container(
             column![
                 head,
-                container(vertical_scroll(
-                    p,
-                    container(body).padding(padding::right(4))
-                ))
+                container(
+                    vertical_scroll(p, container(body).padding(padding::right(4))).thread(8.)
+                )
                 .max_height((self.height - room).max(180.)),
                 container(footer).padding(padding::right(4))
             ]

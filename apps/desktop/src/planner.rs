@@ -834,6 +834,15 @@ impl App {
                     .horizontal(self.gutter()),
             ),
         )
+        // The week's own hours can scroll too, so this one stays near the edge, or on the line
+        // before the details.
+        .thread(if inspector.is_some() && !compact {
+            0.
+        } else if self.narrow() {
+            -9.
+        } else {
+            -16.
+        })
         .id("book")
         .width(Fill)
         .height(Fill);
@@ -845,6 +854,7 @@ impl App {
             container(inspector)
                 .padding([self.book_top(), if compact { self.gutter() } else { 20. }]),
         )
+        .thread(-10.)
         .id("side")
         .height(Fill);
         // A narrow window has no room beside the grid, so the details take its place.
@@ -1098,7 +1108,7 @@ impl App {
         }
         let lane_section: Option<El<'_>> = has_lane.then(|| {
             if all {
-                container(vertical_scroll(p, lane).width(Fill))
+                container(vertical_scroll(p, lane).thread(8.).width(Fill))
                     .max_height(180.)
                     .into()
             } else {
@@ -1153,7 +1163,8 @@ impl App {
                     self.planner_below
                 };
                 stack![
-                    hidden_scroll(grid)
+                    scroller(p.dark(), grid)
+                        .thread(8.)
                         .height(Fill)
                         .on_scroll(|v| Msg::PlannerScroll(
                             v.absolute_offset().y,

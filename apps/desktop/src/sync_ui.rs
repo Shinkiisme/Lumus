@@ -350,6 +350,7 @@ impl App {
         };
 
         let scroll = vertical_scroll(p, container(body).padding(padding::right(6)).width(Fill))
+            .thread(6.)
             .height(iced::Length::Shrink);
         let mut sheet = column![
             header,

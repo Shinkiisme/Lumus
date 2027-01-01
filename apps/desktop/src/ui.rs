@@ -62,6 +62,9 @@ mod planner;
 mod portal;
 #[path = "school.rs"]
 pub(crate) mod school;
+#[path = "scroll.rs"]
+mod scroll;
+use scroll::{Scroll, scroller};
 #[path = "shell.rs"]
 mod shell;
 #[cfg(debug_assertions)]
@@ -105,7 +108,7 @@ use iced::{
     border, color, event, font, keyboard, padding,
     widget::{
         self, Column, Row, button, checkbox, column, container, image, mouse_area, opaque, row,
-        scrollable, space, stack, svg, text, text_editor, text_input,
+        space, stack, svg, text, text_editor, text_input,
     },
     window,
 };
@@ -4611,38 +4614,29 @@ fn program_icon(key: &str) -> &'static str {
     }
 }
 fn task_page<'a>(p: Colors, content: Column<'a, Msg>) -> El<'a> {
-    container(vertical_scroll(
-        p,
-        container(content.max_width(680))
-            .padding([20, 28])
-            .center_x(Fill),
-    ))
+    container(
+        vertical_scroll(
+            p,
+            container(content.max_width(680))
+                .padding([20, 28])
+                .center_x(Fill),
+        )
+        .thread(-14.),
+    )
     .width(Fill)
     .height(Fill)
     .style(move |_| panel(p.paper, 0))
     .into()
 }
-// No visible bar; the wheel and touchpad still scroll.
-fn hidden_scroll<'a>(content: impl Into<El<'a>>) -> widget::Scrollable<'a, Msg> {
-    scrollable(content)
-        .id(iced::advanced::widget::Id::unique())
-        .direction(scrollable::Direction::Vertical(
-            scrollable::Scrollbar::hidden(),
-        ))
-}
-
 // Put the gradient inside the scroller. Iced supplies the visible rectangle in
 // content coordinates, including after resizes and programmatic scrolling.
-fn vertical_scroll<'a>(p: Colors, content: impl Into<El<'a>>) -> widget::Scrollable<'a, Msg> {
+fn vertical_scroll<'a>(p: Colors, content: impl Into<El<'a>>) -> Scroll<'a> {
     scroll_with_fade(p.paper, 20., content)
 }
 
-fn scroll_with_fade<'a>(
-    background: Color,
-    height: f32,
-    content: impl Into<El<'a>>,
-) -> widget::Scrollable<'a, Msg> {
-    hidden_scroll(
+fn scroll_with_fade<'a>(background: Color, height: f32, content: impl Into<El<'a>>) -> Scroll<'a> {
+    scroller(
+        background.r < 0.5,
         widget::Stack::new()
             .push(content)
             .push(Element::new(ScrollFade { background, height })),
@@ -4959,7 +4953,7 @@ impl App {
                     .bottom(if settings { 16 } else { 48 }),
             );
             let pane = if id == "book" {
-                hidden_scroll(content)
+                scroller(p.dark(), content)
             } else {
                 vertical_scroll(p, content)
             };
@@ -4991,25 +4985,41 @@ impl App {
             None
         };
         let news_cursor = news.then(|| self.news_scroll_cursor());
-        let book_scroll = scroll(book, "book").width(Fill).on_scroll(move |v| {
-            let offset_y = v.absolute_offset().y;
-            let remaining = v.absolute_offset_reversed().y;
-            if let Some((shown_n, batches)) = news_cursor {
-                Msg::News(news::Action::Scroll {
-                    shown: shown_n,
-                    batches,
-                    remaining,
-                    offset_y,
-                    viewport_h: v.bounds().height,
-                })
-            } else {
-                Msg::Scroll(assignments_more, offset_y, remaining)
-            }
-        });
+        let plain = self.uninstall.is_none() && self.picker.is_none();
+        // Today and Deadline rows reach 12 past the text, into the margin.
+        let wide = self.page == Page::Agenda
+            && matches!(self.section, TODAY | ASSIGNMENTS)
+            && plain
+            && !choosing;
+        // The thread hangs in the middle of the margin, or of the space before the open text.
+        let paired =
+            plain && (news && self.width >= 900. || self.beside() && self.open_notice().is_some());
+        let beside = match (paired, wide) {
+            (true, _) => 12.,
+            (_, true) => self.gutter() / 2. - 12.,
+            _ => self.gutter() / 2.,
+        };
+        let book_scroll = scroll(book, "book")
+            .thread(beside)
+            .width(Fill)
+            .on_scroll(move |v| {
+                let offset_y = v.absolute_offset().y;
+                let remaining = v.absolute_offset_reversed().y;
+                if let Some((shown_n, batches)) = news_cursor {
+                    Msg::News(news::Action::Scroll {
+                        shown: shown_n,
+                        batches,
+                        remaining,
+                        offset_y,
+                        viewport_h: v.bounds().height,
+                    })
+                } else {
+                    Msg::Scroll(assignments_more, offset_y, remaining)
+                }
+            });
         let left_col: El<'_> = stack![book_scroll, scroll_fades(p.paper, self.above, self.below)]
             .width(Fill)
             .into();
-        let plain = self.uninstall.is_none() && self.picker.is_none();
         let body: El<'_> = if self.calendar_shown() && plain {
             self.calendar_page(p, t)
         } else if news && plain && self.width >= 900. {
@@ -5044,11 +5054,6 @@ impl App {
         } else if self.split() && plain {
             self.due_split(p, t)
         } else {
-            // Today and Deadline rows reach 12 past the text, into the margin.
-            let wide = self.page == Page::Agenda
-                && matches!(self.section, TODAY | ASSIGNMENTS)
-                && plain
-                && !choosing;
             let side = self.gutter() - if wide { 12. } else { 0. };
             container(container(left_col).max_width(BODY_MAX + if wide { 24. } else { 0. }))
                 .center_x(Fill)
@@ -6205,7 +6210,12 @@ impl App {
             .translate(move |_, _| iced::Vector::new(0., lift))
             .style(|_| Default::default());
         let pad = if self.height < 560. { 12 } else { 32 };
-        let body = hidden_scroll(container(opaque(content)).padding([pad, 24]).center_x(Fill));
+        let body = scroller(
+            self.dark,
+            container(opaque(content)).padding([pad, 24]).center_x(Fill),
+        )
+        .thread(-12.)
+        .slack(2. * f32::from(pad));
         let shade = if self.dark {
             Color::from_rgb8(8, 9, 13)
         } else {
@@ -7045,7 +7055,7 @@ impl App {
             column![
                 header,
                 line(p.line),
-                container(vertical_scroll(p, body).width(Fill))
+                container(vertical_scroll(p, body).thread(10.).width(Fill))
                     .max_height((self.height - if short { 204. } else { 264. }).clamp(130., 440.))
             ]
             .spacing(if short { 12 } else { 18 })
@@ -7100,7 +7110,7 @@ impl App {
         let height = (self.height - 120.).max(200.);
         container(column![
             close,
-            container(vertical_scroll(p, body).width(Fill)).max_height(height)
+            container(vertical_scroll(p, body).thread(10.).width(Fill)).max_height(height)
         ])
         .width(Fill)
         .padding(20)

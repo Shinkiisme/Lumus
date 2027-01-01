@@ -216,14 +216,11 @@ impl App {
                     .padding([8, 14])
                 ]);
         }
-        container(vertical_scroll(
-            p,
-            container(page).padding([20, 28]).center_x(Fill),
-        ))
-        .width(Fill)
-        .height(Fill)
-        .style(move |_| panel(p.paper, 0))
-        .into()
+        container(vertical_scroll(p, container(page).padding([20, 28]).center_x(Fill)).thread(-14.))
+            .width(Fill)
+            .height(Fill)
+            .style(move |_| panel(p.paper, 0))
+            .into()
     }
 }
 

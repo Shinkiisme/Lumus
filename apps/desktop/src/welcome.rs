@@ -275,7 +275,11 @@ impl App {
                     .left(side),
             )
             .width(Fill);
-        let sheet = vertical_scroll(p, form).id("book").height(Fill).width(Fill);
+        let sheet = vertical_scroll(p, form)
+            .thread(-14.)
+            .id("book")
+            .height(Fill)
+            .width(Fill);
         if self.width < 900. {
             return sheet.into();
         }

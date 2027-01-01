@@ -787,7 +787,7 @@ impl App {
             }
             let view = container(content).padding([20, 28]).center_x(Fill);
             return Some(
-                container(vertical_scroll(p, view).id("guide"))
+                container(vertical_scroll(p, view).thread(-14.).id("guide"))
                     .center(Fill)
                     .style(move |_| panel(p.paper, 0))
                     .into(),
@@ -900,6 +900,8 @@ impl App {
                 topics = topics.push(list);
             }
             let list = vertical_scroll(p, container(topics).padding(padding::right(14).bottom(14)))
+                // On the line between the two panes.
+                .thread(if split { 24. } else { 0. })
                 .id("guide-list")
                 .height(Fill)
                 .on_scroll(|v| Msg::Guide(ListScroll(v.absolute_offset().y)));
@@ -960,6 +962,7 @@ impl App {
                 .width(Fill);
             panes = panes.push(
                 vertical_scroll(p, body)
+                    .thread(-4.)
                     .id("guide-article")
                     .height(Fill)
                     .width(Fill),

@@ -1504,6 +1504,7 @@ impl App {
                     let messages = messages.width(Fill).padding([0, 1]);
                     panel_content = panel_content.push(
                         scroll_with_fade(p.next, 24., messages)
+                            .thread(8.)
                             .id("lumus-chat")
                             .height((self.height - 276.).clamp(
                                 120.,
@@ -1716,11 +1717,13 @@ impl App {
                 }
                 panel_content = panel_content.push(header).push(
                     container(
-                        scroll_with_fade(p.next, 24., body.width(Fill)).id(if reviewing {
-                            "scan-results"
-                        } else {
-                            "scan-input"
-                        }),
+                        scroll_with_fade(p.next, 24., body.width(Fill))
+                            .thread(8.)
+                            .id(if reviewing {
+                                "scan-results"
+                            } else {
+                                "scan-input"
+                            }),
                     )
                     .max_height((self.height - 200.).clamp(140., 390.)),
                 );
