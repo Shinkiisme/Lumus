@@ -98,16 +98,16 @@ function expression(group, state) {
 const VIEWS = {
   home: {desk: "win-today", phone: "android-today", text: "<b>Hôm nay.</b> Buổi kế tiếp ở phòng nào, còn bao lâu, và những bài phải nộp."},
   deadline: {desk: "win-deadline", phone: "android-deadline", text: "<b>Deadline.</b> Bài từ Courses và Classroom xếp theo ngày. Bạn nộp bài Courses ngay trong Lumus."},
-  calendar: {desk: "win-calendar", phone: "android-week", text: "<b>Lịch.</b> Cả tuần học, lịch thi và buổi học bù trên cùng một trang."},
+  calendar: {desk: "win-calendar", phone: "android-week", text: "<b>Lịch.</b> Cả tuần học, lịch thi và hạn nộp dưới từng ngày."},
   subjects: {desk: "win-subjects", phone: "android-subjects", text: "<b>Môn học.</b> Tài liệu, bài tập và buổi học kế tiếp của từng môn."},
-  news: {desk: "win-news", phone: "android-news", text: "<b>Tin trường.</b> Tin của trường và khoa bạn. Bài nào có hạn thì bấm Nhắc tôi."},
+  news: {desk: "win-news", phone: "android-news", text: "<b>Tin trường.</b> Chia theo chủ đề, tin sắp hết hạn nằm trên. Bấm Nhắc tôi để giữ hạn."},
   search: {desk: "win-search", text: "<b>Tìm kiếm.</b> Nhập tên bài để tìm trong danh sách deadline."},
   chat: {desk: "win-chat", phone: "android-chat", text: "<b>Hỏi Lumus.</b> Gõ hoặc nói để hỏi lịch, dời buổi học hay đặt lời nhắc."},
   inbox: {desk: "win-inbox", text: "<b>Thông báo.</b> Tài liệu mới, đổi phòng, điểm và những hạn sắp tới."},
   settings: {desk: "win-settings", text: "<b>Cài đặt.</b> Tất cả nằm trong một màn hình. Không thích Đóm thì tắt ở đây."},
 };
 const TABS = [[32.6, 7], [40.3, 7], [47.3, 4.8], [52.5, 7.8], [60.2, 8.4]];
-const TOOLS = [84.7, 88.3, 91.95, 95.5];
+const TOOLS = [88.2, 91.8, 95.4];
 const TICKS = [[4.77, 64.8], [4.77, 73.9]];
 
 function lumusWindow() {
@@ -139,7 +139,7 @@ function lumusWindow() {
     dom.style.left = (onLine ? 37 : view === "news" || view === "subjects" ? 69.9 : 72.8) + "%";
     dom.style.top = onLine ? "calc(24.1% - 4.32cqw)" : "calc(5.2% - 2.35cqw)";
   }
-  const files = name => [`/assets/app/${name}-dark.webp?v=18`, `/assets/app/${name}.webp?v=18`];
+  const files = name => [`/assets/app/${name}-dark.webp?v=19`, `/assets/app/${name}.webp?v=19`];
   function paint(picture, name) {
     const [dark, light] = files(name);
     picture.querySelector("source").srcset = dark;
