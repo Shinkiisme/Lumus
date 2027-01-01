@@ -286,7 +286,10 @@ fun SyncSettingsSection(ui: UiState, model: LumusModel, preferences: @Composable
                     Muted(courses.summary)
                     GroupOf(ui.sites) { site ->
                         val connecting = site.key in ui.connectingSites
-                        GroupRow(site.name, sub = siteStatusSubtitle(site.signedIn, site.enabled, connecting)) {
+                        GroupRow(
+                            site.name, sub = siteStatusSubtitle(site.signedIn, site.enabled, connecting),
+                            onClick = if (connecting) null else ({ model.setSiteEnabled(site, !site.enabled) }), switchState = site.enabled,
+                        ) {
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -295,9 +298,6 @@ fun SyncSettingsSection(ui: UiState, model: LumusModel, preferences: @Composable
                                     connecting -> LButton("Đang đồng bộ…", {}, kind = Kind.Quiet, enabled = false)
                                     site.signedIn -> LButton("Đăng xuất", { model.signOut(site) }, kind = Kind.Quiet)
                                     site.enabled -> LButton("Đăng nhập", { sheetView = null; model.startLogin(site) }, kind = Kind.Tint)
-                                }
-                                Lever(site.enabled, Modifier.padding(end = 8.dp).semantics { contentDescription = "Đồng bộ Courses ${site.name}" }, enabled = !connecting) {
-                                    model.setSiteEnabled(site, it)
                                 }
                             }
                         }

@@ -84,7 +84,10 @@ class DomStage(seed: UInt, on: Boolean) {
     private val lines = LinkedHashMap<Any, Pair<Rect, Float>>()
     private val gaps = LinkedHashMap<Any, Rect>()
     private val blocks = LinkedHashMap<Any, Rect>()
-    internal var floor = 0f
+    // Where the thread of the bottom bar hangs down.
+    private val dips = LinkedHashMap<Any, Offset>()
+    private val floors = LinkedHashMap<Any, Rect>()
+    internal val floor get() = floors.values.lastOrNull()?.top?.coerceAtMost(size.second) ?: size.second
     internal var size = 0f to 0f
     internal var page = 0
     internal var mood = DomMood.DAY
@@ -98,6 +101,9 @@ class DomStage(seed: UInt, on: Boolean) {
     /** Changes whenever there is something new to draw. */
     internal var version by mutableIntStateOf(0)
         private set
+    /** It sits on the thread of the bottom bar, in the place of the light there. */
+    internal var riding by mutableStateOf(false)
+        private set
     /** How far the marker's line hangs down in dp, and where as a share of its length. */
     var bend by mutableStateOf(0f to 0f)
         private set
@@ -110,6 +116,8 @@ class DomStage(seed: UInt, on: Boolean) {
     fun line(key: Any, bounds: Rect?, progress: Float) = put(lines, key, bounds?.let { it to progress })
     fun gap(key: Any, bounds: Rect?) = put(gaps, key, bounds)
     fun block(key: Any, bounds: Rect?) = put(blocks, key, bounds)
+    fun floor(key: Any, bounds: Rect?) = put(floors, key, bounds)
+    fun dip(key: Any, at: Offset?) = put(dips, key, at)
 
     internal fun changed() {
         dirty = true
@@ -126,11 +134,14 @@ class DomStage(seed: UInt, on: Boolean) {
                 l.width >= 66 && l.top >= maxOf(90f, (header?.bottom ?: 0f) + 24f) && l.top < floor
             }
             val gap = header?.takeIf { it.width >= 66 && it.height >= 42 && it.bottom >= 64 && it.bottom < floor }
+            val dip = dips.values.lastOrNull()
             val home = when {
                 line != null -> line.let { (l, at) -> DomPoint((l.left + l.width * at).coerceIn(l.left + 30, l.right - 30), l.center.y) }
+                dip != null -> dip.point()
                 gap != null -> DomPoint(gap.center.x, gap.bottom)
                 else -> null
             }
+            engine.onThread(line == null && dip != null)
             engine.scene(
                 now, (page.toUInt().toULong() * 2u) + (if (line != null) 1u else 0u) + 1u,
                 size.first, floor, home, line?.first?.let { DomPlace(it.left, it.right, it.center.y) }, mood,
@@ -140,6 +151,7 @@ class DomStage(seed: UInt, on: Boolean) {
         return engine.frame(now, dark).also {
             frame = it
             bend = it.bend to it.bendAt
+            riding = it.riding && it.visible
         }
     }
 
@@ -177,13 +189,7 @@ private fun Modifier.domPlace(report: DomStage.(Any, Rect?) -> Unit): Modifier {
 @Composable internal fun Modifier.domPerch() = domPlace { key, rect -> block(key, rect) }
 @Composable internal fun Modifier.domGap() = domPlace { key, rect -> gap(key, rect) }
 @Composable internal fun Modifier.domLine(progress: Float) = domPlace { key, rect -> line(key, rect, progress) }
-@Composable internal fun Modifier.domFloor() = domPlace { _, rect ->
-    val top = rect?.top ?: size.second
-    if (floor != top) {
-        floor = top
-        changed()
-    }
-}
+@Composable internal fun Modifier.domFloor() = domPlace { key, rect -> floor(key, rect) }
 
 internal fun Rect.dp(density: Density) = Rect(left / density.density, top / density.density, right / density.density, bottom / density.density)
 
@@ -355,7 +361,6 @@ fun DomBox(
                 .onGloballyPositioned {
                     val size = it.size.width / density.density to it.size.height / density.density
                     if (stage.size != size) {
-                        if (stage.floor == 0f || stage.floor > size.second) stage.floor = size.second
                         stage.size = size
                         stage.changed()
                     }

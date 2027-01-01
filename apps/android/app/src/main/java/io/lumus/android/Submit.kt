@@ -734,7 +734,7 @@ private fun FitNhomPicker(
                     .selectable(selected = selected, enabled = !busy, role = Role.RadioButton) { onKind(choice) },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TickBox(selected, enabled = !busy)
+                LightDot(selected, enabled = !busy)
                 Text(label, Modifier.padding(start = 8.dp))
             }
         }

@@ -1,5 +1,7 @@
 package io.lumus.android
 
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
@@ -51,8 +53,9 @@ internal fun alertModeOf(settings: AlertSettings): AlertMode? =
 @Composable
 internal fun Setting(iconName: String, title: String, value: String? = null, switch: Boolean? = null, alert: Boolean = false, onClick: () -> Unit) {
     val stacked = LocalDensity.current.fontScale > 1.1f || (value?.length ?: 0) + title.length > 32
+    val touch = remember { MutableInteractionSource() }
     val tap = if (switch == null) Modifier.clickable(onClick = onClick)
-    else Modifier.toggleable(switch, role = Role.Switch) { onClick() }
+    else Modifier.toggleable(switch, touch, LocalIndication.current, role = Role.Switch) { onClick() }
     val ink = if (alert) MaterialTheme.colorScheme.error else lumus.ink
     Row(Modifier.fillMaxWidth().rowGround().then(tap).heightIn(min = 52.dp)
         .padding(horizontal = RowPad, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -62,7 +65,7 @@ internal fun Setting(iconName: String, title: String, value: String? = null, swi
             if (stacked && value != null) Muted(value)
         }
         if (!stacked && value != null) Muted(value)
-        if (switch != null) Lever(switch)
+        if (switch != null) Lever(switch, touch = touch)
         else Icon(icon("right"), null, Modifier.padding(start = 10.dp).size(18.dp), tint = lumus.ink3)
     }
 }

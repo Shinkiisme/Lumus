@@ -368,10 +368,13 @@ impl Dom {
     pub fn on_thread(&mut self, thread: bool) {
         self.thread.0 = thread;
     }
+    /// Whether it sits on a thread now.
+    pub fn riding(&self) -> bool {
+        self.mode == Mode::Ride
+    }
     /// On the thread of `page`: where it looks and whether it blinks.
     pub fn rides(&self, page: u64) -> Option<((f32, f32), bool)> {
-        (self.mode == Mode::Ride && self.page == page)
-            .then_some((self.look, self.eyes == Eyes::Closed))
+        (self.riding() && self.page == page).then_some((self.look, self.eyes == Eyes::Closed))
     }
     /// Reduced motion: it stands still and everything it does for the app still works.
     pub fn set_still(&mut self, still: bool) {

@@ -1,5 +1,7 @@
 package io.lumus.android
 
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -271,13 +273,14 @@ internal fun EditSheet(editing: Editing, model: LumusModel) {
                         }
                     }
                 }
+                val offTouch = remember { MutableInteractionSource() }
                 if (lesson) Row(
-                    Modifier.fillMaxWidth().toggleable(form.off, role = Role.Switch) { form = form.copy(off = it); error = null }
-                        .heightIn(min = 48.dp),
+                    Modifier.fillMaxWidth().rowBleed().toggleable(form.off, offTouch, LocalIndication.current, role = Role.Switch) { form = form.copy(off = it); error = null }
+                        .heightIn(min = 48.dp).padding(horizontal = RowPad),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text("Nghỉ buổi này", Modifier.weight(1f))
-                    Lever(form.off)
+                    Lever(form.off, touch = offTouch)
                 }
                 if (warning.isNotEmpty()) WarningLine(warning)
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }

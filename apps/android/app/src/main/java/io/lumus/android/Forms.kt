@@ -1,5 +1,7 @@
 package io.lumus.android
 
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
@@ -383,8 +385,9 @@ fun AlertsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
     fun toggle(flag: String) = save(s.copy(flags = if (has(flag)) s.flags - flag else s.flags + flag))
     @Composable
     fun Switched(flag: String, title: String, sub: String? = null, heading: Boolean = false) {
+        val touch = remember { MutableInteractionSource() }
         Row(
-            Modifier.fillMaxWidth().rowBleed().toggleable(has(flag), role = Role.Switch) { toggle(flag) }
+            Modifier.fillMaxWidth().rowBleed().toggleable(has(flag), touch, LocalIndication.current, role = Role.Switch) { toggle(flag) }
                 .heightIn(min = 52.dp).padding(horizontal = RowPad, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -393,7 +396,7 @@ fun AlertsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
                 sub?.let { Muted(it) }
             }
             Spacer(Modifier.width(12.dp))
-            Lever(has(flag))
+            Lever(has(flag), touch = touch)
         }
     }
 
@@ -402,14 +405,10 @@ fun AlertsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
         val need = if (exam) listOf("Enabled", "Exams", "DueExam") else listOf("Enabled", "Deadline", "DueTask")
         val hours = if (exam) s.examHours else s.taskHours
         SectionHeader(title, top = 8.dp)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for ((h, label) in if (exam) examHours else taskHours) {
-                val selected = s.flags.containsAll(need) && h in hours
-                BlockChip(label, selected) {
-                    val (flags, next) = pickAhead(s.flags, hours, need, h)
-                    save(if (exam) s.copy(flags = flags, examHours = next) else s.copy(flags = flags, taskHours = next))
-                }
-            }
+        val marks = if (exam) examHours else taskHours
+        Beads(marks.map { it.second }, { s.flags.containsAll(need) && marks[it].first in hours }, end = if (exam) "Thi" else "Nộp") {
+            val (flags, next) = pickAhead(s.flags, hours, need, marks[it].first)
+            save(if (exam) s.copy(flags = flags, examHours = next) else s.copy(flags = flags, taskHours = next))
         }
     }
 
@@ -445,7 +444,8 @@ fun AlertsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
         SectionHeader("Chế độ nhắc", top = 8.dp)
         Group {
             // Only the chosen mode says what it covers, so the page stays on one screen.
-            AlertMode.entries.forEach { ChoiceRow(it.label, mode == it, note = if (mode == it) it.covers else null) { model.preset(it) } }
+            val modes = AlertMode.entries
+            LightSteps(modes.map { it.label }, mode?.ordinal, { if (mode == modes[it]) modes[it].covers else null }) { model.preset(modes[it]) }
             GroupRow(
                 "Tuỳ chỉnh", if (mode == null) "Đang dùng lựa chọn riêng của bạn" else null,
                 onClick = { custom = !custom },
@@ -503,11 +503,8 @@ fun AlertsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
             Group {
                 Column(Modifier.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Muted("Chế độ tiết kiệm pin có thể làm chậm cập nhật.")
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        for (m in remember { syncChoices() }) {
-                            BlockChip("$m phút", s.syncMinutes == m) { save(s.copy(syncMinutes = m)) }
-                        }
-                    }
+                    val choices = remember { syncChoices() }
+                    Beads(choices.map { "$it phút" }, { s.syncMinutes == choices[it] }, single = true) { save(s.copy(syncMinutes = choices[it])) }
                 }
             }
         }

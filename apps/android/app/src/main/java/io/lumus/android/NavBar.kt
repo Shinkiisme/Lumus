@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.indication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,23 +23,30 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -50,61 +56,108 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
+import kotlinx.coroutines.launch
 
-/** The five destinations, always labelled, fixed to the bottom edge. A blue block slides to the open one. */
+// How far the thread hangs down under the open tab, in dp.
+private const val Dip = 17f
+
+/**
+ * The five destinations, always labelled, fixed to the bottom edge. The bar hangs on a thread that gives
+ * way over the open one, where a light shines down on it. Where a page has no time marker Đóm takes the
+ * place of that light.
+ */
 @Composable
 fun BottomBar(selected: Tab, choose: (Tab) -> Unit) {
     val view = LocalView.current
     val reduced = LocalReducedMotion.current
-    // The design's 88dp includes the gesture area, so the inset counts towards the bottom space.
+    val stage = LocalDom.current
+    val density = LocalDensity.current
+    // The design's 96dp includes the gesture area, so the inset counts towards the bottom space.
     val inset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val low = LocalConfiguration.current.screenHeightDp < 480
+    val count = Tab.entries.size
     val at = remember { Animatable(selected.ordinal.toFloat()) }
+    // 1 at rest; the thread swings a little when the light or Đóm comes down on it.
+    val weight = remember { Animatable(1f) }
+    val seat = remember { Animatable(0f) }
+    // Also this bar's key on the stage: a bar that fades out late takes away only its own place.
+    val before = remember { arrayOf(selected) }
     LaunchedEffect(selected, reduced) {
         val to = selected.ordinal.toFloat()
-        if (reduced) at.snapTo(to) else at.animateTo(to, spring(.72f, 380f))
+        if (reduced) at.snapTo(to) else {
+            if (before[0] != selected) launch {
+                weight.snapTo(.35f)
+                weight.animateTo(1f, spring(.3f, 420f))
+            }
+            at.animateTo(to, spring(.68f, 220f))
+        }
+        before[0] = selected
     }
-    val blue = lumus.blue
+    val riding = stage?.riding == true && !low
+    LaunchedEffect(riding, reduced) {
+        if (riding && !reduced) launch { weight.animateTo(1f, spring(.3f, 420f), initialVelocity = 7f) }
+        seat.animateTo(if (riding) 1f else 0f, calm(reduced, tween(160)))
+    }
+    var place by remember { mutableStateOf<Pair<Offset, Float>?>(null) }
+    SideEffect {
+        stage?.dip(before, place?.takeUnless { low }?.let { (from, wide) ->
+            Offset(from.x + 6 + (wide - 12) / count * (selected.ordinal + .5f), from.y + Dip)
+        })
+    }
+    DisposableEffect(stage) { onDispose { stage?.dip(before, null) } }
+    val ink = threads
     CappedFontScale(1.15f) {
-        Column(Modifier.fillMaxWidth().background(lumus.sheet)) {
-            Hairline()
+        // On a wide screen the thread still runs from edge to edge, and the tabs keep to the middle.
+        Box(Modifier.fillMaxWidth().background(lumus.sheet), contentAlignment = Alignment.TopCenter) {
             Row(
                 Modifier.fillMaxWidth().wrapContentWidth().widthIn(max = 640.dp)
-                    .padding(start = 6.dp, end = 6.dp, top = if (low) 0.dp else 10.dp, bottom = maxOf(inset, if (low) 0.dp else 12.dp))
-                    .then(if (low) Modifier else Modifier.drawBehind {
-                        val cell = size.width / Tab.entries.size
-                        // It stretches and gets lower on its way, like something soft.
-                        val rush = (abs(at.velocity) * .05f).coerceAtMost(.35f)
-                        val bar = Size(60.dp.toPx() * (1 + rush), 34.dp.toPx() * (1 - rush * .5f))
-                        drawRoundRect(blue, Offset(cell * (at.value + .5f) - bar.width / 2, 17.dp.toPx() - bar.height / 2), bar, CornerRadius(12.dp.toPx()))
-                    })
+                    .onGloballyPositioned { place = it.positionInRoot() / density.density to it.size.width / density.density }
+                    .drawBehind {
+                        val cell = (size.width - 12.dp.toPx()) / count
+                        val x = 6.dp.toPx() + cell * (at.value + .5f)
+                        val deep = (if (low) 5f else Dip) * weight.value.dp.toPx()
+                        val y = 1.dp.toPx()
+                        val reach = (if (low) 30 else 60).dp.toPx()
+                        val far = 4000.dp.toPx()
+                        if (!low) {
+                            // What the light shows below it.
+                            val cone = Path().apply {
+                                moveTo(x - 9.dp.toPx(), deep + 4.dp.toPx()); lineTo(x + 9.dp.toPx(), deep + 4.dp.toPx())
+                                lineTo(x + 25.dp.toPx(), deep + 54.dp.toPx()); lineTo(x - 25.dp.toPx(), deep + 54.dp.toPx()); close()
+                            }
+                            drawPath(cone, Brush.verticalGradient(listOf(ink.lit.copy(alpha = .42f), ink.lit.copy(alpha = 0f)), deep, deep + 54.dp.toPx()), alpha = ink.glow)
+                        }
+                        drawLine(ink.thread, Offset(-far, y), Offset(x - reach, y), 2.dp.toPx())
+                        drawLine(ink.thread, Offset(x + reach, y), Offset(far, y), 2.dp.toPx())
+                        thread(Offset(x - reach, y), Offset(x, y + deep), Offset(x + reach, y), ink.thread, 2.dp.toPx())
+                        if (seat.value < 1f) {
+                            val r = (if (low) 4.5f else 7.5f).dp.toPx() * (1 - seat.value)
+                            val on = Offset(x, y + deep - r)
+                            trail(Offset(x - (at.velocity * 9).coerceIn(-60f, 60f).dp.toPx(), on.y), on, 4.dp.toPx() * (1 - seat.value), ink)
+                            bead(on, r, 1f, ink, tall = 1 - (abs(at.velocity) * .03f).coerceAtMost(.2f))
+                        }
+                    }
+                    .padding(start = 6.dp, end = 6.dp, top = if (low) 6.dp else 24.dp, bottom = maxOf(inset, if (low) 0.dp else 12.dp))
                     .selectableGroup(),
             ) {
                 for (tab in Tab.entries) {
                     val active = tab == selected
-                    // The press shows on the bar only, not across the whole cell.
                     val press = remember { MutableInteractionSource() }
-                    val choice = Modifier.weight(1f).selectable(active, role = Role.Tab, interactionSource = press, indication = null) {
-                        if (!active) performLightHaptic(view)
-                        choose(tab)
-                    }
-                    // White only once the bar is really behind it.
-                    val covered by remember(tab, low, active) { derivedStateOf { if (low) active else abs(at.value - tab.ordinal) < .4f } }
+                    val choice = Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
+                        .selectable(active, role = Role.Tab, interactionSource = press, indication = LocalIndication.current) {
+                            if (!active) performLightHaptic(view)
+                            choose(tab)
+                        }.pressScale(press, .94f)
                     val turn by animateFloatAsState(if (active) 1f else 0f, if (reduced) snap() else spring(.55f, 260f), label = "tab")
-                    @Composable fun mark() = Box(
-                        Modifier.pressScale(press, .92f).size(if (low) 46.dp else 60.dp, if (low) 30.dp else 34.dp).clip(RoundedCornerShape(12.dp))
-                            .background(if (active && low) blue else Color.Transparent).indication(press, LocalIndication.current),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(tabIcon(tab, active), null, Modifier.size(23.dp).graphicsLayer {
-                            when (tab) {
-                                // The sun rolls and the glass is turned over; both end as they began.
-                                Tab.TODAY -> rotationZ = turn * 90
-                                Tab.DEADLINES -> rotationZ = turn * 180
-                                else -> translationY = -sin(PI.toFloat() * turn.coerceIn(0f, 1f)) * 5.dp.toPx()
-                            }
-                        }, tint = if (covered) lumus.onBlue else lumus.ink2)
-                    }
+                    val tint by animateColorAsState(if (active) lumus.blue else lumus.ink2, calm(reduced, tween(200)), label = "tint")
+                    @Composable fun mark() = Icon(tabIcon(tab, active), null, Modifier.size(24.dp).graphicsLayer {
+                        when (tab) {
+                            // The sun rolls and the glass is turned over; both end as they began.
+                            Tab.TODAY -> rotationZ = turn * 90
+                            Tab.DEADLINES -> rotationZ = turn * 180
+                            else -> translationY = -sin(PI.toFloat() * turn.coerceIn(0f, 1f)) * 5.dp.toPx()
+                        }
+                    }, tint = tint)
                     @Composable fun name(modifier: Modifier) = Text(
                         tab.label, modifier,
                         style = lumusStyle(12f, 1.45f, -0.01f, if (active) FontWeight.SemiBold else FontWeight.Medium),
@@ -114,10 +167,10 @@ fun BottomBar(selected: Tab, choose: (Tab) -> Unit) {
                     // A phone on its side has little height: the label sits beside the icon.
                     if (low) Row(choice.heightIn(min = 48.dp), Arrangement.Center, Alignment.CenterVertically) {
                         mark()
-                        name(Modifier.padding(start = 4.dp))
-                    } else Column(choice, horizontalAlignment = Alignment.CenterHorizontally) {
+                        name(Modifier.padding(start = 6.dp))
+                    } else Column(choice.heightIn(min = 50.dp).padding(top = 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         mark()
-                        name(Modifier.padding(top = 5.dp))
+                        name(Modifier.padding(top = 4.dp))
                     }
                 }
             }

@@ -108,10 +108,10 @@ fun CalendarGrid(days: List<LocalDate>, selected: LocalDate?, events: Map<LocalD
                             .semantics { contentDescription = calendarDayDescription(date, entries.size, types, isToday) },
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                     ) {
-                        Box(Modifier.size(46.dp, 28.dp).then(if (on) Modifier.background(lumus.blue, RoundedCornerShape(10.dp)) else Modifier), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(46.dp, 28.dp).underThread(on), contentAlignment = Alignment.Center) {
                             Text(
                                 date.dayOfMonth.toString(),
-                                color = if (on) lumus.onBlue else if (isToday) colors.primary else if (outOfMonth) colors.onSurfaceVariant else colors.onSurface,
+                                color = if (on || isToday) colors.primary else if (outOfMonth) colors.onSurfaceVariant else colors.onSurface,
                                 style = if (isToday || on) MaterialTheme.typography.labelLarge else MaterialTheme.typography.bodyMedium,
                             )
                         }

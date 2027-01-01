@@ -41,7 +41,7 @@ internal fun WeekTimetableGrid(
 ) = Column {
     val today = dayOf(now)
     CappedFontScale(1.3f) {
-        Row(Modifier.padding(horizontal = 14.dp)) {
+        Row(Modifier.padding(horizontal = 14.dp).lightUnder(days.indexOf(selected), days.size) { events[days[it]].orEmpty().isNotEmpty() }) {
             for (date in days) {
                 val on = date == selected
                 val rows = events[date].orEmpty()
@@ -52,17 +52,12 @@ internal fun WeekTimetableGrid(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Muted(label, small = true)
-                    Spacer(Modifier.height(3.dp))
-                    Box(
-                        Modifier.size(50.dp, 36.dp).then(if (on) Modifier.background(lumus.blue, RoundedCornerShape(12.dp)) else Modifier),
-                        contentAlignment = Alignment.Center,
-                    ) {
+                    Box(Modifier.size(50.dp, 30.dp), contentAlignment = Alignment.Center) {
                         Text(date.dayOfMonth.toString(), Modifier.clearAndSetSemantics {
                             contentDescription = calendarDayDescription(date, rows.size, kinds, date == today)
-                        }, color = if (on) lumus.onBlue else lumus.ink, style = lumusStyle(18f, 1.2f, -0.02f, FontWeight.SemiBold))
+                        }, color = if (on || date == today) lumus.blue else lumus.ink, style = lumusStyle(18f, 1.2f, -0.02f, FontWeight.SemiBold))
                     }
-                    Spacer(Modifier.height(4.dp))
-                    Box(Modifier.size(5.dp).then(if (!on && kinds.isNotEmpty()) Modifier.background(lumus.ink3, CircleShape) else Modifier))
+                    Spacer(Modifier.height(26.dp))
                 }
             }
         }

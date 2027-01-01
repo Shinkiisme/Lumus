@@ -42,4 +42,14 @@ class MotionTest {
         assertNotEquals(screenTransitionKey(Screen.Reader(a)), screenTransitionKey(Screen.Reader(b)))
         assertNotEquals(screenTransitionKey(GuideScreen.Article(0)), screenTransitionKey(GuideScreen.Article(1)))
     }
+
+    @Test fun aThreadGivesWayLessAndLessAndNeverUpwards() {
+        assertEquals(0f, bend(-20f, 40f))
+        assertEquals(0f, bend(0f, 40f))
+        val sag = listOf(5f, 20f, 80f, 400f).map { bend(it, 40f) }
+        assertEquals(sag.sorted(), sag)
+        assertEquals(true, sag.all { it in 0f..40f })
+        // The light is back where it began after one turn, so the loop has no jump.
+        assertEquals(pace(0f), pace(PaceTurn), .001f)
+    }
 }

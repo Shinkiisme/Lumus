@@ -285,7 +285,7 @@ private fun AppContent(ui: UiState, model: LumusModel) {
             }
         },
         snackbarHost = { SnackbarHost(snackbar) {
-            Snackbar(it, shape = RoundedCornerShape(16.dp), containerColor = lumus.ink, contentColor = lumus.sheet, actionColor = MaterialTheme.colorScheme.inversePrimary)
+            LumusSnack(it)
         } },
     ) { padding ->
         val inner = Modifier.padding(padding).padding(bottom = if (keyboardOpen) 12.dp else 0.dp).fillMaxSize()

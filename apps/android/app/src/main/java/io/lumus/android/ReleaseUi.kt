@@ -86,7 +86,6 @@ fun UpdateChecks() {
             "Tự kiểm tra bản mới", "Một lần mỗi ngày, không gửi thông tin cá nhân",
             onClick = u::toggle, leading = { Icon(icon("clock"), null) },
             switchState = u.on,
-            trailing = { Lever(u.on) },
         )
     }
 }

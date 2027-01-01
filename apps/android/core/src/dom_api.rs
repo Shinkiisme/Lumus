@@ -109,6 +109,8 @@ pub struct DomFrame {
     /// Seconds until the next frame is worth drawing, 0 for the very next, none to rest.
     pub wait: Option<f32>,
     pub visible: bool,
+    /// Sitting on the thread of the bottom bar.
+    pub riding: bool,
     pub x: f32,
     pub y: f32,
     pub angle: f32,
@@ -185,6 +187,10 @@ impl DomEngine {
             places.into_iter().map(Into::into).collect(),
         );
     }
+    /// Whether the home of the next scene is the thread of the bottom bar, where it sits small.
+    pub fn on_thread(&self, thread: bool) {
+        self.dom().on_thread(thread);
+    }
     pub fn set_still(&self, still: bool) {
         self.dom().set_still(still);
     }
@@ -241,6 +247,7 @@ impl DomEngine {
         DomFrame {
             wait,
             visible: dom.visible(),
+            riding: dom.riding(),
             x: p.x,
             y: p.y,
             angle: p.angle,
@@ -269,6 +276,39 @@ impl DomEngine {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn it_sits_small_on_the_thread_and_lets_taps_through() {
+        let dom = DomEngine::new(3, true);
+        dom.on_thread(true);
+        let place = |x| Some(DomPoint { x, y: 810. });
+        dom.scene(1., 1, 412., 800., place(40.), None, DomMood::Day, vec![]);
+        let mut now = 1.;
+        let mut rest = |dom: &DomEngine| {
+            for _ in 0..180 {
+                now += 1. / 60.;
+                dom.frame(now, false);
+            }
+            (now, dom.frame(now, false))
+        };
+        let (at, f) = rest(&dom);
+        assert!(f.riding && (f.x, f.y) == (40., 810.) && f.wide < 0.6);
+        assert!(!dom.hit(40., 800., 8.));
+        // Another tab, then a page with a time marker: back to full size.
+        dom.scene(at, 3, 412., 800., place(120.), None, DomMood::Day, vec![]);
+        let (at, f) = rest(&dom);
+        assert!(f.riding && f.x == 120.);
+        dom.on_thread(false);
+        let line = DomPlace {
+            left: 100.,
+            right: 390.,
+            top: 200.,
+        };
+        let home = Some(DomPoint { x: 200., y: 200. });
+        dom.scene(at, 6, 412., 800., home, Some(line), DomMood::Day, vec![]);
+        let (_, f) = rest(&dom);
+        assert!(!f.riding && f.wide > 0.9 && f.y == 200.);
+    }
 
     #[test]
     fn a_frame_names_parts_that_are_in_the_drawing() {

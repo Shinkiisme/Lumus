@@ -162,9 +162,6 @@ internal fun LazyListScope.googleCalendarSyncItems(
                     title,
                     onClick = if (ui.googleBusy) null else ({ model.google("kind:$key") }),
                     switchState = selected,
-                    trailing = {
-                        Lever(selected, enabled = !ui.googleBusy)
-                    },
                 )
             }
         }

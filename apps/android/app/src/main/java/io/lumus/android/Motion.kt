@@ -1,5 +1,7 @@
 package io.lumus.android
 
+import kotlin.math.abs
+import androidx.compose.ui.graphics.StrokeCap
 import android.content.Context
 import android.database.ContentObserver
 import android.os.Handler
@@ -209,18 +211,17 @@ fun shrinkSectionExit(reduced: Boolean): ExitTransition =
         ) + fadeOut(tween(120, easing = Motion.EmphasizedAccelerate))
     }
 
-/** Shared horizontal sliding pill indicator for equal or weighted tracks (tabs, segmented controls). */
+/** A row of choices over one thread: blue and taut under the chosen one, it gives way while it slides to another. */
 @Composable
-fun SlidingPillTrack(
+fun ThreadTrack(
     selectedIndex: Int,
     itemCount: Int,
-    pillColor: Color,
     modifier: Modifier = Modifier,
-    verticalInset: Dp = 0.dp,
-    horizontalInset: Dp = 0.dp,
     content: @Composable RowScope.(slotModifier: (index: Int) -> Modifier) -> Unit,
 ) {
     val reduced = LocalReducedMotion.current
+    val ink = threads
+    val blue = lumus.blue
     val offsets = remember(itemCount) { FloatArray(itemCount) }
     val widths = remember(itemCount) { FloatArray(itemCount) }
     val placed = remember(itemCount) { BooleanArray(itemCount) }
@@ -255,14 +256,14 @@ fun SlidingPillTrack(
             if (valid && (initialized || hasLayout)) {
                 val drawX = if (initialized) pillX.value else offsets[selectedIndex]
                 val drawW = if (initialized) pillW.value else widths[selectedIndex]
-                if (drawW > 0f) {
-                    val hx = horizontalInset.toPx()
-                    val vy = verticalInset.toPx()
-                    val w = (drawW - hx * 2f).coerceAtLeast(0f)
-                    val h = (size.height - vy * 2f).coerceAtLeast(0f)
-                    if (w > 0f && h > 0f) {
-                        drawRoundRect(pillColor, Offset(drawX + hx, vy), Size(w, h), CornerRadius(11.dp.toPx()))
-                    }
+                val y = size.height - 7.dp.toPx()
+                val end = 2.dp.toPx()
+                val w = drawW - 2 * end
+                drawLine(ink.thread, Offset(end, y), Offset(size.width - end, y), 2.dp.toPx(), StrokeCap.Round)
+                if (w > 0f) {
+                    val sag = (abs(pillX.velocity) * .004f).coerceAtMost(9.dp.toPx())
+                    val from = drawX + end
+                    thread(Offset(from, y), Offset(from + w / 2, y + sag), Offset(from + w, y), blue, 3.2.dp.toPx())
                 }
             }
         },

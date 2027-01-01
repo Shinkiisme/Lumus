@@ -18,9 +18,20 @@ The app follows the [simpler interface](../../docs/superpowers/specs/2026-12-28-
 
 Use Be Vietnam Pro at 400, 500 and 600, with tabular numerals. The type scale includes 26sp headings, 17sp medium titles and 16sp body text. Allow wrapping for long titles and larger system text. Text meets 4.5:1 against its ground in both themes; the third ink is for icons only. Keep touch targets at least 48dp and matching descriptions on icon buttons.
 
+## Thread and light
+
+What is chosen, switched or going on is drawn with two things from [Thread.kt](app/src/main/java/io/lumus/android/Thread.kt): a thread, and a light with a blue cap on it. A yellow light is on, a grey one is off. A light shows a face only while it is touched, so Đóm stays the only one that always looks around. Keep to one glowing light per group.
+
+- The tab bar hangs on a thread that gives way over the open tab. A light sits there and shines on the icon. Đóm takes its place on a page without a time marker.
+- A switch is a light that slides along its thread. The whole row is the control, never the light alone. With two choices side by side a tap anywhere changes to the other.
+- Hours before a deadline or an exam are lights on one thread that ends in the thing itself. One of several steps is a light that slides, and can be dragged, down a thread.
+- Pulling a page down bends a thread. Work going on is a light running along it. Hoàn tác shows the time left as a thread getting shorter. A field being typed in gets a blue thread along its foot.
+
+Buttons stay round blocks, blue for the one main action. With reduced motion everything goes straight to its end.
+
 ## Pressing
 
-A press shows on the shape of what was pressed. A page row gets a round ground 12dp wider than its text (`rowGround`, or `rowBleed` inside the page margin), so text stays on the 22dp edge. Pills and chips keep their round shape. In the tab bar only the pill behind the icon responds.
+A touch leaves a warm light under the finger, behind the words, inside the shape of what was pressed. Buttons and tabs also sink a little. A page row gets a round ground 12dp wider than its text (`rowGround`, or `rowBleed` inside the page margin), so text stays on the 22dp edge.
 
 An empty search field and the Hỏi Lumus draft have a round microphone button. While dictating, show live text and a blue stop button that pulses gently unless reduced motion is on.
 

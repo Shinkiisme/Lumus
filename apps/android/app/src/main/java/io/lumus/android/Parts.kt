@@ -1,5 +1,9 @@
 package io.lumus.android
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.ui.unit.offset
 import androidx.compose.ui.layout.layout
 import androidx.compose.animation.animateColorAsState
@@ -226,13 +230,14 @@ fun GroupRow(
     switchState: Boolean? = null,
     trailing: (@Composable RowScope.() -> Unit)? = null,
 ) {
+    val touch = remember { MutableInteractionSource() }
     Row(
         Modifier.fillMaxWidth()
             .rowBleed()
             .then(
                 when {
                     switchState != null && onClick != null ->
-                        Modifier.toggleable(value = switchState, role = Role.Switch, onValueChange = { onClick() })
+                        Modifier.toggleable(switchState, touch, LocalIndication.current, role = Role.Switch, onValueChange = { onClick() })
                     onClick != null -> Modifier.clickable(onClick = onClick)
                     else -> Modifier
                 },
@@ -253,6 +258,10 @@ fun GroupRow(
             Spacer(Modifier.width(8.dp))
             trailing()
         }
+        if (switchState != null) {
+            Spacer(Modifier.width(8.dp))
+            Lever(switchState, enabled = onClick != null, touch = touch)
+        }
         if (chevron) {
             Icon(icon("right"), null, Modifier.padding(start = 8.dp).size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -270,11 +279,6 @@ fun ChoiceSheet(title: String, dismiss: () -> Unit, content: LazyListScope.() ->
 fun ChoiceRow(text: String, selected: Boolean, note: String? = null, count: String? = null, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val reduced = LocalReducedMotion.current
-    val bg by animateColorAsState(
-        targetValue = if (selected) colors.primaryContainer else colors.surface,
-        animationSpec = tween(fadeDuration(Motion.FastMs, reduced)),
-        label = "choiceBg",
-    )
     val ink by animateColorAsState(
         targetValue = if (selected) colors.primary else colors.onSurface,
         animationSpec = tween(fadeDuration(Motion.FastMs, reduced)),
@@ -282,7 +286,6 @@ fun ChoiceRow(text: String, selected: Boolean, note: String? = null, count: Stri
     )
     Row(
         Modifier.fillMaxWidth().rowBleed()
-            .background(bg)
             .selectable(selected, role = Role.RadioButton, onClick = onClick)
             .heightIn(min = 52.dp).padding(horizontal = 12.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -292,44 +295,45 @@ fun ChoiceRow(text: String, selected: Boolean, note: String? = null, count: Stri
             Text(text, color = ink)
             if (note != null) Muted(note, small = true)
         }
-        if (selected) TickBox(true)
         if (count != null) Muted(count)
+        LightDot(selected)
     }
 }
 
-/** The desktop's segmented switch: a grey track with a white block that slides. */
+/** Two or three ways to see something: a blue thread is pulled tight under the chosen one. With two, a tap anywhere changes to the other. */
 @Composable
 fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     val reduced = LocalReducedMotion.current
     val view = LocalView.current
-    SlidingPillTrack(
+    ThreadTrack(
         selectedIndex = selected.coerceIn(0, (options.size - 1).coerceAtLeast(0)),
         itemCount = options.size,
-        pillColor = lumus.nang,
-        modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(lumus.soft).padding(4.dp),
+        modifier = modifier.fillMaxWidth(),
     ) { slot ->
         options.forEachIndexed { i, label ->
             val on = i == selected
             val interaction = remember(i) { MutableInteractionSource() }
             val textColor by animateColorAsState(
-                targetValue = if (on) colors.onSurface else colors.onSurfaceVariant,
+                targetValue = if (on) lumus.blue else colors.onSurfaceVariant,
                 animationSpec = tween(fadeDuration(Motion.FastMs, reduced)),
                 label = "segInk",
             )
             Box(
                 slot(i)
                     .weight(if (options.size > 2) (label.length + 4).toFloat() else 1f)
-                    .heightIn(min = 40.dp)
+                    .heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(14.dp))
                     .pressScale(interaction, 0.97f)
                     .selectable(
                         selected = on,
                         interactionSource = interaction,
-                        indication = null,
+                        indication = LocalIndication.current,
                         role = Role.Tab,
                         onClick = {
-                            if (!on) performLightHaptic(view)
-                            onSelect(i)
+                            val next = if (on && options.size == 2) 1 - i else i
+                            if (next != selected) performLightHaptic(view)
+                            onSelect(next)
                         },
                     )
                     .padding(horizontal = 12.dp, vertical = 4.dp),
@@ -348,7 +352,7 @@ fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, mod
     }
 }
 
-/** One box for every field: the name small above the value, as on a course block. It turns pale blue while it is typed in. */
+/** One box for every field: the name small above the value, as on a course block. A blue thread is pulled along its foot while it is typed in. */
 @Composable
 internal fun FieldBox(
     label: String?,
@@ -361,13 +365,13 @@ internal fun FieldBox(
     field: @Composable () -> Unit,
 ) {
     val fill by animateColorAsState(
-        if (isError) lumus.warn.copy(alpha = .10f).compositeOver(lumus.sheet) else if (focused) lumus.blues else lumus.soft,
+        if (isError) lumus.warn.copy(alpha = .10f).compositeOver(lumus.sheet) else lumus.soft,
         tween(fadeDuration(Motion.FastMs, LocalReducedMotion.current)), label = "field",
     )
     Column(modifier.fillMaxWidth()) {
         // No click handler here: it would swallow the tap that places the caret in the text.
         Row(
-            Modifier.fillMaxWidth().alpha(if (enabled) 1f else .6f).clip(FieldShape).background(fill)
+            Modifier.fillMaxWidth().alpha(if (enabled) 1f else .6f).clip(FieldShape).background(fill).typeThread(focused, if (isError) lumus.warn else null)
                 .heightIn(min = if (label == null) 50.dp else 60.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -501,13 +505,14 @@ fun SearchField(ui: UiState, value: String, onChange: (String) -> Unit, placehol
     val colors = MaterialTheme.colorScheme
     val focus = LocalFocusManager.current
     val requester = remember { FocusRequester() }
+    var typing by remember { mutableStateOf(false) }
     LaunchedEffect(autoFocus) {
         if (autoFocus) requester.requestFocus()
     }
     BasicTextField(
         value = value,
         onValueChange = { voice?.cancel(); onChange(it) },
-        modifier = Modifier.fillMaxWidth().focusRequester(requester),
+        modifier = Modifier.fillMaxWidth().focusRequester(requester).onFocusChanged { typing = it.isFocused },
         singleLine = true,
         textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
         cursorBrush = SolidColor(colors.primary),
@@ -515,7 +520,7 @@ fun SearchField(ui: UiState, value: String, onChange: (String) -> Unit, placehol
         keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
         decorationBox = { field ->
             Row(
-                Modifier.fillMaxWidth().heightIn(min = 50.dp).clip(FieldShape).background(lumus.soft).padding(start = 14.dp),
+                Modifier.fillMaxWidth().heightIn(min = 50.dp).clip(FieldShape).background(lumus.soft).typeThread(typing).padding(start = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(icon("search"), null, Modifier.size(20.dp), tint = colors.onSurfaceVariant)

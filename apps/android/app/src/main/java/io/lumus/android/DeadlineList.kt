@@ -1,5 +1,7 @@
 package io.lumus.android
 
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -102,13 +104,14 @@ fun DeadlinesTab(
         }
         item("group") {
             Hairline(Modifier.padding(vertical = 8.dp))
+            val touch = remember { MutableInteractionSource() }
             Row(
-                Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).toggleable(grouped, role = Role.Switch) { group(it) }
+                Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).toggleable(grouped, touch, LocalIndication.current, role = Role.Switch) { group(it) }
                     .heightIn(min = 56.dp).padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(BY_COURSE, Modifier.weight(1f))
-                Lever(grouped)
+                Lever(grouped, touch = touch)
             }
         }
     }

@@ -1,5 +1,6 @@
 package io.lumus.android
 
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalConfiguration
 import kotlinx.coroutines.flow.filterNotNull
@@ -770,17 +771,18 @@ private fun Conversation(screen: Screen.Assistant, ui: UiState, model: LumusMode
 /** The field with a round button the thumb reaches: the microphone, or send once something is typed. */
 @Composable
 private fun ChatBar(draft: String, edit: (String) -> Unit, placeholder: String, voice: VoiceInput?, send: () -> Unit) {
+    var typing by remember { mutableStateOf(false) }
     Row(Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         BasicTextField(
-            draft, edit, Modifier.weight(1f),
+            draft, edit, Modifier.weight(1f).onFocusChanged { typing = it.isFocused },
             singleLine = true,
             textStyle = MaterialTheme.typography.bodyLarge.copy(color = lumus.ink),
             cursorBrush = SolidColor(lumus.blue),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send, autoCorrectEnabled = false),
             keyboardActions = KeyboardActions(onSend = { send() }),
             decorationBox = { field ->
-                Box(Modifier.background(lumus.soft, RoundedCornerShape(18.dp)).heightIn(min = 56.dp).padding(horizontal = 20.dp, vertical = 8.dp),
+                Box(Modifier.background(lumus.soft, RoundedCornerShape(18.dp)).typeThread(typing).heightIn(min = 56.dp).padding(horizontal = 20.dp, vertical = 8.dp),
                     contentAlignment = Alignment.CenterStart) {
                     if (draft.isEmpty()) Text(placeholder, color = lumus.ink2, style = MaterialTheme.typography.bodyMedium, maxLines = 2)
                     field()
