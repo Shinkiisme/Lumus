@@ -927,6 +927,7 @@ fn first_lesson(c: &Class, from: NaiveDate) -> Option<NaiveDate> {
 
 pub(super) fn read(post: &news::Post, me: &Student) -> Vec<Adjust> {
     let (title, body, link, posted) = post.lines();
+    let body = body.as_str();
     rx!(
         WORTH,
         r"xnghi|phong|lich|\bthi\b|thoi khoa bieu|truc tuyen|online|\bbu\b|tiet hoc|tam (?:ngung|dung|hoan)|khong to chuc"

@@ -1684,38 +1684,195 @@ pub(super) fn extract_article_parts(html: &str) -> (String, String) {
     (files, body)
 }
 
-// Keeps the article's own lines. A list item starts with a tab, so `Post::text` still
-// reads the same words the parsers always got.
-pub(super) fn clean_source(html: &str) -> String {
-    static BREAK: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(
-            r"(?i)<br\s*/?>|</?(?:p|div|ul|ol|table|tr|h[1-6]|blockquote|section)\b[^>]*>|</li>",
-        )
+static BREAK: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)<br\s*/?>|</?(?:p|div|ul|ol|table|tr|h[1-6]|blockquote|section)\b[^>]*>|</li>")
         .unwrap()
-    });
-    static ITEM: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)<li\b[^>]*>").unwrap());
-    let html = ITEM.replace_all(extract_content(html), "\u{1}\u{2}");
+});
+static ITEM: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)<li\b[^>]*>").unwrap());
+
+// Keeps the article's own lines. A list item starts with a tab, and a table row is one line
+// with CELL between its cells and LINE where a cell breaks. All of these are white space, so
+// `Post::text` still reads the same words the parsers always got.
+pub(super) fn clean_source(html: &str) -> String {
+    let html = tables(extract_content(html));
+    let html = ITEM.replace_all(&html, "\u{1}\u{2}");
     let text = plain(&BREAK.replace_all(&html, "\u{1}"));
     let mut out = String::new();
     let mut item = false;
     for line in text.split('\u{1}') {
-        item |= line.starts_with('\u{2}');
-        let words: Vec<_> = line
-            .split(|c: char| c.is_whitespace() || c == '\u{2}')
-            .filter(|w| !w.is_empty())
-            .collect();
-        if words.is_empty() {
+        if line.contains('\u{3}') {
+            out.push_str(if out.is_empty() { "" } else { "\n" });
+            for (i, cell) in line.split('\u{3}').enumerate() {
+                if i > 0 {
+                    out.push(CELL);
+                }
+                if matches!(cell.trim_matches(' '), "\u{5}" | "\u{6}") {
+                    out.push(if cell.contains('\u{5}') {
+                        BESIDE
+                    } else {
+                        ABOVE
+                    });
+                    continue;
+                }
+                for (i, line) in cell.split('\u{4}').enumerate() {
+                    if i > 0 && !out.ends_with(LINE) {
+                        out.push(LINE);
+                    }
+                    push_line(&mut out, line, &mut item);
+                }
+            }
             continue;
         }
-        if !out.is_empty() {
+        let start = out.len();
+        if start > 0 {
             out.push('\n');
         }
-        if std::mem::take(&mut item) {
-            out.push('\t');
+        if !push_line(&mut out, line, &mut item) {
+            out.truncate(start);
         }
-        out.push_str(&words.join(" "));
     }
     out.chars().take(BODY_LIMIT).collect()
+}
+
+fn push_line(out: &mut String, line: &str, item: &mut bool) -> bool {
+    *item |= line.starts_with('\u{2}');
+    let words: Vec<_> = line
+        .split(|c: char| c.is_whitespace() || c == '\u{2}')
+        .filter(|w| !w.is_empty())
+        .collect();
+    if words.is_empty() {
+        return false;
+    }
+    if std::mem::take(item) {
+        out.push('\t');
+    }
+    out.push_str(&words.join(" "));
+    true
+}
+
+pub(super) const CELL: char = '\u{B}';
+pub(super) const LINE: char = '\u{C}';
+// A place taken by the cell on its left, or by the one above.
+pub(super) const BESIDE: char = '\u{2029}';
+pub(super) const ABOVE: char = '\u{2028}';
+
+// Marks the rows and cells of every table that really is one. A single row or column only
+// lays out a page, such as the signature under a notice, and is left as it was.
+fn tables(html: &str) -> String {
+    static TAG: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"(?i)<(/?)(table|tr|td|th)\b([^>]*)>").unwrap());
+    static SPAN: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r#"(?i)\b(col|row)span\s*=\s*["']?(\d+)"#).unwrap());
+    let mut out = String::with_capacity(html.len());
+    let mut depth = 0;
+    let (mut start, mut at, mut inside) = (0, 0, false);
+    // A cell's text with the columns and rows it covers.
+    let mut rows: Vec<Vec<(String, usize, usize)>> = Vec::new();
+    let mut caption = String::new();
+    for tag in TAG.captures_iter(html) {
+        let all = tag.get(0).unwrap();
+        let closing = !tag[1].is_empty();
+        let name = tag[2].to_ascii_lowercase();
+        // A table within a cell is only text there.
+        let own = depth == usize::from(name != "table" || closing);
+        if own && depth == 1 {
+            let text = &html[at..all.start()];
+            match rows.last_mut().and_then(|r| r.last_mut()) {
+                Some(cell) if inside => cell.0.push_str(text),
+                _ => caption.push_str(text),
+            }
+            inside = false;
+        }
+        match (name.as_str(), closing) {
+            ("table", false) => {
+                if depth == 0 {
+                    out.push_str(&html[at..all.start()]);
+                    start = all.start();
+                    rows.clear();
+                    caption.clear();
+                }
+                depth += 1;
+            }
+            ("table", true) if depth > 0 => {
+                depth -= 1;
+                if depth == 0 {
+                    match grid(&rows) {
+                        Some(rows) => out.extend(["\u{1}", &caption, &rows]),
+                        None => out.push_str(&html[start..all.end()]),
+                    }
+                }
+            }
+            ("tr", false) if own => rows.push(Vec::new()),
+            ("td" | "th", false) if own => {
+                if rows.is_empty() {
+                    rows.push(Vec::new());
+                }
+                let (mut wide, mut tall) = (1, 1);
+                for span in SPAN.captures_iter(&tag[3]) {
+                    let n = span[2].parse().unwrap_or(1).clamp(1, 50);
+                    *(if span[1].eq_ignore_ascii_case("col") {
+                        &mut wide
+                    } else {
+                        &mut tall
+                    }) = n;
+                }
+                rows.last_mut().unwrap().push((String::new(), wide, tall));
+                inside = true;
+            }
+            _ => {}
+        }
+        if own {
+            at = all.end();
+        }
+    }
+    // A page cut off inside a table keeps its plain text.
+    out.push_str(&html[if depth > 0 { start } else { at }..]);
+    out
+}
+
+fn grid(rows: &[Vec<(String, usize, usize)>]) -> Option<String> {
+    let mut lines: Vec<Vec<String>> = Vec::new();
+    // For each column, how many more rows the cell above still covers.
+    let mut covered: Vec<usize> = Vec::new();
+    for row in rows {
+        let mut line = Vec::new();
+        let mut cells = row.iter();
+        loop {
+            let column = line.len();
+            if covered.get(column).is_some_and(|n| *n > 0) {
+                covered[column] -= 1;
+                line.push("\u{6}".to_owned());
+                continue;
+            }
+            let Some((text, wide, tall)) = cells.next() else {
+                break;
+            };
+            let text = ITEM.replace_all(text, "\u{4}\u{2}");
+            line.push(BREAK.replace_all(&text, "\u{4}").into_owned());
+            line.extend((1..*wide).map(|_| "\u{5}".to_owned()));
+            covered.resize(covered.len().max(line.len()), 0);
+            covered[column..line.len()].fill(tall - 1);
+        }
+        let empty = |cell: &String| {
+            plain(cell)
+                .trim_matches(|c: char| c.is_whitespace() || c.is_control())
+                .is_empty()
+        };
+        if !line.iter().all(empty) {
+            lines.push(line);
+        }
+    }
+    let columns = lines.iter().map(Vec::len).max().unwrap_or(0);
+    if lines.len() < 2 || columns < 2 {
+        return None;
+    }
+    let mut out = String::from("\u{1}");
+    for mut line in lines {
+        line.resize(columns, String::new());
+        out.push_str(&line.join("\u{3}"));
+        out.push('\u{1}');
+    }
+    Some(out)
 }
 
 const BATCH_TARGET: usize = 20;

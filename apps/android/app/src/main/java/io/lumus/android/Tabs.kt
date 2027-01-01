@@ -8,6 +8,9 @@ import uniffi.lumus_core.ChangeAction
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -709,6 +712,53 @@ private fun NewsRow(post: NewsPost, ui: UiState, model: LumusModel) {
     if (missed) post.MissedReport(post.articleText(ui, hints))
 }
 
+/** How many blocks a long article opens with; a table is never cut. */
+internal fun openingBlocks(body: List<uniffi.lumus_core.NewsBlock>): Int {
+    var read = 0
+    return body.indexOfFirst { block ->
+        val full = read > 600
+        read += block.text.length + block.rows.sumOf { row -> row.sumOf { it.text.length } }
+        full
+    }.takeIf { it >= 0 } ?: body.size
+}
+
+@Composable
+private fun NewsBlockView(block: uniffi.lumus_core.NewsBlock, scale: Float, room: Float) {
+    if (block.rows.isEmpty()) {
+        Row(Modifier.padding(top = if (block.item) 4.dp else 10.dp)) {
+            if (block.item) Text("•", Modifier.width(18.dp), color = lumus.ink2, style = lumusStyle(17f, 1.55f, -.012f))
+            ArticleText(block.text, null, lumusStyle(17f, 1.55f, -.012f))
+        }
+        return
+    }
+    val widths = block.widths.map { it.toInt() }
+    // Columns that need more than the screen keep their words whole and slide sideways.
+    val wide = widths.sum() > room + widths.size
+    Column(
+        Modifier.padding(vertical = 14.dp).then(
+            if (wide) Modifier.horizontalScroll(rememberScrollState()).width((widths.sum() * scale).dp) else Modifier.fillMaxWidth()
+        ),
+    ) {
+        block.rows.forEachIndexed { i, row ->
+            var at = 0
+            Row(if (i == 0) Modifier.fillMaxWidth().background(lumus.soft, RoundedCornerShape(10.dp)) else Modifier.fillMaxWidth()) {
+                for (cell in row) {
+                    val share = widths.subList(at, at + cell.span.toInt()).sum()
+                    at += cell.span.toInt()
+                    // The first row names the columns; one cell across them all names a group of rows.
+                    val heading = i == 0 || cell.span.toInt() == widths.size
+                    Column(Modifier.weight(share.toFloat())) {
+                        if (i > 1 && !cell.joined) Box(Modifier.fillMaxWidth().height(1.dp).background(lumus.line))
+                        Box(Modifier.padding(horizontal = 8.dp, vertical = 8.dp)) {
+                            ArticleText(cell.text, null, lumusStyle(15f, 1.45f, -.01f, if (heading) FontWeight.SemiBold else FontWeight.Normal))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 fun Article(post: NewsPost, ui: UiState, modifier: Modifier, model: LumusModel, missed: Boolean) {
     val context = LocalContext.current
@@ -742,16 +792,20 @@ fun Article(post: NewsPost, ui: UiState, modifier: Modifier, model: LumusModel, 
                     if (!stacked) remind()
                 }
                 if (stacked) remind()
-                val body = readableBody(post.articleText(ui, hints))
+                val scale = LocalDensity.current.fontScale
+                val room = (LocalConfiguration.current.screenWidthDp - 2 * Edge.value) / scale
+                val article by produceState(emptyList<uniffi.lumus_core.NewsBlock>(), post.link, post.searchText, room) {
+                    value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { uniffi.lumus_core.newsArticle(post.link, room) }
+                }
+                val body = article.ifEmpty {
+                    readableBody(post.articleText(ui, hints)).split("\n\n").filter(String::isNotBlank)
+                        .map { uniffi.lumus_core.NewsBlock(it, false, emptyList(), emptyList()) }
+                }
                 var all by rememberSaveable(post.link) { mutableStateOf(false) }
-                var cut by remember(post.link) { mutableStateOf(false) }
-                if (body.isNotBlank()) Column {
-                    Text(
-                        body, style = lumusStyle(17f, 1.55f, -.012f),
-                        maxLines = if (all) Int.MAX_VALUE else 14, overflow = TextOverflow.Ellipsis,
-                        onTextLayout = { if (!all) cut = it.hasVisualOverflow },
-                    )
-                    if (cut && !all) LButton("Đọc hết", { all = true }, kind = Kind.Quiet)
+                val opening = if (all) body.size else openingBlocks(body)
+                if (body.isNotEmpty()) Column {
+                    for (block in body.take(opening)) NewsBlockView(block, scale, room)
+                    if (opening < body.size) LButton("Đọc hết", { all = true }, kind = Kind.Quiet)
                 }
                 else Muted("Mở bài gốc để đọc nội dung.")
             }

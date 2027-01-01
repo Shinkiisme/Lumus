@@ -457,6 +457,65 @@ pub(crate) fn year() -> Option<i32> {
     guard().as_ref().and_then(|s| s.state.year)
 }
 
+/// A paragraph of an article, or a table when it has rows.
+#[derive(uniffi::Record)]
+pub struct NewsBlock {
+    pub text: String,
+    pub item: bool,
+    pub rows: Vec<Vec<NewsCell>>,
+    // Of each column, together wider than the screen when words need it.
+    pub widths: Vec<u16>,
+}
+#[derive(uniffi::Record)]
+pub struct NewsCell {
+    pub text: String,
+    pub span: u32,
+    // The cell above reaches down here.
+    pub joined: bool,
+}
+
+/// The article as its page lays it out, for a screen with this much room; empty if not read yet.
+#[uniffi::export]
+pub fn news_article(link: String, room: f32) -> Vec<NewsBlock> {
+    let news = guard();
+    let Some(mobile) = news.as_ref() else {
+        return vec![];
+    };
+    let state = &mobile.state;
+    let mut posts = state.posts.iter().chain(&state.saved);
+    let Some(post) = posts.find(|p| p.link == link) else {
+        return vec![];
+    };
+    post.blocks()
+        .into_iter()
+        .map(|block| match block {
+            Block::Line { text, item } => NewsBlock {
+                text: text.into(),
+                item,
+                rows: vec![],
+                widths: vec![],
+            },
+            Block::Table { rows } => NewsBlock {
+                text: String::new(),
+                item: false,
+                widths: column_widths(&rows, room),
+                rows: rows
+                    .into_iter()
+                    .map(|row| {
+                        row.into_iter()
+                            .map(|c| NewsCell {
+                                text: c.text,
+                                span: c.span as u32,
+                                joined: c.joined,
+                            })
+                            .collect()
+                    })
+                    .collect(),
+            },
+        })
+        .collect()
+}
+
 /// The deadlines a post's text mentions, for "Nhắc tôi".
 pub(crate) fn post_source(link: &str) -> Option<(String, String)> {
     let news = guard();

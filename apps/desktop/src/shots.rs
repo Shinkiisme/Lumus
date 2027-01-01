@@ -67,6 +67,7 @@ const SCENES: &[&str] = &[
     "chat",
     "chat-dark",
     "news-open",
+    "news-table",
     "news-reminder",
     "chat-fees",
     "chat-follow",
@@ -417,13 +418,20 @@ impl App {
                 send(self, Msg::Section(ASSIGNMENTS));
                 send(self, Msg::FilterMenu);
             }
-            "news" | "news-open" | "news-reminder" => {
+            "news" | "news-open" | "news-table" | "news-reminder" => {
                 self.news = news::State::design_posts(self.now.date());
                 send(self, Msg::Section(NEWS));
                 if name != "news" {
                     send(
                         self,
-                        Msg::News(news::Action::Read(Some("preview-0".into()))),
+                        Msg::News(news::Action::Read(Some(
+                            if name == "news-table" {
+                                "preview-6"
+                            } else {
+                                "preview-0"
+                            }
+                            .into(),
+                        ))),
                     );
                 }
                 if name == "news-reminder" {

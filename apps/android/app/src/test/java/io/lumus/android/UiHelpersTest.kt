@@ -122,4 +122,13 @@ class ScanWhenTest {
         org.junit.Assert.assertEquals("06/01/2027", scanWhen("2027-01-06", ""))
         org.junit.Assert.assertEquals("Chưa rõ ngày", scanWhen("", ""))
     }
+
+    @Test
+    fun aLongArticleOpensWithWholeBlocks() {
+        fun line(n: Int) = uniffi.lumus_core.NewsBlock("a".repeat(n), false, emptyList(), emptyList())
+        val table = uniffi.lumus_core.NewsBlock("", false, listOf(listOf(uniffi.lumus_core.NewsCell("b".repeat(700), 1u, false))), listOf(50.toUShort()))
+        org.junit.Assert.assertEquals(2, openingBlocks(listOf(line(10), line(20))))
+        org.junit.Assert.assertEquals(2, openingBlocks(listOf(line(10), table, line(5))))
+        org.junit.Assert.assertEquals(0, openingBlocks(emptyList()))
+    }
 }

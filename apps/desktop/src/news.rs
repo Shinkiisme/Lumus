@@ -256,8 +256,8 @@ fn pack(posts: &[Post]) -> Vec<u8> {
                 p.source.as_str(),
                 p.origin.as_str(),
                 if p.complete { "1" } else { "0" },
-                // The text keeps its lines.
-                "1",
+                // The text keeps its lines, and since "2" its tables.
+                "2",
             ]
             .map(str::to_owned)
         })
@@ -291,10 +291,10 @@ fn unpack(bytes: &[u8]) -> Vec<Post> {
                 files: row.get(5).cloned().unwrap_or_default(),
                 complete: row.get(9).is_some_and(|v| v == "1"),
                 source: row.get(7).cloned().unwrap_or_default(),
-                // Text saved before lines were kept is read again at the next refresh.
+                // Text saved before lines or tables were kept is read again at the next refresh.
                 fetched: row
                     .get(6)
-                    .filter(|_| row.get(10).is_some())
+                    .filter(|_| row.get(10).is_some_and(|v| v == "2"))
                     .and_then(|s| s.parse().ok())
                     .unwrap_or(0),
                 title: title.clone(),
@@ -499,6 +499,84 @@ pub(super) fn detect_with_status(sites: Vec<Site>) -> Result<(Option<i32>, bool)
     Ok((year, answered))
 }
 
+pub(crate) enum Block<'a> {
+    Line { text: &'a str, item: bool },
+    Table { rows: Vec<Vec<Cell>> },
+}
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Cell {
+    pub text: String,
+    // How many columns it covers.
+    pub span: usize,
+    // The cell above reaches down here.
+    pub joined: bool,
+}
+fn table_row(line: &str) -> Vec<Cell> {
+    let mut row: Vec<Cell> = Vec::new();
+    for cell in line.split(sources::CELL) {
+        if cell.contains(sources::BESIDE)
+            && let Some(left) = row.last_mut()
+        {
+            left.span += 1;
+            continue;
+        }
+        let text: Vec<_> = cell
+            .split(sources::LINE)
+            .filter(|l| !l.trim().is_empty())
+            .map(|l| {
+                let item = if l.starts_with('\t') { "• " } else { "" };
+                format!("{item}{}", l.trim())
+            })
+            .collect();
+        row.push(Cell {
+            text: text.join("\n"),
+            span: 1,
+            joined: cell.contains(sources::ABOVE),
+        });
+    }
+    row
+}
+// How wide each column is when the table has this much room: always its longest word, then a
+// share of what is left by how long its lines are. More than `room` in all when words need it.
+pub(crate) fn column_widths(rows: &[Vec<Cell>], room: f32) -> Vec<u16> {
+    let columns = rows[0].iter().map(|c| c.span).sum();
+    // A letter is about 8.5 wide, a cell's padding 20.
+    let width = |letters: usize, most: usize| letters.min(most) as f32 * 8.5 + 20.;
+    let mut sizes = vec![(20f32, 20f32); columns];
+    for row in rows {
+        let mut at = 0;
+        for cell in row {
+            if cell.span == 1 && at < columns {
+                let words = cell.text.split_whitespace().map(|w| w.chars().count());
+                let lines = cell.text.lines().map(|l| l.chars().count());
+                let (word, line) = &mut sizes[at];
+                *word = word.max(width(words.max().unwrap_or(0), 16));
+                *line = line.max(width(lines.max().unwrap_or(0), 34));
+            }
+            at += cell.span;
+        }
+    }
+    let least: f32 = sizes.iter().map(|(word, _)| word).sum();
+    let wanted: f32 = sizes.iter().map(|(word, line)| line - word).sum();
+    let share = (room - least).max(0.) / wanted.max(1.);
+    sizes
+        .iter()
+        .map(|(word, line)| (word + (line - word) * share).ceil() as u16)
+        .collect()
+}
+// The text as it was before tables were kept, which is what the notice reader was measured on.
+fn untabled(source: &str) -> String {
+    if !source.contains(sources::CELL) {
+        return source.to_owned();
+    }
+    let lines = source.split(['\n', sources::LINE]).filter_map(|line| {
+        let text = line.split_whitespace().collect::<Vec<_>>().join(" ");
+        let item = line.trim_start_matches(sources::CELL).starts_with('\t');
+        (!text.is_empty()).then(|| format!("{}{text}", if item { "\t" } else { "" }))
+    });
+    lines.collect::<Vec<_>>().join("\n")
+}
+
 impl Post {
     // The article as one run of words, for everything that reads dates and changes from it.
     pub(crate) fn text(&self) -> String {
@@ -542,8 +620,32 @@ impl Post {
         (&self.title, self.text(), &self.link, self.date)
     }
     // The same with the article's own lines, for the reader of general notices.
-    pub(super) fn lines(&self) -> (&str, &str, &str, NaiveDate) {
-        (&self.title, &self.source, &self.link, self.date)
+    pub(super) fn lines(&self) -> (&str, String, &str, NaiveDate) {
+        (&self.title, untabled(&self.source), &self.link, self.date)
+    }
+    // The article as it is drawn. Articles often open by repeating their title.
+    pub(super) fn blocks(&self) -> Vec<Block<'_>> {
+        let mut out: Vec<Block> = Vec::new();
+        for line in self.source.lines() {
+            if line.contains(sources::CELL) {
+                let row = table_row(line);
+                let columns = |row: &[Cell]| row.iter().map(|c| c.span).sum::<usize>();
+                match out.last_mut() {
+                    Some(Block::Table { rows }) if columns(&rows[0]) == columns(&row) => {
+                        rows.push(row)
+                    }
+                    _ => out.push(Block::Table { rows: vec![row] }),
+                }
+            } else if !line.trim().is_empty()
+                && !(out.is_empty() && self.words.contains(&words(line)))
+            {
+                out.push(Block::Line {
+                    text: line.trim(),
+                    item: line.starts_with('\t'),
+                });
+            }
+        }
+        out
     }
     // Whether the post, or one sentence of it, is for this student whatever they left unsaid
     // about their faculty, programme and intake.
@@ -694,6 +796,52 @@ fn spans(line: &str, p: Colors) -> Vec<widget::text::Span<'_, String>> {
     }
     out.push(widget::span(rest).color(p.ink));
     out
+}
+
+#[cfg(not(lumus_mobile))]
+fn rich(spans: Vec<widget::text::Span<'_, String>>, size: f32) -> El<'_> {
+    widget::rich_text(spans)
+        .size(size)
+        .width(Fill)
+        .line_height(text::LineHeight::Relative(1.6))
+        .wrapping(text::Wrapping::WordOrGlyph)
+        .on_link_click(Msg::Open)
+        .into()
+}
+
+#[cfg(not(lumus_mobile))]
+fn table(p: Colors, rows: &[Vec<Cell>]) -> El<'static> {
+    // The narrowest the article gets beside the list.
+    let widths = column_widths(rows, 420.);
+    let mut out = Column::new().width(Fill);
+    for (i, cells) in rows.iter().enumerate() {
+        let mut at = 0;
+        let mut row = Row::new().width(Fill);
+        for cell in cells {
+            let share = widths[at..at + cell.span].iter().sum();
+            at += cell.span;
+            // The first row names the columns; one cell across them all names a group of rows.
+            let heading = i == 0 || cell.span == widths.len();
+            let lines = cell.text.lines().map(|text| {
+                let spans = spans(text, p).into_iter().map(|s| {
+                    let s = s.to_static();
+                    if heading { s.font(BOLD) } else { s }
+                });
+                rich(spans.collect(), 14.)
+            });
+            let rule = (i > 1 && !cell.joined).then(|| line(p.line));
+            row = row.push(
+                column![rule, Column::with_children(lines).padding([7, 9])]
+                    .width(iced::Length::FillPortion(share)),
+            );
+        }
+        out = out.push(if i == 0 {
+            container(row).style(move |_| panel(p.soft, 10))
+        } else {
+            container(row)
+        });
+    }
+    out.into()
 }
 
 // Year 4 starts each September; that covers graduating early at 3.5 years.
@@ -984,6 +1132,15 @@ impl State {
             (today + chrono::Days::new(7)).format("%d/%m/%Y")
         );
         state.posts[0].complete = true;
+        state.posts[6].source = sources::clean_source(
+            "<article><p>Sinh viên nhận thẻ theo lịch sau:</p><table>
+            <tr><td>Đợt</td><td>Nội dung</td><td>Nơi nhận</td><td>Thời gian</td></tr>
+            <tr><td>1</td><td>Nhận thẻ mới</td><td>Phòng Công tác Sinh viên</td><td>Từ 08:00 đến 11:00 các ngày trong tuần</td></tr>
+            <tr><td colspan='4'>Sinh viên làm lại thẻ</td></tr>
+            <tr><td rowspan='2'>2</td><td>Nộp đơn, kèm:<ul><li>Ảnh 3x4</li><li>Bản sao căn cước</li></ul></td><td rowspan='2'>Phòng Đào tạo</td><td>Chậm nhất 07 ngày kể từ ngày mất thẻ</td></tr>
+            <tr><td>Nhận thẻ làm lại</td><td>Sau 15 ngày</td></tr></table>
+            <p>Khi nhận, sinh viên mang theo căn cước.</p></article>",
+        );
         let title = "Thời hạn đóng học phí học kỳ 1";
         state.posts.insert(
             1,
@@ -1792,30 +1949,29 @@ impl App {
             );
         }
         body = body.push(space().height(12));
-        // Articles often open by repeating their title.
-        let lines = post
-            .source
-            .lines()
-            .filter(|line| !line.trim().is_empty())
-            .skip_while(|line| post.words.contains(&words(line)));
         let mut read = 0;
         let mut rest = 0;
-        for line in lines {
+        for block in post.blocks() {
             if read > OPENING && !state.whole {
                 rest += 1;
                 continue;
             }
-            read += line.chars().count();
-            let item = line.starts_with('\t');
-            let text = widget::rich_text(spans(line.trim(), p))
-                .size(16)
-                .width(Fill)
-                .line_height(text::LineHeight::Relative(1.6))
-                .wrapping(text::Wrapping::WordOrGlyph)
-                .on_link_click(Msg::Open);
-            body = body
-                .push(space().height(if item { 5 } else { 11 }))
-                .push(row![item.then(|| sized("•", 16., p.muted).width(18)), text].width(Fill));
+            body = match block {
+                Block::Line { text, item } => {
+                    read += text.chars().count();
+                    body.push(space().height(if item { 5 } else { 11 })).push(
+                        row![
+                            item.then(|| sized("•", 16., p.muted).width(18)),
+                            rich(spans(text, p), 16.)
+                        ]
+                        .width(Fill),
+                    )
+                }
+                Block::Table { rows } => {
+                    read += rows.iter().flatten().map(|c| c.text.len()).sum::<usize>();
+                    body.push(space().height(14)).push(table(p, &rows))
+                }
+            };
         }
         if rest > 0 {
             let all = Msg::News(Action::Whole);
@@ -2419,6 +2575,67 @@ mod tests {
                 (url.into(), Some(url.into())),
                 (".".into(), None)
             ]
+        );
+    }
+
+    #[test]
+    fn tables_keep_their_rows_and_the_readers_keep_their_lines() {
+        let html = r#"<article><p>2.1. Quy trình:</p><table><colgroup><col></colgroup><tbody>
+            <tr><td><p><strong>Bước</strong></p></td><td><p>Nội dung</p></td><td><p>Thời gian</p></td></tr>
+            <tr><td colspan="3"><p>MIỄN 100%</p></td></tr>
+            <tr><td rowspan="2">1.&nbsp;</td><td><p>Đơn</p><ul><li><p>Bản sao</p></li></ul></td><td>07 ngày</td></tr>
+            <tr><td></td><td>Cuối kỳ</td></tr><tr><td> </td><td></td><td></td></tr>
+            </tbody></table><table><tr><td>Nơi nhận:<br>Sinh viên</td><td><b>TRƯỞNG PHÒNG</b></td></tr></table>
+            <p>Hết</p></article>"#;
+        let post = Post {
+            source: sources::clean_source(html),
+            ..State::samples(NaiveDate::from_ymd_opt(2026, 12, 20).unwrap()).posts[0].clone()
+        };
+        assert_eq!(
+            post.lines().1,
+            "2.1. Quy trình:\nBước\nNội dung\nThời gian\nMIỄN 100%\n1.\nĐơn\n\tBản sao\n07 ngày\nCuối kỳ\nNơi nhận:\nSinh viên TRƯỞNG PHÒNG\nHết"
+        );
+        let blocks = post.blocks();
+        let [Block::Line { .. }, Block::Table { rows }, rest @ ..] = &blocks[..] else {
+            panic!("no table: {:?}", post.source)
+        };
+        // The signature stays text.
+        assert_eq!(rest.len(), 3);
+        let cells: Vec<Vec<_>> = rows
+            .iter()
+            .map(|r| {
+                r.iter()
+                    .map(|c| (c.text.as_str(), c.span, c.joined))
+                    .collect()
+            })
+            .collect();
+        assert_eq!(
+            cells,
+            [
+                vec![
+                    ("Bước", 1, false),
+                    ("Nội dung", 1, false),
+                    ("Thời gian", 1, false)
+                ],
+                vec![("MIỄN 100%", 3, false)],
+                vec![
+                    ("1.", 1, false),
+                    ("Đơn\n• Bản sao", 1, false),
+                    ("07 ngày", 1, false)
+                ],
+                vec![("", 1, true), ("", 1, false), ("Cuối kỳ", 1, false)],
+            ]
+        );
+        let widths = column_widths(rows, 400.);
+        assert!(
+            widths[0] >= 54 && widths.iter().sum::<u16>() <= 403,
+            "{widths:?}"
+        );
+        assert!(column_widths(rows, 100.).iter().sum::<u16>() > 100);
+        // A page that ends inside a table is still read.
+        assert_eq!(
+            sources::clean_source("<article><table><tr><td>a</td><td>b</td></tr><tr><td>c"),
+            "a b\nc"
         );
     }
 
