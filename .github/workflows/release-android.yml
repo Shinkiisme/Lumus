@@ -60,14 +60,9 @@ jobs:
           NOTES: |
             **Lumus Android __VERSION__**
 
-            - Giao diện có nét riêng: nút và thanh điều hướng nằm trên một sợi dây, mục đang mở sáng đèn đom đóm.
-            - Tin trường gọn hơn: chia theo chủ đề, tin có hạn đứng trước, đọc được cả bài và giữ nguyên bảng.
-            - Chọn ngày bằng lịch tháng ở mọi ô ngày.
-            - Hỏi Lumus trả lời được nhiều câu hơn. Hết deadline thì nói là hết, không báo thiếu dữ liệu.
-            - Nhờ Lumus đánh dấu môn đã kết thúc hoặc mở lại. Ca thi của môn đó vẫn hiện.
-            - Chữ trên khối màu rõ hơn khi chạm.
+            - “Nền tối” đổi tên thành **Chế độ tối** trong Cài đặt và Hướng dẫn. Bản này không có thay đổi nào khác.
 
-            **Cập nhật từ 0.11.1 trở về trước:** nút Cập nhật ngay sẽ báo tệp vượt dung lượng, vì bản cũ chỉ tải được tệp dưới 50 MB. Chạm **Mở trang tải** rồi cài đè. Từ bản này trở đi, nút Cập nhật ngay dùng lại bình thường.
+            **Cập nhật từ 0.11.1 trở về trước:** nút Cập nhật ngay sẽ báo tệp vượt dung lượng, vì bản cũ chỉ tải được tệp dưới 50 MB. Chạm **Mở trang tải** rồi cài đè. Từ bản 0.12.0 trở đi, nút Cập nhật ngay dùng lại bình thường.
 
             Cài đè lên bản trước để giữ đăng nhập và dữ liệu. Nếu máy đang có bản debug/unsigned, hãy gỡ bản đó trước vì khác chữ ký.
 
