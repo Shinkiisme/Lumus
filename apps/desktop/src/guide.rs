@@ -863,8 +863,8 @@ impl App {
             let nav = if split { p } else { c };
             for (heading, range) in groups.iter().cloned() {
                 let mut list =
-                    column![container(label(heading, 13, nav.muted).font(BOLD)).padding([3, 10])]
-                        .spacing(2);
+                    column![container(label(heading, 13, nav.muted).font(BOLD)).padding([3, 12])]
+                        .spacing(4);
                 for i in range {
                     let selected = active == Some(i);
                     let ink = if selected { nav.blue } else { nav.ink };
@@ -878,13 +878,8 @@ impl App {
                     ]
                     .spacing(10)
                     .align_y(Center);
-                    list = list.push(
-                        nav.btn(
-                            row,
-                            Msg::Guide(Topic(i)),
-                            if selected { nav.tint } else { CLEAR },
-                        )
-                        .padding([
+                    list = list.push(nav.choice_row(row, Msg::Guide(Topic(i)), selected).padding(
+                        [
                             if short {
                                 7
                             } else if compact_list {
@@ -892,19 +887,21 @@ impl App {
                             } else {
                                 9
                             },
-                            10,
-                        ])
-                        .width(Fill),
-                    );
+                            12,
+                        ],
+                    ));
                 }
                 topics = topics.push(list);
             }
-            let list = vertical_scroll(p, container(topics).padding(padding::right(14).bottom(14)))
-                // On the line between the two panes.
-                .thread(if split { 24. } else { 0. })
-                .id("guide-list")
-                .height(Fill)
-                .on_scroll(|v| Msg::Guide(ListScroll(v.absolute_offset().y)));
+            let list = vertical_scroll(
+                p,
+                container(p.flow(topics)).padding(padding::right(14).bottom(14)),
+            )
+            // On the line between the two panes.
+            .thread(if split { 24. } else { 0. })
+            .id("guide-list")
+            .height(Fill)
+            .on_scroll(|v| Msg::Guide(ListScroll(v.absolute_offset().y)));
             panes = panes.push(if split {
                 list.width(320)
             } else {

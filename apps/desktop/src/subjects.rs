@@ -2198,7 +2198,7 @@ impl State {
                         }
                     })
                     .collect();
-                main = main.push(p.settings_group(rows));
+                main = main.push(p.rows(rows));
             }
         }
 
@@ -2319,7 +2319,7 @@ impl State {
                 rows.sort_by_key(|(old, _)| *old);
                 main = main
                     .push(label(chunk[0].section.clone(), 14, p.muted).font(BOLD))
-                    .push(p.settings_group(rows.into_iter().map(|(_, row)| row).collect()));
+                    .push(p.rows(rows.into_iter().map(|(_, row)| row).collect()));
             }
             let mut leftover = vec![];
             for link in &merged.links {
@@ -2333,9 +2333,7 @@ impl State {
             for section in leftover {
                 main = main
                     .push(label(section.clone(), 14, p.muted).font(BOLD))
-                    .push(p.settings_group(
-                        link_rows(section).into_iter().map(|(_, row)| row).collect(),
-                    ));
+                    .push(p.rows(link_rows(section).into_iter().map(|(_, row)| row).collect()));
             }
         }
         if group.sources.len() < 2 && group.moodle.is_empty() {
@@ -2465,7 +2463,7 @@ impl App {
                     14,
                     p.ink,
                 ))
-                .push(p.settings_group(rows));
+                .push(p.rows(rows));
             foot = foot
                 .push(p.text_action(label("Đóng", 14, p.muted), msg(CloseReview)))
                 .push(box_btn(

@@ -328,12 +328,9 @@ impl App {
                         })
                         .collect();
                     (!items.is_empty()).then(|| {
-                        column![
-                            label(heading, 13, p.muted).font(BOLD),
-                            p.settings_group(items)
-                        ]
-                        .spacing(6)
-                        .into()
+                        column![label(heading, 13, p.muted).font(BOLD), p.rows(items)]
+                            .spacing(6)
+                            .into()
                     })
                 };
                 column![

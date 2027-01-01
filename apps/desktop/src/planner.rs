@@ -1057,14 +1057,14 @@ impl App {
             }
             CalPick::Day(day) => {
                 let day = *day;
-                let mut list = column![top(dated(day))].spacing(2);
+                let mut list = Column::new().spacing(4);
                 let line_of = |words: String, about: String, pick: CalPick| {
                     let mut text = column![label(words, 14, p.ink).font(BOLD)].width(Fill);
                     if !about.is_empty() {
                         text = text.push(label(about, 13, p.muted));
                     }
-                    p.btn(text, Msg::CalOpen(Some(pick)), CLEAR)
-                        .padding([8, 0])
+                    p.settings_btn(text, Msg::CalOpen(Some(pick)))
+                        .padding([8, 12])
                         .width(Fill)
                 };
                 for b in self.blocks(day) {
@@ -1087,7 +1087,7 @@ impl App {
                         CalPick::Due(i.key()),
                     ));
                 }
-                Some(list)
+                Some(column![top(dated(day)), Colors::outset(p.flow(list))].spacing(4))
             }
         }
     }
@@ -1145,7 +1145,7 @@ impl App {
                     Msg::PlannerDay(day),
                     CLEAR,
                 )
-                .padding(0)
+                .padding(padding::top(3).bottom(6))
                 .width(Fill),
             );
             let mut chips = Column::new().spacing(2).width(Fill).padding([0, 3]);
@@ -1175,7 +1175,7 @@ impl App {
                         Msg::PlannerToggleDue,
                         CLEAR,
                     )
-                    .padding([2, 4]),
+                    .padding([2, 8]),
                 );
             }
             lane = lane.push(chips);
@@ -1282,7 +1282,7 @@ impl App {
                 Msg::CalOpen(Some(CalPick::Due(i.key()))),
                 CLEAR,
             )
-            .padding([3, 4])
+            .padding([3, 8])
             .width(Fill);
         #[cfg(debug_assertions)]
         if self.shots.is_some() {

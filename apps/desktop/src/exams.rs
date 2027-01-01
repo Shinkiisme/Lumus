@@ -2786,7 +2786,7 @@ impl App {
                     .spacing(8),
                     Msg::Exam(Action::ToggleHidden),
                 )
-                .padding([6, 0])
+                .padding([6, 12])
                 .width(Fill);
             list = list.push(space().height(20)).push(toggle);
             if open > 0. {
@@ -2809,15 +2809,15 @@ impl App {
                 }
             }
         }
-        list.push(space().height(24))
-            .push(
+        p.flow(
+            list.push(space().height(24)).push(
                 row![source, plan_col]
                     .spacing(20)
                     .align_y(iced::Alignment::Start)
                     .wrap()
                     .vertical_spacing(8),
-            )
-            .into()
+            ),
+        )
     }
 }
 pub(super) fn countdown(at: NaiveDate, today: NaiveDate) -> String {

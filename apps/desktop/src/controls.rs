@@ -1001,31 +1001,32 @@ pub(super) struct Flow {
 #[derive(Default)]
 pub(super) struct Flowed {
     found: Option<Rectangle>,
-    rows: Vec<Rectangle>,
+    rows: Vec<(Rectangle, bool)>,
     y: (f32, f32),
     tall: (f32, f32),
     x: (f32, f32),
     wide: (f32, f32),
     seen: f32,
 }
-/// Marks a row that is no tab stop; `Flow` finds the others by themselves.
+/// Marks a row that is no tab stop or not half as wide as its list; `Flow` finds the others by
+/// themselves.
 pub(super) fn row_of_flow<'a>(content: impl Into<El<'a>>) -> El<'a> {
     container(content).id(ROW.clone()).into()
 }
 static ROW: LazyLock<Id> = LazyLock::new(|| Id::new("flow-row"));
 
-struct Rows<'a>(&'a mut Vec<Rectangle>);
+struct Rows<'a>(&'a mut Vec<(Rectangle, bool)>);
 impl Operation for Rows<'_> {
     fn traverse(&mut self, visit: &mut dyn FnMut(&mut dyn Operation)) {
         visit(self);
     }
     fn container(&mut self, id: Option<&Id>, bounds: Rectangle) {
         if id == Some(&*ROW) {
-            self.0.push(bounds);
+            self.0.push((bounds, true));
         }
     }
     fn focusable(&mut self, _: Option<&Id>, bounds: Rectangle, _: &mut dyn Focusable) {
-        self.0.push(bounds);
+        self.0.push((bounds, false));
     }
     fn scrollable(
         &mut self,
@@ -1053,12 +1054,16 @@ impl Trick for Flow {
     }
     fn step(&self, s: &mut Flowed, f: &Frame<'_>) -> bool {
         let bounds = f.layout.bounds();
-        // The circle or the switch in a row is not the row.
+        // The circle or the switch in a row is not the row, nor is a button beside it: that one has
+        // its own ground.
         let under = f.cursor.position().filter(|_| f.over).and_then(|at| {
             s.rows
                 .iter()
-                .find(|r| r.contains(at) && r.width > 120.)
-                .copied()
+                .find(|(r, marked)| {
+                    let least = if *marked { 120. } else { bounds.width / 2. };
+                    r.contains(at) && r.width > least
+                })
+                .map(|r| r.0)
         });
         let to = number(under.is_some());
         if let Some(row) = under {

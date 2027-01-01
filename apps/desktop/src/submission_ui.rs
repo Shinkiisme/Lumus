@@ -1133,11 +1133,10 @@ impl Flow {
                     )
                     .font(BOLD),
                     label(&self.draft.text, 14, p.ink),
-                    p.text_action(
+                    intelligence_ui::flush(p.text_action(
                         label("Sao chép nội dung", 14, p.blue),
                         msg(Action::CopyProposal)
-                    )
-                    .padding([6, 0]),
+                    )),
                 ]
                 .spacing(4),
             );
@@ -1146,7 +1145,7 @@ impl Flow {
             let open = self.statement_open;
             card = card.push(
                 column![
-                    p.text_action(
+                    intelligence_ui::flush(p.text_action(
                         label(
                             if open {
                                 "Ẩn cam kết"
@@ -1157,8 +1156,7 @@ impl Flow {
                             p.blue
                         ),
                         msg(Action::ToggleStatement)
-                    )
-                    .padding([6, 0]),
+                    )),
                     open.then(|| label(statement, 14, p.muted)),
                 ]
                 .spacing(6),

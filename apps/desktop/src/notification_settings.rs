@@ -289,16 +289,14 @@ impl App {
             .width(Fill);
         let mut controls = vec![master.into()];
         if !prefs.has(Enabled) {
-            return page
-                .push(self.guided(p, 6, p.settings_group(controls)))
-                .push(
-                    container(label(
-                        "Đã tắt thông báo. Các lựa chọn của bạn vẫn được lưu.",
-                        14,
-                        p.muted,
-                    ))
-                    .padding([0, 14]),
-                );
+            return page.push(self.guided(p, 6, p.rows(controls))).push(
+                container(label(
+                    "Đã tắt thông báo. Các lựa chọn của bạn vẫn được lưu.",
+                    14,
+                    p.muted,
+                ))
+                .padding([0, 14]),
+            );
         }
         let mut modes = Vec::new();
         let mut description = "Bạn đang dùng các lựa chọn riêng.";
@@ -620,9 +618,9 @@ impl App {
             }
         }
         if wide {
-            page.push(row![view, told].spacing(48))
+            page.push(row![p.flow(view), p.flow(told)].spacing(48))
         } else {
-            page.push(view).push(told)
+            page.push(p.flow(view)).push(p.flow(told))
         }
     }
 }

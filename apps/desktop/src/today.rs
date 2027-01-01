@@ -45,6 +45,26 @@ pub(super) fn plan<'a>(items: impl Iterator<Item = &'a Item>, now: NaiveDateTime
     plan
 }
 
+// A row of a list: nothing under it until chosen, or under the pointer where the list has no
+// ground of its own that flows.
+pub(super) fn row_style(
+    p: Colors,
+    chosen: bool,
+) -> impl Fn(&Theme, button::Status) -> button::Style {
+    move |_, status| button::Style {
+        background: if chosen {
+            Some(p.soft.into())
+        } else {
+            (matches!(status, button::Status::Hovered | button::Status::Pressed)
+                && !controls::flowing())
+            .then(|| p.soft.scale_alpha(0.6).into())
+        },
+        text_color: p.ink,
+        border: border::rounded(15),
+        ..Default::default()
+    }
+}
+
 // What fits on three lines broken between words: a longer name would push the room out of its block.
 fn three_lines(s: &str, per_line: usize) -> String {
     let (mut lines, mut used, mut kept) = (1, 0, 0);
@@ -488,8 +508,9 @@ impl App {
             ]
             .spacing(8);
             line = line.push(
-                p.text_action(words, Msg::ShowExam(at.date(), name, at.time()))
-                    .padding(0),
+                container(p.text_action(words, Msg::ShowExam(at.date(), name, at.time())))
+                    // The words end with the page, not their ground.
+                    .padding(padding::right(-10.)),
             );
         }
         container(line).padding([0, 12]).into()
@@ -643,18 +664,7 @@ impl App {
             .height(height)
             .padding(iced::Padding::new(0.).left(4).right(12))
             .on_press(msg)
-            .style(move |_, status| button::Style {
-                background: if selected {
-                    Some(p.soft.into())
-                } else {
-                    (matches!(status, button::Status::Hovered | button::Status::Pressed)
-                        && !controls::flowing())
-                    .then(|| p.soft.scale_alpha(0.6).into())
-                },
-                text_color: p.ink,
-                border: border::rounded(15),
-                ..Default::default()
-            });
+            .style(row_style(p, selected));
         controls::row_of_flow(row)
     }
 
@@ -865,9 +875,9 @@ impl App {
                     .map(|w| w.1)
                     .filter(|b| a.same_card(b))
                     .collect();
-                // In line with the text around it: the last button brings 8 of its own.
+                // The last button brings 8 of its own.
                 container(self.change_row(p, n, a, &whole))
-                    .padding(padding::left(12.).right(4.))
+                    .padding(padding::right(4.))
                     .into()
             })
             .collect();
@@ -900,16 +910,7 @@ impl App {
                     .width(Fill)
                     .padding(iced::Padding::new(0.).left(4).right(12))
                     .on_press(Msg::Detail(i.key()))
-                    .style(move |_, status| button::Style {
-                        background: matches!(
-                            status,
-                            button::Status::Hovered | button::Status::Pressed
-                        )
-                        .then(|| p.soft.scale_alpha(0.6).into()),
-                        text_color: p.ink,
-                        border: border::rounded(15),
-                        ..Default::default()
-                    })
+                    .style(row_style(p, false))
                     .into(),
             );
         }
@@ -973,8 +974,8 @@ impl App {
         let lines = self.day_lines(p);
         if !lines.is_empty() {
             page = page
-                .push(space().height(8))
-                .push(Column::with_children(lines).spacing(2));
+                .push(space().height(12))
+                .push(self.work_list(p, Column::with_children(lines).spacing(4)));
         }
         // At most one suggestion, the most pressing first.
         if connected
@@ -1187,7 +1188,7 @@ impl App {
             return left;
         }
         for l in ended {
-            left = left.push(completed_row(
+            left = left.push(Colors::outset(completed_row(
                 colors,
                 l.name.to_string(),
                 format!(
@@ -1197,10 +1198,15 @@ impl App {
                 ),
                 None,
                 Some(Msg::Complete(lesson_key(day, &l), false)),
-            ));
+            )));
         }
         for i in finished {
-            left = left.push(completed_task(colors, i, true, self.classroom.status(i)));
+            left = left.push(Colors::outset(completed_task(
+                colors,
+                i,
+                true,
+                self.classroom.status(i),
+            )));
         }
         left
     }
@@ -1258,18 +1264,21 @@ impl App {
         }
         let toggle = (!open).then(|| a.id.clone());
         let head = row![
-            due::flat_row(p, label(words, 14, p.ink), Msg::ChangeOpen(toggle), false,)
-                .padding([8, 0]),
+            p.settings_btn(label(words, 14, p.ink), Msg::ChangeOpen(toggle))
+                .padding([8, 12])
+                .width(Fill),
             self.change_actions(p, n, a),
         ]
         .spacing(8)
         .align_y(Center);
         let mut block = column![head];
         if open {
+            let mut more = Column::new();
             for line in each {
-                block = block.push(label(line, 14, p.ink));
+                more = more.push(label(line, 14, p.ink));
             }
-            block = block.push(self.change_source(p, a)).push(space().height(8));
+            more = more.push(self.change_source(p, a)).push(space().height(8));
+            block = block.push(container(more).padding(padding::left(12)));
         }
         block.into()
     }
@@ -1337,15 +1346,15 @@ impl App {
             block = block.push(label(format!("“{}”", a.quote), 13, p.muted));
         }
         if !a.link.is_empty() {
-            block = block.push(
+            block = block.push(intelligence_ui::flush(
                 p.text_action(
                     row![label("Bài gốc", 13, p.blue), icon("open", 13, p.blue)]
                         .spacing(5)
                         .align_y(Center),
                     Msg::Open(a.link.clone()),
                 )
-                .padding([4, 0]),
-            );
+                .padding([4, 10]),
+            ));
         }
         block
             .push(self.reports.view(p, ResultInfo::change(a)))

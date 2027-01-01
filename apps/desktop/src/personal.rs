@@ -787,13 +787,15 @@ impl App {
             }
             let source = |h: &Hint| {
                 h.source.as_ref().map(|(name, link)| {
-                    p.text_action(
-                        row![label(name.clone(), 13, p.blue), icon("open", 13, p.blue)]
-                            .align_y(Center)
-                            .spacing(6),
-                        Msg::Open(link.clone()),
+                    intelligence_ui::flush(
+                        p.text_action(
+                            row![label(name.clone(), 13, p.blue), icon("open", 13, p.blue)]
+                                .align_y(Center)
+                                .spacing(6),
+                            Msg::Open(link.clone()),
+                        )
+                        .padding([3, 10]),
                     )
-                    .padding([3, 0])
                 })
             };
             if n.hints.len() > 1 || n.hints.first().is_some_and(|h| h.expired) {
@@ -907,21 +909,18 @@ impl App {
                     p.blue,
                 ));
             }
-            fields = fields.push(
-                p.text_action(
-                    label(
-                        if n.details {
-                            "Ẩn chi tiết"
-                        } else {
-                            "Thêm chi tiết"
-                        },
-                        14,
-                        p.blue,
-                    ),
-                    msg(Details),
-                )
-                .padding([4, 0]),
-            );
+            fields = fields.push(intelligence_ui::flush(p.text_action(
+                label(
+                    if n.details {
+                        "Ẩn chi tiết"
+                    } else {
+                        "Thêm chi tiết"
+                    },
+                    14,
+                    p.blue,
+                ),
+                msg(Details),
+            )));
             if n.details {
                 fields = fields.push(course).push(note);
             }

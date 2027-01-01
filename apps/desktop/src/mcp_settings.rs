@@ -142,7 +142,7 @@ impl App {
             .padding(12)
             .width(Fill)
             .style(move |_| p.surface(10)),
-            p.settings_group(vec![option("Cho phép kết nối AI", a.enabled, Enable)]),
+            p.rows(vec![option("Cho phép kết nối AI", a.enabled, Enable)]),
             label(state_copy, 13, if a.enabled { p.blue } else { p.muted }),
         ]
         .spacing(16)
@@ -154,7 +154,7 @@ impl App {
             page = page.push(label(e, 14, p.danger))
         }
         if a.enabled {
-            let options = p.settings_group(vec![
+            let options = p.rows(vec![
                 option("Xem danh sách bài tập và hạn nộp", a.list, List),
                 option("Đọc yêu cầu của bài tập", a.details, Details),
                 option("Chuẩn bị bài để tôi duyệt", a.prepare, Prepare),

@@ -3837,10 +3837,10 @@ fn completed_row(
     let content: El<'static> = match open {
         Some(msg) => p
             .settings_btn(info, msg)
-            .padding([10, 8])
+            .padding([10, 12])
             .width(Fill)
             .into(),
-        None => container(info).padding([10, 8]).width(Fill).into(),
+        None => container(info).padding([10, 12]).width(Fill).into(),
     };
     row![
         content,
@@ -3913,7 +3913,7 @@ fn filter_button(p: Colors, name: String, on: bool, msg: Msg) -> Control<'static
         msg,
         if on { p.tint } else { CLEAR },
     )
-    .padding([6, 8])
+    .padding([6, 10])
 }
 const SETTINGS_TABS: [&str; 5] = ["Học tập", "Đồng bộ", "Chung", "Cập nhật", "Khác"];
 // Choices in one pill, the chosen one raised. Each segment has the same width, so choosing moves
@@ -4488,7 +4488,7 @@ impl Colors {
             Some(true) => content = content.push(icon("tick", 16, self.blue)),
             Some(false) => {}
         }
-        control(
+        let card = control(
             container(content)
                 .width(Fill)
                 .height(iced::Length::Shrink)
@@ -4503,7 +4503,7 @@ impl Colors {
                 background: Some(
                     if on {
                         self.tint
-                    } else if hovered {
+                    } else if hovered && !controls::flowing() {
                         self.hover
                     } else {
                         CLEAR
@@ -4514,8 +4514,8 @@ impl Colors {
                 border: border::rounded(12),
                 ..Default::default()
             }
-        })
-        .into()
+        });
+        controls::row_of_flow(card)
     }
     fn settings_btn<'a>(self, content: impl Into<El<'a>>, msg: Msg) -> Control<'a> {
         let (over, down) = self.under_mouse(CLEAR);
@@ -4533,6 +4533,19 @@ impl Colors {
                 border: border::rounded(12),
                 ..Default::default()
             })
+    }
+    // One of a list of choices across its width, blue while it is the chosen one.
+    fn choice_row<'a>(self, content: impl Into<El<'a>>, msg: Msg, on: bool) -> Control<'a> {
+        if on {
+            self.rounded_btn(content, msg, self.tint, 12)
+        } else {
+            self.settings_btn(content, msg)
+        }
+        .width(Fill)
+    }
+    // Rows that are pressed as a whole.
+    fn rows<'a>(self, rows: Vec<El<'a>>) -> El<'a> {
+        self.flow(self.settings_group(rows))
     }
     // Rows with one ground between them, which follows the pointer from one to the next.
     fn flow<'a>(self, rows: impl Into<El<'a>>) -> El<'a> {
@@ -5305,15 +5318,17 @@ impl App {
             .align_x(Center),
         );
         let cols = if self.width < 700. { 1 } else { 2 };
+        let space = if short { 6 } else { 12 };
         let mut cards = cards.into_iter().peekable();
+        let mut lines = Column::new().spacing(space);
         while cards.peek().is_some() {
-            let mut line = Row::new().spacing(if short { 6 } else { 12 });
+            let mut line = Row::new().spacing(space);
             for _ in 0..cols {
                 line = line.push(cards.next().unwrap_or_else(|| gap().into()));
             }
-            list = list.push(line);
+            lines = lines.push(line);
         }
-        list
+        list.push(p.flow(lines))
     }
     // What the page is narrowed to after the search panel is closed, and how to clear it.
     fn query_chip(&self, p: Colors) -> El<'static> {
@@ -6097,12 +6112,12 @@ impl App {
                 let line = row![icon(symbol, 18, p.ink), label(name, 15, p.ink).font(MEDIUM)]
                     .spacing(9)
                     .align_y(Center);
-                hatch::focusable(
+                controls::row_of_flow(hatch::focusable(
                     p,
                     p.settings_btn(line, msg.clone()).padding([9, 14]),
                     msg,
                     12.,
-                )
+                ))
             });
             let page = column![
                 head,
@@ -6162,7 +6177,7 @@ impl App {
             label(format!("© 2026 {AUTHOR}"), 12, p.muted)
         ]
         .spacing(2);
-        let link = |words: El<'static>, msg| p.btn(words, msg, CLEAR).padding([4, 6]);
+        let link = |words: El<'static>, msg| p.btn(words, msg, CLEAR).padding([6, 10]);
         let remove: El<'static> = if crate::flatpak() {
             label("Gỡ cài đặt do Flatpak quản lý", 12, p.muted).into()
         } else {
@@ -6176,7 +6191,7 @@ impl App {
                 Msg::Uninstall,
                 CLEAR,
             )
-            .padding(padding::top(4).bottom(4).left(6).right(0))
+            .padding([6, 10])
             .into()
         };
         let actions = row![
@@ -6204,7 +6219,8 @@ impl App {
         .align_y(Center);
         let identity = row![logo, name].spacing(10).align_y(Center);
         row![identity, gap(), actions]
-            .padding([0, 14])
+            // The last word ends with the page, not its ground.
+            .padding(padding::left(14).right(4))
             .align_y(Center)
             .width(Fill)
             .into()
@@ -6289,7 +6305,7 @@ impl App {
             })
             .spacing(8)
             .height(iced::Length::Shrink);
-        column![head, grid].spacing(12)
+        column![head, p.flow(grid)].spacing(12)
     }
     fn layer<'a>(&self, content: El<'a>, t: f32, width: f32) -> El<'a> {
         let lift = 22. * (1. - t);
@@ -6632,7 +6648,7 @@ impl App {
                     .style(move |_| panel(if unread { p.blue } else { CLEAR }, 4));
                 let content = row![
                     container(dot).padding(padding::top(8)),
-                    space().width(3),
+                    space().width(6),
                     entry,
                     space().width(20),
                     sized(time, 14.5, p.muted)
@@ -6641,11 +6657,13 @@ impl App {
                 let here = self.beside() && self.open_notice() == Some(notice);
                 let item = hatch::focusable(
                     p,
-                    p.rounded_btn(content, open.clone(), if here { p.soft } else { CLEAR }, 12)
-                        .padding(iced::Padding::from([12, 12]).left(3))
-                        .width(Fill),
+                    control(content)
+                        .on_press(open.clone())
+                        .padding(iced::Padding::from([12, 12]).left(8))
+                        .width(Fill)
+                        .style(today::row_style(p, here)),
                     open,
-                    12.,
+                    15.,
                 );
                 let menu = self.notice_menu.as_ref() == Some(&key);
                 let show = Msg::NoticeMenu((!menu).then(|| key.clone()));
@@ -6684,7 +6702,11 @@ impl App {
                 .push(space().height(18))
                 .push(container(label(name, 18, p.ink).font(BOLD)).padding(padding::left(14)))
                 .push(space().height(4))
-                .push(Column::with_children(rows));
+                // The words stay under the heading, the dot and the ground go further out.
+                .push(
+                    container(self.work_list(p, Column::with_children(rows).spacing(4)))
+                        .padding(padding::left(-8.)),
+                );
         }
         page
     }
@@ -6858,11 +6880,14 @@ impl App {
             content = content.push(chevron);
         }
         let entry: El<'a> = match action {
-            Some(action) => p
-                .rounded_btn(content, action, bg, 12)
-                .width(Fill)
-                .padding([0, inset])
-                .into(),
+            Some(action) => if active {
+                p.rounded_btn(content, action, bg, 12)
+            } else {
+                p.settings_btn(content, action)
+            }
+            .width(Fill)
+            .padding([0, inset])
+            .into(),
             None => container(content)
                 .width(Fill)
                 .padding([0, inset])

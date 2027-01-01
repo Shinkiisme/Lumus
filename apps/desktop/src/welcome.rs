@@ -148,13 +148,10 @@ impl App {
         .width(Fill)
         .max_width(440);
         let quiet = |title, m: Msg| {
-            hatch::focusable(
-                p,
-                p.text_action(sized(title, 15.5, p.blue).font(BOLD), m.clone())
-                    .padding([6, 0]),
-                m,
-                8.,
-            )
+            let words = sized(title, 15.5, p.blue).font(BOLD);
+            let link = hatch::focusable(p, p.text_action(words, m.clone()), m, 16.);
+            // In line with the words above, on either side.
+            container(link).padding(padding::left(-10.).right(-10.))
         };
         if login {
             body = body.push(space().height(30));
@@ -236,9 +233,10 @@ impl App {
                 .push(space().height(34))
                 .push(label(question, 18, p.ink).font(BOLD))
                 .push(space().height(6));
+            let mut rows = Column::new();
             for (i, (name, m)) in choices.into_iter().enumerate() {
                 if i > 0 {
-                    body = body.push(line(p.line));
+                    rows = rows.push(line(p.line));
                 }
                 let row = row![
                     sized(name, 16.5, p.ink).font(MEDIUM).width(Fill),
@@ -246,13 +244,14 @@ impl App {
                 ]
                 .height(if i == 0 { 50 } else { 49 })
                 .align_y(Center);
-                body = body.push(Colors::outset(hatch::focusable(
+                rows = rows.push(Colors::outset(hatch::focusable(
                     p,
                     p.settings_btn(row, m.clone()).width(Fill).padding([0, 12]),
                     m,
                     12.,
                 )));
             }
+            body = body.push(p.flow(rows));
             body = body.push(space().height(10)).push(row![
                 quiet(
                     "Xem thử trước",

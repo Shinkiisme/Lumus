@@ -426,7 +426,7 @@ impl Panel {
                                 .into()
                         })
                         .collect();
-                    body = body.push(p.settings_group(connections));
+                    body = body.push(p.rows(connections));
                 }
             } else {
                 body = body.push(label("Đang kiểm tra tài khoản…", 14, p.muted));
@@ -463,7 +463,7 @@ impl Panel {
             body = body
                 .push(materials.storage(p))
                 .push(label("Trên máy này", 16, p.ink).font(BOLD))
-                .push(p.settings_group(actions));
+                .push(p.rows(actions));
         }
         task_page(p, body)
     }

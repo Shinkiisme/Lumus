@@ -2212,7 +2212,6 @@ impl App {
         if self.width < 900. && state.selection.is_some() && !posts.is_empty() {
             return column![self.school_reader(p)];
         }
-        let small = self.width < 1500.;
         let filter = |name: &'static str, on: bool, action| {
             let room = label(name, 14, CLEAR).font(BOLD);
             let words = label(name, 14, if on { p.blue } else { p.muted }).font(if on {
@@ -2229,7 +2228,7 @@ impl App {
                 Msg::News(action),
                 if on { p.tint } else { CLEAR },
             )
-            .padding([8, if small { 6 } else { 10 }])
+            .padding([8, 10])
         };
         let refresh: Option<El> = if state.saved_only {
             None
@@ -2264,6 +2263,7 @@ impl App {
             refresh
         ]
         .spacing(8)
+        .padding(padding::left(14))
         .align_y(Center);
         let year = if state.detecting {
             "Đang xác định khoá…".into()
@@ -2332,6 +2332,7 @@ impl App {
                         Msg::News(Action::Topic(None))
                     )
                 ]
+                .padding(padding::left(14))
                 .align_y(Center),
             );
         }
@@ -2520,41 +2521,40 @@ impl App {
                     ));
                 }
                 let msg = Msg::News(Action::Read(Some(post.link.clone())));
-                let entry = p
-                    .rounded_btn(
-                        row![
-                            container(side).center_x(52),
-                            content,
-                            if i < pinned {
-                                let drop = Msg::News(Action::Ignore(post.link.clone()));
-                                let cross = container(icon("close", 13, p.muted)).center(32);
-                                p.tip(p.btn(cross, drop, CLEAR).padding(0), "Ẩn tin")
-                            } else {
-                                sized(
-                                    format!("{}/{}", post.date.day(), post.date.month()),
-                                    13.5,
-                                    p.muted,
-                                )
-                                .into()
-                            }
-                        ]
-                        .spacing(12)
-                        .align_y(Center),
-                        msg.clone(),
-                        if active { p.soft } else { CLEAR },
-                        16,
-                    )
-                    .width(Fill)
-                    .padding(row_padding(7., 10., alpha));
-                let mut entry = container(hatch::focusable(p, entry, msg, 16.));
+                let entry = control(
+                    row![
+                        container(side).center_x(52),
+                        content,
+                        if i < pinned {
+                            let drop = Msg::News(Action::Ignore(post.link.clone()));
+                            let cross = container(icon("close", 13, p.muted)).center(32);
+                            p.tip(p.btn(cross, drop, CLEAR).padding(0), "Ẩn tin")
+                        } else {
+                            sized(
+                                format!("{}/{}", post.date.day(), post.date.month()),
+                                13.5,
+                                p.muted,
+                            )
+                            .into()
+                        }
+                    ]
+                    .spacing(12)
+                    .align_y(Center),
+                )
+                .on_press(msg.clone())
+                .width(Fill)
+                .padding(row_padding(7., 10., alpha))
+                .style(today::row_style(p, active));
+                let mut entry = container(hatch::focusable(p, entry, msg, 15.));
                 if active {
                     entry = entry.id("news-open");
                 }
                 let name = heading(i).filter(|name| i == 0 || heading(i - 1) != Some(*name));
                 let slot = column![
                     name.map(|name| container(sized(name, 14., p.muted).font(BOLD))
-                        .padding(padding::top(if i == 0 { 2 } else { 14 }).bottom(3))),
-                    entry
+                        .padding(padding::top(if i == 0 { 2 } else { 14 }).bottom(3).left(14))),
+                    entry,
+                    space().height(4)
                 ];
                 let link_show = post.link.clone();
                 let link_resize = post.link.clone();
@@ -2579,7 +2579,7 @@ impl App {
             list = list.push(
                 column![
                     space().height(win.top_spacer),
-                    rows_col,
+                    self.work_list(p, rows_col),
                     space().height(win.bottom_spacer),
                 ]
                 .width(Fill)

@@ -324,7 +324,7 @@ impl App {
         if let Some(index) = self.suggestion {
             let rows = if lists { self.suggestions() } else { vec![] };
             let selected = index.min(rows.len());
-            let mut list = Column::new().spacing(2).width(Fill);
+            let mut list = Column::new().spacing(4).width(Fill);
             if lists && rows.is_empty() {
                 list =
                     list.push(container(label("Không có gợi ý phù hợp", 13, p.muted)).padding(8));
@@ -350,27 +350,21 @@ impl App {
                 ]
                 .spacing(2);
                 list = list.push(
-                    p.btn(
-                        content,
-                        Msg::Detail(i.key()),
-                        if n == selected { p.tint } else { CLEAR },
-                    )
-                    .padding(8)
-                    .width(Fill),
+                    p.choice_row(content, Msg::Detail(i.key()), n == selected)
+                        .padding([8, 12]),
                 );
             }
             let ask =
                 fitted(format!("Hỏi Lumus: {}", self.query), 14., 1.3, FONT, p.blue).height(18.2);
             list = list.push(
-                p.btn(
+                p.choice_row(
                     ask,
                     Msg::Insight(intelligence_ui::Action::FromSearch),
-                    if selected == count { p.tint } else { CLEAR },
+                    selected == count,
                 )
-                .padding(8)
-                .width(Fill),
+                .padding([8, 12]),
             );
-            layer = layer.push(list);
+            layer = layer.push(p.flow(list));
         }
         let panel_of = container(layer).padding(EDGE).style(move |_| {
             panel(p.bar, 18).border(border::rounded(18).width(1).color(p.rule.scale_alpha(0.5)))

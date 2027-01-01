@@ -335,6 +335,9 @@ impl App {
                     if idx == 0 {
                         page = page.push(space().height(4));
                     }
+                } else {
+                    // The chosen row and the one under the pointer stay apart.
+                    page = page.push(space().height(4));
                 }
                 let msg = if self.split() {
                     Msg::Select(Some(i.key()))
@@ -750,13 +753,13 @@ impl App {
             let mut menu = column![];
             for (name, msg) in rest {
                 menu = menu.push(
-                    p.btn(sized(name, 15., p.ink), msg, CLEAR)
+                    p.settings_btn(sized(name, 15., p.ink), msg)
                         .width(Fill)
                         .padding([8, 12]),
                 );
             }
             block = block.push(
-                container(menu)
+                container(p.flow(menu))
                     .padding(6)
                     .width(320)
                     .style(move |_| panel(p.soft, 14)),
@@ -764,29 +767,6 @@ impl App {
         }
         block.into()
     }
-}
-
-// A row on the page itself: no box until hovered or chosen.
-pub(super) fn flat_row<'a>(
-    p: Colors,
-    content: impl Into<El<'a>>,
-    msg: Msg,
-    selected: bool,
-) -> Control<'a> {
-    control(content)
-        .width(Fill)
-        .on_press(msg)
-        .style(move |_, status| button::Style {
-            background: if selected {
-                Some(p.tint.into())
-            } else {
-                matches!(status, button::Status::Hovered | button::Status::Pressed)
-                    .then(|| p.hover.scale_alpha(0.55).into())
-            },
-            text_color: p.ink,
-            border: border::rounded(8),
-            ..Default::default()
-        })
 }
 
 #[cfg(test)]

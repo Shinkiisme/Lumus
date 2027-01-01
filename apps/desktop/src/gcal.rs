@@ -1048,11 +1048,11 @@ mod desktop {
             };
             let body: El<'static> = if let Some(msg) = msg {
                 p.btn(content, msg, CLEAR)
-                    .padding([3, 4])
+                    .padding([3, 8])
                     .width(Fill)
                     .into()
             } else {
-                container(content).padding([3, 4]).width(Fill).into()
+                container(content).padding([3, 8]).width(Fill).into()
             };
             #[cfg(debug_assertions)]
             if self.shots.is_some() {
