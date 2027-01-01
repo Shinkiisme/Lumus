@@ -338,9 +338,9 @@ impl App {
             }
             Go::Dark(dark) => {
                 let line = if dark {
-                    "Mình đã đổi sang nền tối."
+                    "Mình đã chuyển sang chế độ tối."
                 } else {
-                    "Mình đã đổi sang nền sáng."
+                    "Mình đã chuyển sang chế độ sáng."
                 };
                 let task = if self.dark == dark {
                     Task::none()

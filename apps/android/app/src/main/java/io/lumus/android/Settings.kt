@@ -97,7 +97,7 @@ fun SettingsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
         Spacer(Modifier.height(12.dp))
         Setting("bell", "Nhắc nhở và thông báo", alerts) { model.go(Screen.Alerts) }
         Spacer(Modifier.height(12.dp))
-        Setting("moon", "Nền tối", app.themeMode.label) { themeOpen = true }
+        Setting("moon", "Giao diện", app.themeMode.label) { themeOpen = true }
         Setting("eye", "Cỡ chữ", app.textScale.label) { scaleOpen = true }
         Setting("dom", "Đóm", switch = app.dom) { app.showDom(!app.dom) }
         Spacer(Modifier.height(12.dp))

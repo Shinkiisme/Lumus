@@ -2630,7 +2630,8 @@ impl App {
                         if busy { p.muted } else { p.blue }
                     )
                     // The rest of the line stays where it is.
-                    .width(62)
+                    .width(66)
+                    .wrapping(text::Wrapping::None)
                 ]
                 .spacing(6)
                 .align_y(Center),

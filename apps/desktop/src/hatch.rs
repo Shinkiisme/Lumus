@@ -194,8 +194,6 @@ fn picture(w: f32, h: f32, p: Paint, s: Shape) -> svg::Handle {
     thread_local! {
         static CACHE: RefCell<HashMap<Key, svg::Handle>> = RefCell::default();
     }
-    // Drawn at the exact size it takes on screen; otherwise the renderer rounds the height up
-    // and the bottom edge falls outside.
     let (wide, tall) = (crate::icons::pixels(w), crate::icons::pixels(h));
     let key = (
         [
@@ -228,7 +226,8 @@ fn picture(w: f32, h: f32, p: Paint, s: Shape) -> svg::Handle {
                     String::new()
                 };
                 let svg = format!(
-                    r##"<svg xmlns="http://www.w3.org/2000/svg" width="{wide}" height="{tall}" viewBox="0 0 {w} {h}" preserveAspectRatio="none"><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="{}" y1="{}" x2="{}" y2="{}"><stop offset="0" stop-color="{}"/><stop offset="0.82" stop-color="{}"/></linearGradient><clipPath id="c"><rect width="{w}" height="{h}" rx="{r}"/></clipPath><g clip-path="url(#c)"><rect width="{w}" height="{h}" fill="url(#g)"/>{hatch}</g><rect x="0.5" y="0.5" width="{}" height="{}" rx="{}" fill="none" stroke="{text}" stroke-opacity="{}"/></svg>"##,
+                    r##"<svg xmlns="http://www.w3.org/2000/svg" {}><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="{}" y1="{}" x2="{}" y2="{}"><stop offset="0" stop-color="{}"/><stop offset="0.82" stop-color="{}"/></linearGradient><clipPath id="c"><rect width="{w}" height="{h}" rx="{r}"/></clipPath><g clip-path="url(#c)"><rect width="{w}" height="{h}" fill="url(#g)"/>{hatch}</g><rect x="0.5" y="0.5" width="{}" height="{}" rx="{}" fill="none" stroke="{text}" stroke-opacity="{}"/></svg>"##,
+                    crate::icons::canvas(w, h),
                     cx - ux * half,
                     cy - uy * half,
                     cx + ux * half,
@@ -417,8 +416,7 @@ impl iced::advanced::Widget<Msg, Theme, iced::Renderer> for Cell {
             paint.g1 = mix(paint.g1, paint.text, 0.03);
             paint.g2 = mix(paint.g2, paint.text, 0.03);
         }
-        // A pixel to spare: the drawing lands on whole pixels, this block may not.
-        let clip = bounds.expand(1.).intersection(viewport).unwrap_or(clip);
+        let clip = crate::icons::shown(bounds, viewport).unwrap_or(clip);
         renderer.with_layer(clip, |renderer| {
             renderer.draw_svg(
                 iced::advanced::svg::Svg::new(picture(

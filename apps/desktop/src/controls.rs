@@ -268,13 +268,12 @@ fn number(on: bool) -> f32 {
 fn paint(r: &mut iced::Renderer, place: Rectangle, view: &Rectangle, alpha: f32, inside: &str) {
     let (w, h) = (place.width, place.height);
     let place = crate::icons::on_pixels(place);
-    // A pixel to spare, or a place between two pixels would lose its last row.
-    let Some(area) = place.expand(1.).intersection(view) else {
+    let Some(area) = crate::icons::shown(place, view) else {
         return;
     };
     let svg = format!(
-        r#"<svg xmlns="http://www.w3.org/2000/svg" width="{}" height="{}" viewBox="0 0 {w} {h}" preserveAspectRatio="none">{inside}</svg>"#,
-        place.width, place.height,
+        r#"<svg xmlns="http://www.w3.org/2000/svg" {}>{inside}</svg>"#,
+        crate::icons::canvas(w, h),
     );
     r.with_layer(area, |r| {
         let svg = Svg::new(Handle::from_memory(svg.into_bytes())).opacity(alpha);

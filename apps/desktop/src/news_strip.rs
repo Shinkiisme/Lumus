@@ -255,7 +255,7 @@ impl Widget<Msg, Theme, iced::Renderer> for Strip<'_> {
             Point::new(b.x, b.y + b.height - BELOW),
             Size::new(b.width, BELOW),
         ));
-        let Some(area) = place.intersection(viewport) else {
+        let Some(area) = crate::icons::shown(place, viewport) else {
             return;
         };
         let light = tree.state.downcast_ref::<Light>();
@@ -300,7 +300,8 @@ fn thread(x: f32, w: f32, light: &Light, dark: bool) -> String {
     let low = Y + if light.drag.is_some() { 12. } else { 8. } * down;
     let (left, right) = ((x - 32.).max(3.), (x + 32.).min(w - 3.));
     let mut s = format!(
-        r##"<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{BELOW}" viewBox="0 0 {w} {BELOW}"><defs><radialGradient id="g"><stop stop-color="#f6ec55" stop-opacity=".85"/><stop offset=".5" stop-color="#f6ec55" stop-opacity=".3"/><stop offset="1" stop-color="#f6ec55" stop-opacity="0"/></radialGradient></defs><path d="M3 {Y}H{left:.2}C{:.2} {Y} {:.2} {low:.2} {x:.2} {low:.2}S{:.2} {Y} {right:.2} {Y}H{}" fill="none" stroke="{rope}" stroke-width="1.6" stroke-linecap="round"/>"##,
+        r##"<svg xmlns="http://www.w3.org/2000/svg" {}><defs><radialGradient id="g"><stop stop-color="#f6ec55" stop-opacity=".85"/><stop offset=".5" stop-color="#f6ec55" stop-opacity=".3"/><stop offset="1" stop-color="#f6ec55" stop-opacity="0"/></radialGradient></defs><path d="M3 {Y}H{left:.2}C{:.2} {Y} {:.2} {low:.2} {x:.2} {low:.2}S{:.2} {Y} {right:.2} {Y}H{}" fill="none" stroke="{rope}" stroke-width="1.6" stroke-linecap="round"/>"##,
+        crate::icons::canvas(w, BELOW),
         x - 15.,
         x - 13.,
         x + 15.,

@@ -6028,7 +6028,7 @@ impl App {
                 Knob::Plain,
                 Msg::ToggleWeek
             )),
-            switch("moon", "Nền tối", self.dark, Knob::Sun, Msg::Toggle),
+            switch("moon", "Chế độ tối", self.dark, Knob::Sun, Msg::Toggle),
             switch(
                 "dom",
                 "Đóm",

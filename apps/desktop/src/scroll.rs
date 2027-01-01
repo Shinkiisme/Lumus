@@ -346,7 +346,8 @@ impl Bob {
         let mut s = String::with_capacity(3000);
         let _ = write!(
             s,
-            r##"<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}"><defs><radialGradient id="g"><stop stop-color="#f6ec55" stop-opacity=".85"/><stop offset=".5" stop-color="#f6ec55" stop-opacity=".3"/><stop offset="1" stop-color="#f6ec55" stop-opacity="0"/></radialGradient><linearGradient id="b" x2="0" y2="1"><stop offset=".36" stop-color="#ffcb47"/><stop offset="1" stop-color="#fdf07a"/></linearGradient><linearGradient id="t" x1="0" x2="0" y1="{}" y2="{}"><stop stop-color="{light}"/><stop offset="1" stop-color="{light}" stop-opacity="0"/></linearGradient></defs>"##,
+            r##"<svg xmlns="http://www.w3.org/2000/svg" {}><defs><radialGradient id="g"><stop stop-color="#f6ec55" stop-opacity=".85"/><stop offset=".5" stop-color="#f6ec55" stop-opacity=".3"/><stop offset="1" stop-color="#f6ec55" stop-opacity="0"/></radialGradient><linearGradient id="b" x2="0" y2="1"><stop offset=".36" stop-color="#ffcb47"/><stop offset="1" stop-color="#fdf07a"/></linearGradient><linearGradient id="t" x1="0" x2="0" y1="{}" y2="{}"><stop stop-color="{light}"/><stop offset="1" stop-color="{light}" stop-opacity="0"/></linearGradient></defs>"##,
+            crate::icons::canvas(w, h),
             u8::from(self.speed > 0.),
             u8::from(self.speed <= 0.),
         );
@@ -718,7 +719,8 @@ impl Widget<Msg, Theme, iced::Renderer> for Thread<'_> {
                 let (mid, at) = (x - whole.x, x - whole.x + bob.bend.0);
                 let near = mid + bob.bend.0 * 0.18;
                 let path = format!(
-                    r##"<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{height}" viewBox="0 0 {w} {height}"><path d="M{mid:.2} 0Q{near:.2} {:.2} {at:.2} {y:.2}Q{near:.2} {:.2} {mid:.2} {height}" fill="none" stroke="{}" stroke-width="1.6"/></svg>"##,
+                    r##"<svg xmlns="http://www.w3.org/2000/svg" {}><path d="M{mid:.2} 0Q{near:.2} {:.2} {at:.2} {y:.2}Q{near:.2} {:.2} {mid:.2} {height}" fill="none" stroke="{}" stroke-width="1.6"/></svg>"##,
+                    crate::icons::canvas(w, whole.height),
                     y * 0.55,
                     y + (height - y) * 0.45,
                     hatch::hex(color),

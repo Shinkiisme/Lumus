@@ -169,7 +169,7 @@ const HELP: [Article; 20] = [
     Article {
         title: "Hôm nay",
         icon: "clock",
-        body: "Khối lớn ghi giờ và phòng của buổi tới. Bên dưới là bài cần nộp hôm nay. Bấm vào để xem chi tiết.\n\nBấm vòng tròn để đánh dấu đã xong và ngừng nhắc trên máy. Dấu này không nộp bài lên Courses. Bấm Hoàn tác trên thông báo hoặc mở Đã xong để bỏ dấu.\n\nKéo vạch giờ xuống để làm mới. Giữ Đóm rồi thả để đổi nền sáng tối. Mở Cài đặt → Chung để đổi Nền tối hoặc tắt Đóm.",
+        body: "Khối lớn ghi giờ và phòng của buổi tới. Bên dưới là bài cần nộp hôm nay. Bấm vào để xem chi tiết.\n\nBấm vòng tròn để đánh dấu đã xong và ngừng nhắc trên máy. Dấu này không nộp bài lên Courses. Bấm Hoàn tác trên thông báo hoặc mở Đã xong để bỏ dấu.\n\nKéo vạch giờ xuống để làm mới. Giữ Đóm rồi thả để đổi nền sáng tối. Mở Cài đặt → Chung để bật Chế độ tối hoặc tắt Đóm.",
         action: "Mở Hôm nay",
         to: To::Tab(TODAY),
     },

@@ -122,7 +122,8 @@ pub(super) fn bend(
     let (w, h) = (area.width, area.height);
     let y = 1. - bend.min(0.);
     let path = format!(
-        r#"<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}"><path d="M0 {y} Q{} {} {w} {y}" stroke="{}" stroke-width="2" fill="none"/></svg>"#,
+        r#"<svg xmlns="http://www.w3.org/2000/svg" {}><path d="M0 {y} Q{} {} {w} {y}" stroke="{}" stroke-width="2" fill="none"/></svg>"#,
+        crate::icons::canvas(w, h),
         w * at,
         y + bend * 2.,
         hatch::hex(color)

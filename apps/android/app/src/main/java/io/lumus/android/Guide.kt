@@ -31,7 +31,7 @@ private const val REPORT_PRIVACY = "Khi thấy Lumus hiểu sai, chạm Chưa đ
 private val TOPICS = listOf(
     Topic(
         "Hôm nay",
-        "Xem giờ và phòng của buổi tới, bài cần nộp và lịch ngày mai. Chạm một dòng để xem chi tiết. Dấu cộng thêm việc riêng.\n\nChạm vòng tròn để đánh dấu đã xong trên máy. Mở Đã xong để bỏ dấu. Muốn nộp bài, mở bài và chọn Nộp bài.\n\nĐốm sáng trên dây chỉ mục đang mở. Chạm biểu tượng Đóm ở góc dưới bên phải để hỏi Lumus. Giữ Đóm trên vạch giờ rồi thả để đổi nền sáng tối. Đổi Nền tối hoặc tắt Đóm trong Cài đặt.",
+        "Xem giờ và phòng của buổi tới, bài cần nộp và lịch ngày mai. Chạm một dòng để xem chi tiết. Dấu cộng thêm việc riêng.\n\nChạm vòng tròn để đánh dấu đã xong trên máy. Mở Đã xong để bỏ dấu. Muốn nộp bài, mở bài và chọn Nộp bài.\n\nĐốm sáng trên dây chỉ mục đang mở. Chạm biểu tượng Đóm ở góc dưới bên phải để hỏi Lumus. Giữ Đóm trên vạch giờ rồi thả để đổi nền sáng tối. Đổi sáng, tối hoặc tắt Đóm trong Cài đặt.",
         "Mở Hôm nay", tab(Tab.TODAY),
     ),
     Topic(

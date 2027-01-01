@@ -1744,7 +1744,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
             }
             is CommandAnswer.Dark -> {
                 app.selectTheme(if (answer.dark) ThemeMode.Dark else ThemeMode.Light)
-                line(if (answer.dark) "Đã chuyển sang nền tối." else "Đã chuyển sang nền sáng.")
+                line(if (answer.dark) "Đã chuyển sang chế độ tối." else "Đã chuyển sang chế độ sáng.")
                 next()
             }
             is CommandAnswer.Submit -> {

@@ -241,6 +241,31 @@ pub fn on_pixels(bounds: Rectangle) -> Rectangle {
     land(bounds, f32::from_bits(SCALE.load(Relaxed)), *CPU)
 }
 
+// What may show of a picture on whole pixels: one more at its sides than `view`, as rounding can
+// push a picture at the end of the page half a pixel past it.
+pub fn shown(place: Rectangle, view: &Rectangle) -> Option<Rectangle> {
+    place.expand(1.).intersection(&Rectangle {
+        x: view.x - 1.,
+        width: view.width + 2.,
+        ..*view
+    })
+}
+
+// The size of a picture drawn on `w` × `h`, in the pixels it gets. Given any other size, the
+// renderer rounds it and stretches the picture by its longer side, past the edges of its place.
+pub fn canvas(w: f32, h: f32) -> String {
+    sized(w, h, f32::from_bits(SCALE.load(Relaxed)))
+}
+
+fn sized(w: f32, h: f32, scale: f32) -> String {
+    let long = |v: f32| (v * scale).round().max(1.);
+    format!(
+        r#"width="{}" height="{}" viewBox="0 0 {w} {h}" preserveAspectRatio="none""#,
+        long(w),
+        long(h)
+    )
+}
+
 fn land(bounds: Rectangle, scale: f32, cpu: bool) -> Rectangle {
     // The graphics card rounds, and a size a hair too big asks for one more pixel. The start is
     // further off than the size is short, so a page scrolled by half a pixel rounds both edges
@@ -407,6 +432,57 @@ mod tests {
                     assert_eq!((b.height * scale).floor(), full);
                     assert_eq!((b.y * scale).floor(), (at * scale + 0.501).floor());
                 }
+            }
+        }
+    }
+    // Switches lost their right end and their bottom at 125%, where 42 × 24 is 52.5 × 30.
+    #[test]
+    fn a_picture_reaches_all_four_edges_at_every_scale() {
+        use futures_util::FutureExt;
+        use iced::advanced::{
+            renderer::{Headless, Renderer as _},
+            svg::{Handle, Renderer as _, Svg},
+        };
+        use iced::{Color, Font, Pixels, Rectangle, Size};
+        let mut r = iced::Renderer::new(Font::DEFAULT, Pixels(16.), Some("tiny-skia"))
+            .now_or_never()
+            .flatten()
+            .unwrap();
+        for scale in [1., 1.1, 1.25, 1.35, 1.5, 1.75, 2.] {
+            for (w, h) in [
+                (42., 24.),
+                (36., 36.),
+                (64., 190.),
+                (117., 31.),
+                (20., 45.5),
+            ] {
+                let svg = format!(
+                    r##"<svg xmlns="http://www.w3.org/2000/svg" {}><rect width="{w}" height="{h}" fill="#0f0"/><rect x=".5" y=".5" width="{}" height="{}" fill="none" stroke="#00f"/></svg>"##,
+                    super::sized(w, h, scale),
+                    w - 1.,
+                    h - 1.,
+                );
+                let place = super::land(Rectangle::with_size(Size::new(w, h)), scale, true);
+                let (wide, tall) = ((w * scale).round() as u32, (h * scale).round() as u32);
+                let whole = Rectangle::with_size(Size::new(w, h)).expand(9.);
+                r.reset(whole);
+                r.draw_svg(
+                    Svg::new(Handle::from_memory(svg.into_bytes())),
+                    place,
+                    whole,
+                );
+                let seen = r.screenshot(Size::new(wide, tall), scale, Color::WHITE);
+                let blue = |x: u32, y: u32| {
+                    let at = ((y * wide + x) * 4) as usize;
+                    seen[at] < 40 && seen[at + 1] < 40 && seen[at + 2] > 215
+                };
+                let (x, y) = (wide / 2, tall / 2);
+                let edges = [(x, 0), (x, tall - 1), (0, y), (wide - 1, y)];
+                assert!(
+                    edges.iter().all(|&(x, y)| blue(x, y)),
+                    "{w} × {h} at {scale}: {:?}",
+                    edges.map(|(x, y)| blue(x, y))
+                );
             }
         }
     }

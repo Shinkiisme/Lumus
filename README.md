@@ -33,7 +33,7 @@ Chọn **Xem thử trước** nếu bạn muốn thử mà chưa đăng nhập.
 
 ### Hôm nay và Lịch
 
-**Đóm** đứng trên vạch giờ. Kéo vạch xuống để làm mới, giữ Đóm rồi thả để đổi nền sáng tối. Đổi **Nền tối** hoặc tắt Đóm trong **Cài đặt**. Trên máy tính, hai công tắc nằm trong **Chung**.
+**Đóm** đứng trên vạch giờ. Kéo vạch xuống để làm mới, giữ Đóm rồi thả để đổi nền sáng tối. Đổi sáng, tối hoặc tắt Đóm trong **Cài đặt**. Trên máy tính, hai công tắc nằm trong **Chung**.
 
 Khi thầy cô báo đổi phòng trên diễn đàn, mở buổi học để xem tin gốc. Có thay đổi được áp dụng ngay và có thể **Hoàn tác**. Nếu thấy **Cần bạn xác nhận**, chọn **Thêm vào lịch** hoặc **Bỏ qua**.
 

@@ -902,8 +902,8 @@ fn questions_about_the_calendar_get_an_answer() {
 #[test]
 fn questions_about_the_app_get_an_answer() {
     for (text, part) in [
-        ("cách đổi nền tối", "bật nền tối"),
-        ("nen toi o dau", "bật nền tối"),
+        ("cách đổi nền tối", "bật chế độ tối"),
+        ("nen toi o dau", "bật chế độ tối"),
         ("làm sao để dời buổi học", "Mở buổi học"),
         ("hoàn tác kiểu gì", "lần sửa gần nhất"),
         ("mất mạng có dùng được không", "Mất mạng"),
