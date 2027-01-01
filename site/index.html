@@ -241,15 +241,16 @@
     <ul class="os">
         <li id="os-windows" data-name="Windows">
           <svg class="icon" aria-hidden="true"><use href="#i-windows"/></svg>
-          <div><h3>Windows</h3><p>Windows 10 hoặc 11, 64-bit, <a href="https://github.com/Shinkiisme/Lumus/releases/tag/v0.17.0">v0.17.0</a><br>Trình duyệt chặn tệp? <a href="#guide-os-windows">Xem cách giữ lại</a></p></div>
+          <div><h3>Windows</h3><p>Windows 10 hoặc 11, 64-bit, <a href="https://github.com/Shinkiisme/Lumus/releases/tag/v0.17.0">v0.17.0</a><br>Bị chặn khi tải hoặc mở? <a href="#guide-os-windows">Xem cách mở</a></p></div>
           <a class="button quiet" href="https://github.com/Shinkiisme/Lumus/releases/latest/download/Lumus-Setup.exe" aria-label="Tải Lumus cho Windows"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Tải</a>
           <details><summary>Cách cài</summary><div class="guide" id="guide-os-windows">
-            <p>Windows 10/11, 64-bit. Bộ cài đã có sẵn công cụ đọc PDF và nhận dạng chữ tiếng Việt. Bạn không cần quyền quản trị để cài. Nếu máy chưa có WebView2 để mở Portal, bộ cài sẽ tải thêm thành phần này qua Internet.</p>
-            <p class="alt">Trình duyệt có thể chặn tệp vừa tải vì bộ cài chưa được ký số. Nếu bạn tải từ trang này, hãy mở danh sách tải xuống và chọn giữ tệp. Tên nút có thể khác đôi chút theo phiên bản:</p>
-            <p class="alt"><b>Edge:</b> trỏ vào tệp, bấm <b>…</b>, chọn <b>Keep</b>, rồi <b>Show more</b> và <b>Keep anyway</b>.</p>
-            <p class="alt"><b>Chrome, Cốc Cốc, Brave:</b> bấm mũi tên hoặc dấu <b>⋮</b> cạnh tệp, chọn <b>Keep</b> (Giữ lại) hoặc <b>Download suspicious file</b> (Tải tệp đáng ngờ xuống).</p>
-            <p class="alt"><b>Firefox:</b> bấm vào tệp trong danh sách, chọn <b>Allow download</b>.</p>
-            <p class="alt">Bộ cài chưa được ký số nên Windows có thể hiện bảng xanh “Windows protected your PC”. Chỉ khi tin cậy nguồn tải và đã kiểm tra SHA-256, chọn <b>More info</b> rồi <b>Run anyway</b>.</p>
+            <p>Bấm <b>Tải</b>, mở tệp vừa tải rồi làm theo màn hình. Máy có thể chặn vì chưa quen Lumus. Bạn gặp cảnh báo nào thì xem dòng đó:</p>
+            <p><b>Trình duyệt chặn tệp</b><br>Mở danh sách tải xuống, tìm tệp Lumus.<br>Edge: bấm <b>…</b> → <b>Keep</b> (Giữ lại) → <b>Show more</b> → <b>Keep anyway</b>.<br>Chrome, Cốc Cốc, Brave: bấm mũi tên hoặc <b>⋮</b> → <b>Keep</b> (Giữ lại) hoặc <b>Download suspicious file</b> (Tải tệp đáng ngờ xuống).<br>Firefox: bấm vào tệp → <b>Allow download</b>.</p>
+            <p><b>Bảng xanh “Windows protected your PC”</b><br>Bấm dòng chữ <b>More info</b> (Thông tin thêm) → <b>Run anyway</b> (Vẫn chạy).</p>
+            <p><b>Không có nút Run anyway</b><br>Bấm chuột phải vào tệp → <b>Properties</b> → đánh dấu <b>Unblock</b> ở dưới cùng → <b>OK</b>, rồi mở lại tệp.</p>
+            <p><b>Bảng có chữ “Smart App Control”</b><br>Windows không cho mở riêng Lumus, bạn phải tắt hẳn mục này: mở <b>Windows Security</b> → <b>App &amp; browser control</b> → <b>Smart App Control settings</b> → <b>Off</b>. Khi tắt, máy kém an toàn hơn với mọi ứng dụng. Nếu ngại, hãy dùng Lumus trên <a href="#guide-os-android">điện thoại Android</a>.</p>
+            <p><b>Máy chỉ cho cài từ Microsoft Store (chế độ S)</b><br>Mở <b>Settings</b>, tìm <b>Activation</b> → <b>Switch to Windows Home</b> hoặc <b>Pro</b> → <b>Go to the Store</b> → <b>Get</b>. Miễn phí, nhưng không đổi lại được.</p>
+            <p><b>Máy báo có virus</b><br>Đừng mở. Xóa tệp và tải lại từ trang này. Nếu vẫn báo, đừng cài.</p>
           </div></details>
         </li>
         <li id="os-macos" data-name="macOS">
