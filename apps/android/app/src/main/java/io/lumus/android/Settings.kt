@@ -62,7 +62,7 @@ internal fun Setting(iconName: String, title: String, value: String? = null, swi
             if (stacked && value != null) Muted(value)
         }
         if (!stacked && value != null) Muted(value)
-        if (switch != null) Switch(switch, null)
+        if (switch != null) Lever(switch)
         else Icon(icon("right"), null, Modifier.padding(start = 10.dp).size(18.dp), tint = lumus.ink3)
     }
 }

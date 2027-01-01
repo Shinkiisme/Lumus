@@ -5,8 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -16,13 +14,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -32,8 +27,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import uniffi.lumus_core.Deadline
 
 private val GutterGap = 14.dp
 
@@ -136,16 +129,8 @@ fun SignInLines(ui: UiState, model: LumusModel, text: (String) -> String? = { "�
             text(site.name)?.let {
                 Text(if (connecting) "Courses ${site.name} đang hoàn tất ở nền…" else it, style = MaterialTheme.typography.bodyMedium)
             }
-            androidx.compose.material3.Button(
-                { model.startLogin(site) },
-                Modifier.padding(top = 6.dp).heightIn(min = 44.dp),
-                enabled = !connecting,
-                colors = if (noSource && index == 0) androidx.compose.material3.ButtonDefaults.buttonColors()
-                else androidx.compose.material3.ButtonDefaults.filledTonalButtonColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.primary,
-                ),
-            ) { Text(if (connecting) "Đang đồng bộ…" else "Đăng nhập Courses ${site.name}") }
+            LButton(if (connecting) "Đang đồng bộ…" else "Đăng nhập Courses ${site.name}", { model.startLogin(site) }, Modifier.padding(top = 6.dp),
+                kind = if (noSource && index == 0) Kind.Primary else Kind.Tint, enabled = !connecting)
         }
     }
 }

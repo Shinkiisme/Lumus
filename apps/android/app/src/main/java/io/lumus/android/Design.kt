@@ -2,7 +2,9 @@ package io.lumus.android
 
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -23,7 +25,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.draw.drawWithCache
@@ -45,19 +46,16 @@ import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 
 // The parts every screen is built from. A circle is something to hand in; the rest is plain text.
@@ -70,7 +68,7 @@ val Edge = 22.dp
 fun HeaderAction(iconName: String, label: String, dot: Boolean = false, tint: Color = lumus.ink, size: Dp = 23.dp, onClick: () -> Unit) {
     Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) {
         Box(
-            Modifier.requiredSize(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClick)
+            Modifier.requiredSize(48.dp).clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button, onClick = onClick)
                 .semantics { contentDescription = label },
             contentAlignment = Alignment.Center,
         ) {
@@ -95,10 +93,11 @@ internal val AskRoom = 88.dp
 @Composable
 internal fun AskButton(onClick: () -> Unit) {
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val shape = RoundedCornerShape(18.dp)
     Box(
         Modifier
-            .dropShadow(CircleShape, Shadow(radius = 18.dp, spread = (-4).dp, color = Color.Black.copy(alpha = if (dark) 0.6f else 0.2f), offset = DpOffset(0.dp, 6.dp)))
-            .clip(CircleShape).background(lumus.nang).border(1.dp, lumus.line, CircleShape)
+            .dropShadow(shape, Shadow(radius = 18.dp, spread = (-4).dp, color = Color.Black.copy(alpha = if (dark) 0.6f else 0.2f), offset = DpOffset(0.dp, 6.dp)))
+            .clip(shape).background(lumus.nang).border(1.dp, lumus.line, shape)
             .clickable(role = Role.Button, onClick = onClick)
             .size(52.dp).semantics { contentDescription = "Hỏi Lumus" },
         contentAlignment = Alignment.Center,
@@ -184,7 +183,7 @@ fun TickCircle(description: String, course: Int?, done: Boolean = false, key: St
     }, contentAlignment = Alignment.Center) {
         var target = Modifier.requiredSize(48.dp).clip(CircleShape)
         target = if (onToggle == null) target.semantics { contentDescription = description }
-        else target.clickable(interaction, ripple(), role = Role.Checkbox) {
+        else target.clickable(interaction, LocalIndication.current, role = Role.Checkbox) {
             if (stage != null && key != null) stage.snack = Snack(key, centre[0], fill, ring, seconds(), done)
             onToggle()
         }
@@ -254,23 +253,23 @@ fun SectionLine(text: String, color: Color = lumus.ink, trailing: @Composable ()
     }
 }
 
-/** Thêm việc: the round blue plus. */
+/** Thêm việc: a small blue block. */
 @Composable
 fun RoundPlus(onClick: () -> Unit) {
     Box(Modifier.size(38.dp), contentAlignment = Alignment.Center) {
         Box(
-            Modifier.requiredSize(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClick)
+            Modifier.requiredSize(48.dp).clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button, onClick = onClick)
                 .semantics { contentDescription = "Thêm việc" },
             contentAlignment = Alignment.Center,
         ) {
-            Box(Modifier.size(38.dp).background(lumus.blue, CircleShape), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(38.dp).background(lumus.blue, RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
                 Icon(icon("plus"), null, Modifier.size(21.dp), tint = lumus.onBlue)
             }
         }
     }
 }
 
-/** A pill button: blue for the one action, soft or bare for the rest. */
+/** A button: a lined blue block for the one action, soft or bare for the rest. */
 @Composable
 fun Pill(
     text: String,
@@ -280,20 +279,11 @@ fun Pill(
     height: Dp = 54.dp,
     bare: Color? = null,
     enabled: Boolean = true,
-) {
-    val ink = bare ?: if (primary) lumus.onBlue else lumus.ink
-    val fill = if (bare != null) Color.Transparent else if (primary) lumus.blue else lumus.soft
-    Box(
-        modifier.alpha(if (enabled) 1f else .45f).heightIn(min = maxOf(height, 48.dp)).clip(CircleShape).clickable(enabled = enabled, role = Role.Button, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            Modifier.matchParentSize().padding(vertical = ((48.dp - height) / 2).coerceAtLeast(0.dp)).background(fill, CircleShape),
-        )
-        Text(
-            text, Modifier.padding(horizontal = if (height < 50.dp) 17.dp else 24.dp, vertical = 8.dp),
-            style = lumusStyle(if (height < 50.dp) 15f else 16.5f, 1.4f, -0.012f, FontWeight.SemiBold),
-            color = ink, textAlign = TextAlign.Center,
-        )
-    }
-}
+    danger: Boolean = false,
+) = ActionBlock(
+    text, onClick, modifier,
+    fill = if (bare != null) Color.Transparent else if (!primary) lumus.soft else if (danger) lumus.warn else lumus.blue,
+    ink = bare ?: if (!primary) lumus.ink else if (danger) lumus.sheet else lumus.onBlue,
+    height = height, style = lumusStyle(if (height < 50.dp) 15f else 16.5f, 1.4f, -0.012f, FontWeight.SemiBold),
+    side = if (height < 50.dp) 17.dp else 24.dp, main = primary, lined = primary && !danger && height >= 44.dp, enabled = enabled,
+)

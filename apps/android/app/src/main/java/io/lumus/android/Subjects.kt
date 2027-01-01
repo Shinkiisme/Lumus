@@ -29,14 +29,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -212,7 +208,7 @@ fun SubjectsTab(ui: UiState, modifier: Modifier, model: LumusModel, header: @Com
     val work = allDeadlines(ui, now).filter { it.status != DeadlineStatus.SUBMITTED }
         .groupingBy { subjectKey(it.course) }.eachCount()
     val columns = if (LocalDensity.current.fontScale > 1.4f) 1 else 2
-    PullToRefreshBox(isRefreshing = ui.subjectsLoading || ui.classroomBusy, onRefresh = {
+    Refreshable(isRefreshing = ui.subjectsLoading || ui.classroomBusy, onRefresh = {
         model.loadSubjects(true)
         model.refreshClassroom()
     }, modifier = modifier) {
@@ -228,7 +224,7 @@ fun SubjectsTab(ui: UiState, modifier: Modifier, model: LumusModel, header: @Com
             if (list == null && ui.subjectsLoading) {
                 item(key = "loading") {
                     Column(Modifier.padding(horizontal = Edge).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                        Strokes(Modifier.fillMaxWidth())
                         Note("Đang tải danh sách môn…")
                     }
                 }
@@ -335,27 +331,15 @@ fun SubjectScreen(info: SubjectInfo, ui: UiState, modifier: Modifier, model: Lum
     var confirm by remember(info.id) { mutableStateOf(false) }
     var removeDoc by remember(info.id) { mutableStateOf<DocInfo?>(null) }
     var sheet by remember(info.id) { mutableStateOf<SubjectSheet?>(null) }
-    if (confirm) AlertDialog(
-        onDismissRequest = { confirm = false },
-        containerColor = MaterialTheme.colorScheme.surface,
-        title = { Text("Kết thúc môn học?") },
-        text = { Text("Ẩn các buổi học và học bù từ hôm nay nếu khớp mã môn và học kỳ. Lịch thi, hạn nộp và tài liệu vẫn được giữ.") },
-        confirmButton = { TextButton({ confirm = false; model.setEnded(current) }) { Text("Kết thúc") } },
-        dismissButton = { TextButton({ confirm = false }) { Text("Huỷ") } },
-    )
+    if (confirm) AskFirst(
+        "Kết thúc môn học?",
+        "Ẩn các buổi học và học bù từ hôm nay nếu khớp mã môn và học kỳ. Lịch thi, hạn nộp và tài liệu vẫn được giữ.",
+        "Kết thúc", { confirm = false }, danger = false,
+    ) { model.setEnded(current) }
     removeDoc?.let { doc ->
-        AlertDialog(
-            onDismissRequest = { removeDoc = null },
-            containerColor = MaterialTheme.colorScheme.surface,
-            title = { Text("Xoá tệp trên máy?") },
-            text = { Text("Xoá tệp ${doc.name} khỏi máy này? Bạn có thể tải lại trên Courses.") },
-            confirmButton = {
-                TextButton({ removeDoc = null; model.removeDoc(doc.index) }) {
-                    Text("Xoá trên máy", color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = { TextButton({ removeDoc = null }) { Text("Huỷ") } },
-        )
+        AskFirst("Xoá tệp trên máy?", "Xoá tệp ${doc.name} khỏi máy này? Bạn có thể tải lại trên Courses.", "Xoá", { removeDoc = null }) {
+            model.removeDoc(doc.index)
+        }
     }
     val detail = ui.subject?.takeIf { it.id == info.id }
     val candidates = remember(ui.subjects, current.term, current.id, ui.sample) {
@@ -414,7 +398,7 @@ fun SubjectScreen(info: SubjectInfo, ui: UiState, modifier: Modifier, model: Lum
             item(key = "loading") {
                 Column(Modifier.padding(horizontal = Edge, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (ui.subjectLoading) {
-                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                        Strokes(Modifier.fillMaxWidth())
                         Muted("Đang tải tài liệu…")
                     } else {
                         Muted("Không tải được môn học.")
@@ -482,11 +466,10 @@ fun SubjectScreen(info: SubjectInfo, ui: UiState, modifier: Modifier, model: Lum
                                 val fraction = transfer?.takeIf { it.index == d.index }?.let {
                                     progressFor(info.id, it.subject, it.bytes, it.total)
                                 }
-                                if (fraction == null) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 6.dp))
-                                else LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
+                                Strokes(Modifier.fillMaxWidth().padding(top = 6.dp), fraction)
                             }
                         }
-                        if (d.path != null) TextButton(onClick = { removeDoc = d }) {
+                        if (d.path != null) LinkButton({ removeDoc = d }) {
                             Text("Xoá", color = MaterialTheme.colorScheme.error)
                         }
                     }

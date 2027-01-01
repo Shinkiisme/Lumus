@@ -1,12 +1,10 @@
 package io.lumus.android
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -16,13 +14,23 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -82,32 +90,72 @@ internal fun WarningLine(text: String, modifier: Modifier = Modifier) {
     }
 }
 
-/** Shows the month in Lumus's colours and Vietnamese; call the result to open it. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** Call the result to open the month; a tapped day goes to [onPick] and closes it. */
 @Composable
 internal fun dayPicker(selected: LocalDate?, onPick: (LocalDate) -> Unit): () -> Unit {
     var open by remember { mutableStateOf(false) }
-    if (open) {
-        // The picker refuses a year it does not list, such as one still being typed.
-        val day = selected?.takeIf { it.year in DatePickerDefaults.YearRange } ?: LocalDate.now()
-        val state = remember { DatePickerState(Locale.forLanguageTag("vi-VN"), day.toEpochDay() * DAY_MS) }
-        val colors = DatePickerDefaults.colors(containerColor = lumus.sheet)
-        DatePickerDialog(
-            onDismissRequest = { open = false },
-            confirmButton = {
-                TextButton({
-                    state.selectedDateMillis?.let { onPick(LocalDate.ofEpochDay(it / DAY_MS)) }
-                    open = false
-                }) { Text("Chọn") }
-            },
-            dismissButton = { TextButton({ open = false }) { Text("Huỷ") } },
-            colors = colors,
-        ) { DatePicker(state, title = null, headline = null, showModeToggle = false, colors = colors) }
-    }
-    return { open = true }
+    val focus = LocalFocusManager.current
+    // A year still being typed, such as 20, is not one to open at.
+    if (open) MonthSheet(selected?.takeIf { it.year in 2000..2100 }, { open = false }, onPick)
+    return { focus.clearFocus(); open = true }
 }
 
-private const val DAY_MS = 86_400_000L
+/** The month of Lịch again, with what each day already holds, so a deadline is not put on a full day unseen. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MonthSheet(selected: LocalDate?, dismiss: () -> Unit, onPick: (LocalDate) -> Unit) {
+    val today = LocalDate.now()
+    var month by remember { mutableStateOf((selected ?: today).withDayOfMonth(1)) }
+    val model = LocalReportModel.current
+    val events = remember(model) { model?.ui?.value?.let { calendarEvents(it.copy(week = it.lessonsAhead)) }.orEmpty() }
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    val reduced = LocalReducedMotion.current
+    LumusSheet(dismiss, sheet) {
+        Column(Modifier.page().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(bottom = 16.dp)) {
+            Row(Modifier.padding(start = 10.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Tháng ${month.monthValue}" + if (month.year == today.year) "" else ", ${month.year}",
+                    Modifier.weight(1f).semantics { heading(); liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.headlineMedium)
+                if (month != today.withDayOfMonth(1)) LinkButton({ month = today.withDayOfMonth(1) }) { Text("Tháng này") }
+                IconTap({ month = month.minusMonths(1) }) { Icon(icon("left"), "Tháng trước") }
+                IconTap({ month = month.plusMonths(1) }) { Icon(icon("right"), "Tháng sau") }
+            }
+            AnimatedContent(
+                month,
+                Modifier.pointerInput(Unit) {
+                    var dx = 0f
+                    detectHorizontalDragGestures(onDragStart = { dx = 0f }, onDragEnd = {
+                        if (kotlin.math.abs(dx) > 48.dp.toPx()) month = month.plusMonths(if (dx < 0) 1 else -1)
+                    }) { _, delta -> dx += delta }
+                },
+                transitionSpec = { directionalSlideTransition(dateDirection(initialState, targetState), reduced, .08f, Motion.MediumMs) },
+                label = "month",
+            ) { shown ->
+                // Six weeks always, so the arrows stay under the finger from month to month.
+                val first = visibleDays(shown, true).first()
+                CalendarGrid(List(42) { first.plusDays(it.toLong()) }, selected, events, shown) { day ->
+                    onPick(day)
+                    scope.launch { sheet.hide() }.invokeOnCompletion { dismiss() }
+                }
+            }
+        }
+    }
+}
+
+/** The day a field holds, as a leaf of the calendar; it opens the month. */
+@Composable
+internal fun DayLeaf(day: LocalDate?) {
+    if (day == null) Icon(icon("today"), "Chọn ngày", Modifier.size(22.dp), tint = lumus.blue)
+    else Column(
+        Modifier.size(44.dp).background(lumus.nang, RoundedCornerShape(11.dp)).clearAndSetSemantics { contentDescription = "Chọn ngày" },
+        Arrangement.Center, Alignment.CenterHorizontally,
+    ) {
+        CappedFontScale(1.1f) {
+            Text("Th ${day.monthValue}", style = lumusStyle(10.5f, 1.25f, 0f, FontWeight.Medium), color = lumus.ink2)
+            Text("${day.dayOfMonth}", style = lumusStyle(17f, 1.15f, -.02f, FontWeight.SemiBold), color = lumus.blue)
+        }
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -145,11 +193,7 @@ internal fun EditSheet(editing: Editing, model: LumusModel) {
         form = form.copy(day = it.toString())
         error = null
     }
-    ModalBottomSheet(
-        onDismissRequest = model::closeEdit,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surface,
-    ) {
+    LumusSheet(model::closeEdit) {
         Column(Modifier.fillMaxWidth().page().padding(horizontal = 20.dp).padding(bottom = 8.dp)) {
             // The fields scroll on a small screen; Lưu stays above the keyboard.
             val scroll = rememberScrollState()
@@ -173,25 +217,14 @@ internal fun EditSheet(editing: Editing, model: LumusModel) {
                 val dim = if (off) Modifier.alpha(.4f) else Modifier
                 if (kind == EditKind.TASK) LumusTextField(
                     form.name, { form = form.copy(name = it); error = null }, Modifier.fillMaxWidth(),
-                    label = "Tên việc", singleLine = true, nested = true,
+                    label = "Tên việc", singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                 )
-                // The same label, box and height as the app's text fields around it.
-                Column(dim) {
-                    Text("Ngày", Modifier.padding(bottom = 6.dp), style = MaterialTheme.typography.labelLarge, color = lumus.ink2)
-                    Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(lumus.soft)
-                            .border(1.dp, lumus.line.copy(alpha = if (lumus.dark) .7f else .55f), RoundedCornerShape(14.dp))
-                            .clickable(enabled = !off, onClickLabel = "Chọn ngày", role = Role.Button, onClick = pickDay)
-                            .heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        val date = runCatching { LocalDate.parse(form.day) }.getOrNull()
-                        Text(date?.let { "${weekday(it)}, ${displayDate(form.day)}" } ?: "Chọn ngày",
-                            Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                        Icon(icon("today"), null, Modifier.size(20.dp), tint = lumus.ink2)
-                    }
-                }
+                val date = runCatching { LocalDate.parse(form.day) }.getOrNull()
+                FieldBox(
+                    "Ngày", dim.clip(FieldShape).clickable(enabled = !off, onClickLabel = "Chọn ngày", role = Role.Button, onClick = pickDay),
+                    trailing = { Box(Modifier.size(56.dp).clearAndSetSemantics {}, contentAlignment = Alignment.Center) { DayLeaf(date) } },
+                ) { Text(date?.let { "${weekday(it)}, ${displayDate(form.day)}" } ?: "Chọn ngày", style = fieldStyle()) }
                 fun typeStart(digits: String) {
                     from = digits
                     error = null
@@ -202,16 +235,16 @@ internal fun EditSheet(editing: Editing, model: LumusModel) {
                     DigitField(
                         from, ::typeStart, 4, ::timeText, Modifier.weight(1f),
                         label = when (kind) { EditKind.LESSON -> "Vào học"; EditKind.EXAM -> "Giờ thi"; else -> "Giờ" },
-                        placeholder = "hh:mm", nested = true, imeAction = ImeAction.Done, enabled = !off,
+                        placeholder = "hh:mm", imeAction = ImeAction.Done, enabled = !off,
                     )
                     if (lesson) DigitField(
                         until, { until = it; untilTouched = true; error = null }, 4, ::timeText, Modifier.weight(1f),
-                        label = "Tan học", placeholder = "hh:mm", nested = true, imeAction = ImeAction.Done, enabled = !off,
+                        label = "Tan học", placeholder = "hh:mm", imeAction = ImeAction.Done, enabled = !off,
                     )
                 }
                 if (lesson || kind == EditKind.EXAM) LumusTextField(
                     form.room, { form = form.copy(room = it.take(60)); error = null }, dim.fillMaxWidth(),
-                    label = "Phòng", singleLine = true, nested = true, enabled = !off,
+                    label = "Phòng", singleLine = true, enabled = !off,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 )
                 if (lesson && start.repeats) Segmented(
@@ -223,7 +256,7 @@ internal fun EditSheet(editing: Editing, model: LumusModel) {
                     var open by remember { mutableStateOf(false) }
                     Box {
                         Row(
-                            Modifier.clip(CircleShape).background(lumus.soft).clickable(role = Role.DropdownList) { open = true }
+                            Modifier.clip(RoundedCornerShape(14.dp)).background(lumus.soft).clickable(role = Role.DropdownList) { open = true }
                                 .heightIn(min = 48.dp).padding(horizontal = 16.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -231,11 +264,10 @@ internal fun EditSheet(editing: Editing, model: LumusModel) {
                             Spacer(Modifier.width(6.dp))
                             Icon(icon("down"), null, Modifier.size(16.dp))
                         }
-                        DropdownMenu(open, { open = false }, containerColor = MaterialTheme.colorScheme.surface) {
-                            for (minutes in (reminders + start.before).distinct()) DropdownMenuItem(
-                                { Text(reminderLabel(minutes, form.kind == EditKind.LESSON)) },
-                                { form = form.copy(before = minutes); open = false },
-                            )
+                        LumusMenu(open, { open = false }) {
+                            for (minutes in (reminders + start.before).distinct()) MenuLine(
+                                reminderLabel(minutes, form.kind == EditKind.LESSON), on = minutes == form.before,
+                            ) { form = form.copy(before = minutes); open = false }
                         }
                     }
                 }
@@ -245,7 +277,7 @@ internal fun EditSheet(editing: Editing, model: LumusModel) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text("Nghỉ buổi này", Modifier.weight(1f))
-                    Switch(form.off, null)
+                    Lever(form.off)
                 }
                 if (warning.isNotEmpty()) WarningLine(warning)
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }

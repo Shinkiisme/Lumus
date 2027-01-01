@@ -1,14 +1,11 @@
 package io.lumus.android
 
-import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.background
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
 import android.annotation.SuppressLint
 import android.view.View
 import android.webkit.WebResourceRequest
@@ -16,14 +13,8 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
@@ -33,13 +24,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -56,14 +44,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import java.time.LocalDate
-import androidx.compose.material3.TextButton
 import uniffi.lumus_core.DeadlineStatus
 import uniffi.lumus_core.ExamRow
 import uniffi.lumus_core.LessonInfo
@@ -182,27 +167,18 @@ fun WeekScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
     val title = "Tháng ${selected.monthValue}" + if (selected.year != today.year) ", ${selected.year}" else ""
     @Composable fun rangeSwitch() {
         CappedFontScale(1.3f) {
-            Row(Modifier.padding(end = 10.dp).background(lumus.soft, CircleShape).padding(4.dp)) {
-                listOf("Tuần", "Tháng").forEachIndexed { index, name ->
-                    val active = (index == 1) == ui.month
-                    Box(Modifier.clip(CircleShape).then(if (active) Modifier.background(lumus.nang, CircleShape) else Modifier)
-                        .selectable(active) { model.showCalendar(selected, index == 1) }
-                        .heightIn(min = 32.dp).padding(horizontal = 15.dp), contentAlignment = Alignment.Center) {
-                        Text(name, style = lumusStyle(14.5f, 1.4f, -.012f, if (active) FontWeight.SemiBold else FontWeight.Medium))
-                    }
-                }
-            }
+            Segmented(listOf("Tuần", "Tháng"), if (ui.month) 1 else 0, { model.showCalendar(selected, it == 1) }, Modifier.width(184.dp))
         }
     }
     @Composable fun offSwitch() {
-        if (offCount > 0) TextButton({ showOff = !showOff }) { Text("${if (showOff) "Ẩn" else "Hiện"} $offCount buổi nghỉ", maxLines = 1) }
+        if (offCount > 0) LinkButton({ showOff = !showOff }) { Text("${if (showOff) "Ẩn" else "Hiện"} $offCount buổi nghỉ", maxLines = 1) }
     }
     Column(modifier.page()) {
         FadingList(Modifier.weight(1f).fillMaxWidth(), state = listState, contentPadding = PaddingValues(bottom = AskRoom)) {
             item("controls") {
                 if (ui.screen == Screen.Home) {
                     ScreenHeader(title)
-                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = Edge, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().padding(start = Edge, end = 8.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         rangeSwitch()
                         Spacer(Modifier.weight(1f))
                         offSwitch()
@@ -232,7 +208,7 @@ fun WeekScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
                     label = "calendarRange",
                 ) { (isMonth, _, shown) ->
                     if (isMonth) {
-                        CalendarGrid(shown, selected, events) { model.showCalendar(it) }
+                        CalendarGrid(shown, selected, events, selected) { model.showCalendar(it) }
                     } else {
                         WeekTimetableGrid(
                             days = shown,
@@ -250,10 +226,10 @@ fun WeekScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
             }
             item("navigation") {
                 Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton({ shift(-1) }) { Icon(icon("left"), "$unit trước") }
+                    IconTap({ shift(-1) }) { Icon(icon("left"), "$unit trước") }
                     Text(if (ui.month) title else weekTitle(days.first()), Modifier.weight(1f), textAlign = TextAlign.Center)
-                    if (today != selected) TextButton({ model.showCalendar(today) }) { Text("Hôm nay") }
-                    IconButton({ shift(1) }) { Icon(icon("right"), "$unit sau") }
+                    if (today != selected) LinkButton({ model.showCalendar(today) }) { Text("Hôm nay") }
+                    IconTap({ shift(1) }) { Icon(icon("right"), "$unit sau") }
                 }
             }
             if (ui.month || rows.none { it.lesson != null || it.exam != null }) {
@@ -269,7 +245,7 @@ fun WeekScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
             else {
                 val work = rows.filter { it.lesson == null && it.exam == null }
                 dayAgendaItems(work, uniqueKeys(work.map { it.key }), selected, now, palette, ui, null, {}, {}, model)
-                item("all") { TextButton({ openDay = selected }, Modifier.padding(start = 10.dp)) { Text("Xem lịch ngày") } }
+                item("all") { LinkButton({ openDay = selected }, Modifier.padding(start = 10.dp)) { Text("Xem lịch ngày") } }
             }
             item("exams") { UpcomingExams(ui, now, model) }
         }
@@ -301,7 +277,7 @@ private fun UpcomingExams(ui: UiState, now: Long, model: LumusModel) {
             )
         }
         for (e in next) ExamEntry(e, "${shortDate(dayOf(e.at!!))}, ${clockText(e.at!!)}", palette, ui.twoCampuses) { model.openExams() }
-        TextButton({ model.openExams() }, Modifier.padding(start = 8.dp)) { Text("Xem tất cả ca thi") }
+        LinkButton({ model.openExams() }, Modifier.padding(start = 8.dp)) { Text("Xem tất cả ca thi") }
         if (!ui.hasDeadlineSource && !ui.hasTimetable) Column(Modifier.padding(horizontal = Edge)) { SignInLines(ui, model) { null } }
     }
 }
@@ -429,7 +405,7 @@ fun PortalScreen(model: LumusModel, reading: Boolean) {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                 title = { Text(if (ctda) "Portal CTĐA khoa CNTT" else "Portal HCMUS") },
-                navigationIcon = { IconButton(onClick = model::closePortal) { Icon(icon("close"), "Huỷ đăng nhập") } },
+                navigationIcon = { IconTap(model::closePortal) { Icon(icon("close"), "Huỷ đăng nhập") } },
             )
         },
     ) { padding ->

@@ -2,14 +2,10 @@ package io.lumus.android
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -66,9 +62,7 @@ fun UpdateNotice(modifier: Modifier = Modifier) {
         )
         val download = u.installState as? InstallState.Downloading
         if (download != null) {
-            val percent = download.percent
-            if (percent == null) LinearProgressIndicator(Modifier.fillMaxWidth())
-            else LinearProgressIndicator(progress = { percent / 100f }, modifier = Modifier.fillMaxWidth())
+            Strokes(Modifier.fillMaxWidth().padding(top = 8.dp), download.percent?.let { it / 100f })
         }
         LButton(action.label, action.run, Modifier.fillMaxWidth().padding(top = 8.dp), kind = Kind.Primary)
         if (action.error) DownloadLink()
@@ -87,12 +81,12 @@ fun UpdateChecks() {
             onClick = { scope.launch { u.now() } },
             leading = { Icon(icon("download"), null) },
         )
-        if (u.checking) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (u.checking) Strokes(Modifier.fillMaxWidth())
         GroupRow(
             "Tự kiểm tra bản mới", "Một lần mỗi ngày, không gửi thông tin cá nhân",
             onClick = u::toggle, leading = { Icon(icon("clock"), null) },
             switchState = u.on,
-            trailing = { Switch(checked = u.on, onCheckedChange = null) },
+            trailing = { Lever(u.on) },
         )
     }
 }
@@ -113,46 +107,11 @@ private fun FeedbackDialog(version: String, onSent: () -> Unit, close: () -> Uni
     var sending by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    AlertDialog(
-        onDismissRequest = { if (!sending) close() },
-        containerColor = MaterialTheme.colorScheme.surface,
-        title = { Text("Góp ý và báo lỗi") },
-        text = {
-            FadingColumn(
-                color = MaterialTheme.colorScheme.surface,
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Segmented(FeedbackKind.entries.map { it.label }, kind.ordinal, { kind = FeedbackKind.entries[it] })
-                LumusTextField(
-                    text,
-                    { text = it.take(MAX_NOTE); status = null },
-                    Modifier.fillMaxWidth(),
-                    label = "Nội dung",
-                    placeholder = if (kind == FeedbackKind.Bug) "Bạn đang làm gì và điều gì đã xảy ra?" else "Bạn muốn Lumus làm thêm hoặc làm khác đi điều gì?",
-                    minLines = 4,
-                    nested = true,
-                )
-                LumusTextField(
-                    contact,
-                    { contact = it.take(MAX_CONTACT) },
-                    Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    label = "Liên hệ (không bắt buộc)",
-                    placeholder = "Email hoặc Telegram/Discord",
-                    nested = true,
-                )
-                status?.let {
-                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                }
-                Muted(
-                    "Gửi qua Google Forms, kèm phiên bản $version và máy của bạn (${androidSystem()}). Đừng dán mật khẩu hay mã đăng nhập.",
-                    small = true,
-                )
-            }
-        },
-        confirmButton = {
-            LButton(if (sending) "Đang gửi…" else "Gửi", {
+    LumusDialog(
+        { if (!sending) close() }, "Góp ý và báo lỗi",
+        actions = { part ->
+            Pill("Đóng", close, part, height = 50.dp, enabled = !sending)
+            Pill(if (sending) "Đang gửi…" else "Gửi", {
                 sending = true
                 scope.launch {
                     val ok = sendFeedback(kind, text.trim(), contact.trim(), version)
@@ -164,8 +123,38 @@ private fun FeedbackDialog(version: String, onSent: () -> Unit, close: () -> Uni
                         status = "Không gửi được. Kiểm tra kết nối rồi thử lại."
                     }
                 }
-            }, kind = Kind.Tint, enabled = text.isNotBlank() && !sending)
+            }, part, primary = true, height = 50.dp, enabled = text.isNotBlank() && !sending)
         },
-        dismissButton = { LButton("Đóng", close, kind = Kind.Quiet, enabled = !sending) },
-    )
+    ) {
+        FadingColumn(
+            color = MaterialTheme.colorScheme.surface,
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Segmented(FeedbackKind.entries.map { it.label }, kind.ordinal, { kind = FeedbackKind.entries[it] })
+            LumusTextField(
+                text,
+                { text = it.take(MAX_NOTE); status = null },
+                Modifier.fillMaxWidth(),
+                label = "Nội dung",
+                placeholder = if (kind == FeedbackKind.Bug) "Bạn đang làm gì và điều gì đã xảy ra?" else "Bạn muốn Lumus làm thêm hoặc làm khác đi điều gì?",
+                minLines = 4,
+            )
+            LumusTextField(
+                contact,
+                { contact = it.take(MAX_CONTACT) },
+                Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = "Liên hệ (không bắt buộc)",
+                placeholder = "Email hoặc Telegram/Discord",
+            )
+            status?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            }
+            Muted(
+                "Gửi qua Google Forms, kèm phiên bản $version và máy của bạn (${androidSystem()}). Đừng dán mật khẩu hay mã đăng nhập.",
+                small = true,
+            )
+        }
+    }
 }

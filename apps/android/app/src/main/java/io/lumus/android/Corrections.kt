@@ -135,7 +135,7 @@ internal fun InlineReport(item: Correction, modifier: Modifier = Modifier, label
                     Modifier.fillMaxWidth(), label = "Điều chưa đúng", singleLine = true)
                 Row(Modifier.fillMaxWidth().rowBleed().toggleable(draft.attach, enabled = !draft.sending, role = Role.Checkbox) { draft.attach = it }
                     .heightIn(min = 48.dp).padding(horizontal = RowPad), verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(draft.attach, null)
+                    TickBox(draft.attach)
                     Text("Gửi kèm nội dung này", Modifier.padding(start = 10.dp))
                 }
                 val text = remember(item, draft.code, draft.note, draft.attach) { draft.body(item) }

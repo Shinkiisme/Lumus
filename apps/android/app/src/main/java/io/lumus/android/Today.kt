@@ -2,7 +2,6 @@ package io.lumus.android
 
 import androidx.compose.ui.draw.alpha
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,20 +16,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,28 +31,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import java.time.LocalDate
-import java.time.LocalDateTime
-import java.time.ZoneId
 import uniffi.lumus_core.ChangeAction
 import uniffi.lumus_core.ChangeInfo
 import uniffi.lumus_core.Deadline
@@ -188,7 +168,7 @@ fun TodayTab(
         ) { openLesson = lesson.completionKey() }
     }
 
-    PullToRefreshBox(
+    Refreshable(
         isRefreshing = ui.loading || ui.classroomBusy,
         onRefresh = { model.refresh(); model.loadExams(false) },
         modifier = modifier,
@@ -209,7 +189,7 @@ fun TodayTab(
                         },
                         style = MaterialTheme.typography.bodyLarge,
                     )
-                    if (loading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp))
+                    if (loading) Strokes(Modifier.fillMaxWidth().padding(top = 12.dp))
                     else if (!off) Column(Modifier.padding(top = 4.dp)) { SignInLines(ui, model) { null } }
                 }
             }
@@ -284,7 +264,7 @@ fun TodayTab(
                         ChangeBlock(change, today, course, campusShown, ui.applying, model) { openChange = change.id }
                         Spacer(Modifier.height(6.dp))
                     }
-                    if (waiting.size > 1) TextButton({ showChanges = !showChanges }, Modifier.padding(start = 10.dp)) {
+                    if (waiting.size > 1) LinkButton({ showChanges = !showChanges }, Modifier.padding(start = 10.dp)) {
                         Text(if (showChanges) "Thu gọn" else "Xem cả ${waiting.size} thay đổi")
                     }
                 }
@@ -328,7 +308,7 @@ fun TodayTab(
                 Column(Modifier.padding(horizontal = Edge).padding(top = 18.dp)) {
                     Text("Chưa có deadline từ Courses.", style = MaterialTheme.typography.bodyLarge)
                     SignInLines(ui, model) { null }
-                    TextButton({ model.newTask() }, contentPadding = PaddingValues(0.dp)) { Text("Thêm việc") }
+                    LinkButton({ model.newTask() }, contentPadding = PaddingValues(0.dp)) { Text("Thêm việc") }
                 }
             }
 
@@ -393,7 +373,7 @@ private fun Suggestion(ui: UiState, model: LumusModel, signInShownBelow: Boolean
 private fun SuggestionRow(text: String, action: String?, modifier: Modifier, onAction: () -> Unit) {
     Row(modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = lumus.ink2)
-        if (action != null) TextButton(onAction) { Text(action) }
+        if (action != null) LinkButton(onAction) { Text(action) }
     }
 }
 

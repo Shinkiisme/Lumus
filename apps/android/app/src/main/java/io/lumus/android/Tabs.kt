@@ -4,9 +4,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import uniffi.lumus_core.ChangeAction
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -25,25 +23,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import uniffi.lumus_core.LessonInfo
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -56,18 +44,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -249,14 +234,14 @@ fun ExamsTab(ui: UiState, modifier: Modifier, model: LumusModel) {
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     val (scheduled, waiting) = remember(book) { book?.rows.orEmpty().partition { it.at != null } }
     var showHidden by rememberSaveable { mutableStateOf(false) }
-    PullToRefreshBox(isRefreshing = ui.examsLoading, onRefresh = { model.loadExams(true) }, modifier = modifier) {
+    Refreshable(isRefreshing = ui.examsLoading, onRefresh = { model.loadExams(true) }, modifier = modifier) {
         FadingList(Modifier.fillMaxSize().page(), contentPadding = PaddingValues(bottom = 32.dp)) {
             if (ui.pdfLoading) item("plan") { Note("Đang tải PDF…") }
             if (book == null) {
                 item(key = "loading") {
                     if (ui.examsLoading) {
                         Column(Modifier.padding(horizontal = Edge).padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            LinearProgressIndicator(Modifier.fillMaxWidth())
+                            Strokes(Modifier.fillMaxWidth())
                             Note("Đang tải lịch thi…")
                         }
                     } else {
@@ -281,7 +266,7 @@ fun ExamsTab(ui: UiState, modifier: Modifier, model: LumusModel) {
                 item(key = "status") {
                     Column(Modifier.padding(horizontal = Edge, vertical = 4.dp)) {
                         Muted(status)
-                        if (book.retry) TextButton({ model.loadExams(true) }, contentPadding = PaddingValues(vertical = 8.dp)) { Text("Thử lại") }
+                        if (book.retry) LinkButton({ model.loadExams(true) }, contentPadding = PaddingValues(vertical = 8.dp)) { Text("Thử lại") }
                     }
                 }
             }
@@ -347,7 +332,7 @@ fun ExamsTab(ui: UiState, modifier: Modifier, model: LumusModel) {
                 if (showHidden) item(key = "hidden") {
                     Column(Modifier.animateItem()) {
                         Flat(book.hidden) { e ->
-                            GroupRow(e.name, e.kind, trailing = { TextButton({ model.restoreExam(e.key) }) { Text("Hiện lại") } })
+                            GroupRow(e.name, e.kind, trailing = { LinkButton({ model.restoreExam(e.key) }) { Text("Hiện lại") } })
                         }
                     }
                 }
@@ -432,7 +417,6 @@ fun ExamEditor(e: ExamRow, model: LumusModel, onDone: () -> Unit) {
                     timeFirst = true,
                     placeholder = "hh:mm dd/mm/yyyy",
                     isError = invalid,
-                    nested = true,
                     modifier = Modifier.weight(1f),
                 )
                 LButton("Lưu", { scope.launch { if (model.setExamTime(e.key, examMask(typed))) onDone() else invalid = true } })
@@ -492,7 +476,7 @@ fun NewsTab(ui: UiState, modifier: Modifier, model: LumusModel, search: @Composa
             }.distinctUntilChanged().filter { it }.collect { model.moreNews() }
         }
     }
-    PullToRefreshBox(isRefreshing = ui.newsLoading && book != null, onRefresh = { model.loadNews(true) }, modifier = modifier) {
+    Refreshable(isRefreshing = ui.newsLoading && book != null, onRefresh = { model.loadNews(true) }, modifier = modifier) {
         FadingList(Modifier.fillMaxSize().page(), state = listState, contentPadding = PaddingValues(bottom = AskRoom)) {
             item(key = "search") {
                 var topicsOpen by remember { mutableStateOf(false) }
@@ -529,7 +513,7 @@ fun NewsTab(ui: UiState, modifier: Modifier, model: LumusModel, search: @Composa
             if (book == null) {
                 item(key = "loading") {
                     Column {
-                        if (ui.newsLoading) LinearProgressIndicator(side.fillMaxWidth().padding(top = 8.dp))
+                        if (ui.newsLoading) Strokes(side.fillMaxWidth().padding(top = 8.dp))
                         Note(if (ui.newsLoading) "Đang tải tin trường…" else "Kéo xuống để tải tin trường.")
                     }
                 }
@@ -551,7 +535,7 @@ fun NewsTab(ui: UiState, modifier: Modifier, model: LumusModel, search: @Composa
                             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                            Strokes(Modifier.width(38.dp))
                             Text(
                                 "Đang tải thêm tin cũ…",
                                 style = MaterialTheme.typography.bodySmall,

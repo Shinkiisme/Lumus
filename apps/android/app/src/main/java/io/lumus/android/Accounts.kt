@@ -88,21 +88,11 @@ fun AccountsScreen(modifier: Modifier, model: LumusModel) {
         Ask.Wipe -> Triple("Xoá dữ liệu trên máy?", "Xoá mọi phiên đăng nhập, tài liệu đã tải, PDF của trường, tin và bộ nhớ đệm OCR, thông báo, việc cá nhân và thiết lập học tập. Ứng dụng quay về màn hình thiết lập. Lịch và lớp trên Google, bài trên Courses vẫn còn. Không thể hoàn tác.", "Xoá")
         is Ask.Subject -> Triple("Xoá tài liệu của môn?", "Xoá ${current.row.size} tài liệu đã tải của ${current.row.name} trên máy này. Bản trên Courses vẫn còn.", "Xoá tất cả")
     }
-    AlertDialog(
-        onDismissRequest = { ask = null },
-        containerColor = MaterialTheme.colorScheme.surface,
-        title = { Text(title) },
-        text = { Text(text) },
-        confirmButton = {
-            TextButton({
-                ask = null
-                when (current) {
-                    Ask.All -> run { model.signOutAll() }
-                    Ask.Wipe -> run { model.wipeAll() }
-                    is Ask.Subject -> run { model.removeSubjectFiles(current.row.id) }
-                }
-            }) { Text(action, color = MaterialTheme.colorScheme.error) }
-        },
-        dismissButton = { TextButton({ ask = null }) { Text("Huỷ") } },
-    )
+    AskFirst(title, text, action, { ask = null }) {
+        when (current) {
+            Ask.All -> run { model.signOutAll() }
+            Ask.Wipe -> run { model.wipeAll() }
+            is Ask.Subject -> run { model.removeSubjectFiles(current.row.id) }
+        }
+    }
 }

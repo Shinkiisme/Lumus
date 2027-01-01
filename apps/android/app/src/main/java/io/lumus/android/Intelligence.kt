@@ -18,14 +18,12 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.ui.Alignment
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.draw.clip
@@ -782,7 +780,7 @@ private fun ChatBar(draft: String, edit: (String) -> Unit, placeholder: String, 
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send, autoCorrectEnabled = false),
             keyboardActions = KeyboardActions(onSend = { send() }),
             decorationBox = { field ->
-                Box(Modifier.background(lumus.soft, CircleShape).heightIn(min = 56.dp).padding(horizontal = 20.dp, vertical = 8.dp),
+                Box(Modifier.background(lumus.soft, RoundedCornerShape(18.dp)).heightIn(min = 56.dp).padding(horizontal = 20.dp, vertical = 8.dp),
                     contentAlignment = Alignment.CenterStart) {
                     if (draft.isEmpty()) Text(placeholder, color = lumus.ink2, style = MaterialTheme.typography.bodyMedium, maxLines = 2)
                     field()
@@ -793,7 +791,7 @@ private fun ChatBar(draft: String, edit: (String) -> Unit, placeholder: String, 
         val typed = draft.isNotBlank() && !listening || voice == null
         val label = if (typed) "Gửi" else if (listening) "Dừng nghe" else "Nói với Lumus"
         Box(
-            Modifier.size(56.dp).clip(CircleShape).background(lumus.blue)
+            Modifier.size(56.dp).clip(RoundedCornerShape(18.dp)).background(lumus.blue)
                 .clickable(role = Role.Button, onClickLabel = label) { if (typed) send() else voice?.toggle?.invoke() }
                 .semantics { contentDescription = label },
             contentAlignment = Alignment.Center,

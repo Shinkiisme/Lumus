@@ -5,6 +5,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -12,20 +13,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -37,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -135,7 +132,6 @@ internal fun DigitField(
     placeholder: String? = null,
     supportingText: String? = null,
     isError: Boolean = false,
-    nested: Boolean = false,
     imeAction: ImeAction = ImeAction.Default,
     enabled: Boolean = true,
     timeFirst: Boolean = false,
@@ -162,7 +158,6 @@ internal fun DigitField(
         placeholder = placeholder,
         supportingText = supportingText,
         isError = isError,
-        nested = nested,
         enabled = enabled,
         singleLine = true,
         visualTransformation = remember { dateMask(format) },
@@ -170,9 +165,7 @@ internal fun DigitField(
         // Four digits are a time of day.
         trailing = if (limit == 4) null else {
             {
-                IconButton(onClick = pick, enabled = enabled) {
-                    Icon(icon("today"), "Chọn ngày", Modifier.size(20.dp), tint = lumus.ink2)
-                }
+                IconTap(pick, Modifier.padding(end = 6.dp), enabled) { DayLeaf(selected) }
             }
         },
     )
@@ -229,18 +222,8 @@ fun TaskScreen(start: PersonalTask, reminder: NewsReminder?, ui: UiState, modifi
             timeError = null
         }
     }
-    if (confirmDelete) AlertDialog(
-        onDismissRequest = { confirmDelete = false },
-        containerColor = MaterialTheme.colorScheme.surface,
-        title = { Text("Xoá việc cá nhân?") },
-        text = { Text("Xoá \"${task.title.ifBlank { "việc này" }}\" khỏi máy? Không thể hoàn tác.") },
-        confirmButton = {
-            TextButton({ confirmDelete = false; model.deleteTask(task.id) }) {
-                Text("Xoá", color = MaterialTheme.colorScheme.error)
-            }
-        },
-        dismissButton = { TextButton({ confirmDelete = false }) { Text("Huỷ") } },
-    )
+    if (confirmDelete) AskFirst("Xoá việc cá nhân?", "Xoá \"${task.title.ifBlank { "việc này" }}\" khỏi máy? Không thể hoàn tác.",
+        "Xoá", { confirmDelete = false }) { model.deleteTask(task.id) }
     Column(modifier) {
         FadingColumn(
             Modifier.weight(1f),
@@ -276,7 +259,7 @@ fun TaskScreen(start: PersonalTask, reminder: NewsReminder?, ui: UiState, modifi
                             h.source?.let { name ->
                                 val link = h.sourceLink
                                 if (link == null) Muted(name, small = true)
-                                else TextButton(onClick = { openLink(context, link) }) { Text(name) }
+                                else LinkButton({ openLink(context, link) }) { Text(name) }
                             }
                         }
                     }
@@ -345,8 +328,8 @@ fun TaskScreen(start: PersonalTask, reminder: NewsReminder?, ui: UiState, modifi
                             .heightIn(min = 56.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Checkbox(task.done, null)
-                        Text("Đã xong", Modifier.padding(start = 10.dp))
+                        Box(Modifier.clearAndSetSemantics {}) { TickCircle("", null, task.done, onToggle = null) }
+                        Text("Đã xong", Modifier.padding(start = 14.dp))
                     }
                     GroupRow(
                         "Xoá việc",
@@ -410,7 +393,7 @@ fun AlertsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
                 sub?.let { Muted(it) }
             }
             Spacer(Modifier.width(12.dp))
-            Switch(checked = has(flag), onCheckedChange = null)
+            Lever(has(flag))
         }
     }
 
@@ -419,19 +402,13 @@ fun AlertsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
         val need = if (exam) listOf("Enabled", "Exams", "DueExam") else listOf("Enabled", "Deadline", "DueTask")
         val hours = if (exam) s.examHours else s.taskHours
         SectionHeader(title, top = 8.dp)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy((-6).dp)) {
             for ((h, label) in if (exam) examHours else taskHours) {
                 val selected = s.flags.containsAll(need) && h in hours
-                FilterChip(
-                    selected = selected,
-                    onClick = {
-                        val (flags, next) = pickAhead(s.flags, hours, need, h)
-                        save(if (exam) s.copy(flags = flags, examHours = next) else s.copy(flags = flags, taskHours = next))
-                    },
-                    label = { Text(label) },
-                    colors = lumusFilterChipColors(),
-                    border = lumusFilterChipBorder(selected),
-                )
+                LeanChip(label, selected) {
+                    val (flags, next) = pickAhead(s.flags, hours, need, h)
+                    save(if (exam) s.copy(flags = flags, examHours = next) else s.copy(flags = flags, taskHours = next))
+                }
             }
         }
     }
@@ -505,7 +482,6 @@ fun AlertsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
                         label = "Từ khoá ưu tiên",
                         supportingText = "Luôn báo tin có từ khoá. Ngăn cách bằng dấu phẩy.",
                         placeholder = "Học bổng, TOEIC, đăng ký học phần",
-                        nested = true,
                     )
                 }
             }
@@ -527,16 +503,9 @@ fun AlertsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
             Group {
                 Column(Modifier.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Muted("Chế độ tiết kiệm pin có thể làm chậm cập nhật.")
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy((-6).dp)) {
                         for (m in remember { syncChoices() }) {
-                            val selected = s.syncMinutes == m
-                            FilterChip(
-                                selected = selected,
-                                onClick = { save(s.copy(syncMinutes = m)) },
-                                label = { Text("$m phút") },
-                                colors = lumusFilterChipColors(),
-                                border = lumusFilterChipBorder(selected),
-                            )
+                            LeanChip("$m phút", s.syncMinutes == m) { save(s.copy(syncMinutes = m)) }
                         }
                     }
                 }

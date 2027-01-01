@@ -7,12 +7,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -300,14 +296,9 @@ fun SyncSettingsSection(ui: UiState, model: LumusModel, preferences: @Composable
                                     site.signedIn -> LButton("Đăng xuất", { model.signOut(site) }, kind = Kind.Quiet)
                                     site.enabled -> LButton("Đăng nhập", { sheetView = null; model.startLogin(site) }, kind = Kind.Tint)
                                 }
-                                Switch(
-                                    checked = site.enabled,
-                                    onCheckedChange = { model.setSiteEnabled(site, it) },
-                                    enabled = !connecting,
-                                    modifier = Modifier.semantics {
-                                        contentDescription = "Đồng bộ Courses ${site.name}"
-                                    },
-                                )
+                                Lever(site.enabled, Modifier.padding(end = 8.dp).semantics { contentDescription = "Đồng bộ Courses ${site.name}" }, enabled = !connecting) {
+                                    model.setSiteEnabled(site, it)
+                                }
                             }
                         }
                     }
@@ -378,16 +369,9 @@ fun SyncSettingsSection(ui: UiState, model: LumusModel, preferences: @Composable
         }
     }
 
-    if (classroomConfirmDisconnect) AlertDialog(
-        onDismissRequest = { classroomConfirmDisconnect = false },
-        title = { Text("Ngắt kết nối Classroom?") },
-        text = { Text("Xoá lớp, bài tập, lựa chọn và nhắc hạn Classroom trên máy này. Courses và Google Calendar vẫn giữ nguyên.") },
-        confirmButton = {
-            TextButton({
-                classroomConfirmDisconnect = false
-                model.disconnectClassroom()
-            }) { Text("Ngắt kết nối") }
-        },
-        dismissButton = { TextButton({ classroomConfirmDisconnect = false }) { Text("Huỷ") } },
-    )
+    if (classroomConfirmDisconnect) AskFirst(
+        "Ngắt kết nối Classroom?",
+        "Xoá lớp, bài tập, lựa chọn và nhắc hạn Classroom trên máy này. Courses và Google Calendar vẫn giữ nguyên.",
+        "Ngắt kết nối", { classroomConfirmDisconnect = false },
+    ) { model.disconnectClassroom() }
 }

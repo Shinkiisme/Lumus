@@ -1,8 +1,7 @@
 package io.lumus.android
 
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -11,10 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -22,7 +18,6 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,7 +47,7 @@ fun FlatHeading(text: String, action: String? = null, onAction: () -> Unit = {})
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(text, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-        if (action != null) TextButton(onAction) { Text(action) }
+        if (action != null) LinkButton(onAction) { Text(action) }
     }
 }
 
@@ -61,7 +56,7 @@ fun FlatHeading(text: String, action: String? = null, onAction: () -> Unit = {})
 fun FilterChips(chips: List<String>, remove: (String) -> Unit) {
     FlowRow(Modifier.fillMaxWidth().padding(horizontal = Edge - 8.dp)) {
         for (chip in chips) Row(
-            Modifier.clip(CircleShape).clickable(role = Role.Button, onClickLabel = "Bỏ lọc") { remove(chip) }.heightIn(min = 48.dp).padding(horizontal = 8.dp),
+            Modifier.clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClickLabel = "Bỏ lọc") { remove(chip) }.heightIn(min = 48.dp).padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(chip, color = lumus.blue)
@@ -78,7 +73,7 @@ class MenuAction(val label: String, val iconName: String, val run: () -> Unit)
 fun OverflowMenu(actions: List<MenuAction>, label: String = "Tuỳ chọn") {
     var open by remember { mutableStateOf(false) }
     Box {
-        IconButton({ open = true }) {
+        IconTap({ open = true }) {
             Icon(icon("more"), label, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         ActionMenu(actions, open) { open = false }
@@ -87,12 +82,8 @@ fun OverflowMenu(actions: List<MenuAction>, label: String = "Tuỳ chọn") {
 
 @Composable
 private fun ActionMenu(actions: List<MenuAction>, open: Boolean, dismiss: () -> Unit) {
-    DropdownMenu(open, dismiss) {
-        for (action in actions) DropdownMenuItem(
-            text = { Text(action.label) },
-            leadingIcon = { Icon(icon(action.iconName), null, Modifier.size(20.dp)) },
-            onClick = { dismiss(); action.run() },
-        )
+    LumusMenu(open, dismiss) {
+        for (action in actions) MenuLine(action.label, action.iconName) { dismiss(); action.run() }
     }
 }
 

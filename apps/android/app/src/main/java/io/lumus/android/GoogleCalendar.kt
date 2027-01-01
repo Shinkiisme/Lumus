@@ -1,9 +1,6 @@
 package io.lumus.android
 
 import android.content.Context
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.IntentSenderRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.*
@@ -12,7 +9,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
-import com.google.android.gms.auth.api.identity.AuthorizationResult
 import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.common.api.Scope
 import com.google.android.gms.tasks.Tasks
@@ -167,17 +163,7 @@ internal fun LazyListScope.googleCalendarSyncItems(
                     onClick = if (ui.googleBusy) null else ({ model.google("kind:$key") }),
                     switchState = selected,
                     trailing = {
-                        val colors = MaterialTheme.colorScheme
-                        Switch(
-                            checked = selected, onCheckedChange = null, enabled = !ui.googleBusy,
-                            colors = SwitchDefaults.colors(
-                                checkedTrackColor = colors.primary,
-                                checkedThumbColor = colors.onPrimary,
-                                uncheckedTrackColor = colors.surface,
-                                uncheckedThumbColor = colors.onSurfaceVariant,
-                                uncheckedBorderColor = colors.onSurfaceVariant,
-                            ),
-                        )
+                        Lever(selected, enabled = !ui.googleBusy)
                     },
                 )
             }
@@ -222,38 +208,33 @@ fun GoogleEditor(model: LumusModel, date: LocalDate, event: GoogleEvent?, close:
             close()
         }.onFailure { error = true }
     }
-    AlertDialog(
-        onDismissRequest = close,
-        containerColor = MaterialTheme.colorScheme.surface,
-        title = { Text(if (deleting) "Xoá sự kiện?" else if (event?.series == true) "Sửa lần này" else "Sự kiện Lumus") },
-        text = {
-            FadingColumn(
-                color = MaterialTheme.colorScheme.surface,
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (deleting) Text(title) else {
-                    LumusTextField(title, { title = it; error = false }, Modifier.fillMaxWidth(), label = "Tên sự kiện", placeholder = "Nhập tên sự kiện", singleLine = true, nested = true)
-                    DigitField(start, { start = dateTimeText(it); error = false }, 12, ::dateTimeText, Modifier.fillMaxWidth(), label = "Bắt đầu", placeholder = "dd/mm/yyyy hh:mm", nested = true)
-                    DigitField(end, { end = dateTimeText(it); error = false }, 12, ::dateTimeText, Modifier.fillMaxWidth(), label = "Kết thúc", placeholder = "dd/mm/yyyy hh:mm", nested = true)
-                    Muted("dd/mm/yyyy hh:mm. Bỏ giờ cho sự kiện cả ngày, ngày kết thúc không tính.")
-                    LumusTextField(location, { location = it; error = false }, Modifier.fillMaxWidth(), label = "Địa điểm", placeholder = "Không bắt buộc", singleLine = true, nested = true)
-                    if (error) Text("Kiểm tra tên và thời gian từ hôm qua đến 35 ngày tới.", color = MaterialTheme.colorScheme.error)
-                    if (event != null) {
-                        if (event.link.isNotEmpty()) TextButton({ openLink(context, event.link) }) { Text(if (event.series) "Sửa cả chuỗi trên Google" else "Mở trên Google") }
-                        TextButton({ deleting = true }) {
-                            Text(if (event.series) "Xoá lần này" else "Xoá sự kiện", color = MaterialTheme.colorScheme.error)
-                        }
+    LumusDialog(
+        close, if (deleting) "Xoá sự kiện?" else if (event?.series == true) "Sửa lần này" else "Sự kiện Lumus",
+        actions = { part ->
+            Pill("Huỷ", close, part, height = 50.dp)
+            Pill(if (deleting) "Xoá" else "Lưu", ::save, part, primary = true, height = 50.dp, danger = deleting)
+        },
+    ) {
+        FadingColumn(
+            color = MaterialTheme.colorScheme.surface,
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (deleting) Text(title) else {
+                LumusTextField(title, { title = it; error = false }, Modifier.fillMaxWidth(), label = "Tên sự kiện", placeholder = "Nhập tên sự kiện", singleLine = true)
+                DigitField(start, { start = dateTimeText(it); error = false }, 12, ::dateTimeText, Modifier.fillMaxWidth(), label = "Bắt đầu", placeholder = "dd/mm/yyyy hh:mm")
+                DigitField(end, { end = dateTimeText(it); error = false }, 12, ::dateTimeText, Modifier.fillMaxWidth(), label = "Kết thúc", placeholder = "dd/mm/yyyy hh:mm")
+                Muted("dd/mm/yyyy hh:mm. Bỏ giờ cho sự kiện cả ngày, ngày kết thúc không tính.")
+                LumusTextField(location, { location = it; error = false }, Modifier.fillMaxWidth(), label = "Địa điểm", placeholder = "Không bắt buộc", singleLine = true)
+                if (error) Text("Kiểm tra tên và thời gian từ hôm qua đến 35 ngày tới.", color = MaterialTheme.colorScheme.error)
+                if (event != null) {
+                    if (event.link.isNotEmpty()) LinkButton({ openLink(context, event.link) }) { Text(if (event.series) "Sửa cả chuỗi trên Google" else "Mở trên Google") }
+                    LinkButton({ deleting = true }) {
+                        Text(if (event.series) "Xoá lần này" else "Xoá sự kiện", color = MaterialTheme.colorScheme.error)
                     }
                 }
             }
-        },
-        confirmButton = {
-            TextButton({ save() }) {
-                Text(if (deleting) "Xoá" else "Lưu", color = if (deleting) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
-            }
-        },
-        dismissButton = { TextButton(close) { Text("Huỷ") } },
-    )
+        }
+    }
 }
 private val fmtDate = DateTimeFormatter.ofPattern("dd/MM/uuuu").withResolverStyle(java.time.format.ResolverStyle.STRICT)

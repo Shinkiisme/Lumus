@@ -9,7 +9,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -84,7 +83,7 @@ fun calendarNote(events: List<CalendarItem>): String {
 }
 
 @Composable
-fun CalendarGrid(days: List<LocalDate>, selected: LocalDate, events: Map<LocalDate, List<CalendarItem>>, choose: (LocalDate) -> Unit) =
+fun CalendarGrid(days: List<LocalDate>, selected: LocalDate?, events: Map<LocalDate, List<CalendarItem>>, month: LocalDate, choose: (LocalDate) -> Unit) =
     CappedFontScale(1.3f) {
         val colors = MaterialTheme.colorScheme
         val today = LocalDate.now()
@@ -99,21 +98,22 @@ fun CalendarGrid(days: List<LocalDate>, selected: LocalDate, events: Map<LocalDa
                     val on = date == selected
                     val entries = events[date].orEmpty()
                     val types = entries.map { if (it.lesson?.off == true) "Nghỉ học" else it.kind.label }.distinct()
-                    val outOfMonth = days.size > 7 && date.month != selected.month
+                    val outOfMonth = days.size > 7 && date.month != month.month
                     val isToday = date == today
                     val note = calendarNote(entries)
                     Column(
                         Modifier.weight(1f).heightIn(min = 48.dp).clip(MaterialTheme.shapes.medium)
-                            .background(if (on) colors.primaryContainer else Color.Transparent)
                             .selectable(on, onClick = { choose(date) })
                             .semantics { contentDescription = calendarDayDescription(date, entries.size, types, isToday) },
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                     ) {
-                        Text(
-                            date.dayOfMonth.toString(),
-                            color = if (isToday || on) colors.primary else if (outOfMonth) colors.onSurfaceVariant else colors.onSurface,
-                            style = if (isToday) MaterialTheme.typography.labelLarge else MaterialTheme.typography.bodyMedium,
-                        )
+                        Box(Modifier.size(46.dp, 28.dp).then(if (on) Modifier.background(lumus.blue, Lean(8.dp)) else Modifier), contentAlignment = Alignment.Center) {
+                            Text(
+                                date.dayOfMonth.toString(),
+                                color = if (on) lumus.onBlue else if (isToday) colors.primary else if (outOfMonth) colors.onSurfaceVariant else colors.onSurface,
+                                style = if (isToday || on) MaterialTheme.typography.labelLarge else MaterialTheme.typography.bodyMedium,
+                            )
+                        }
                         Text(
                             note.ifEmpty { " " },
                             fontWeight = if (note == "Thi") androidx.compose.ui.text.font.FontWeight.SemiBold else null,

@@ -6,8 +6,10 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -16,7 +18,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
@@ -24,7 +25,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -37,28 +37,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.plus
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.SelectableChipColors
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -78,7 +68,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -200,7 +189,7 @@ fun SectionHeader(text: String, action: String? = null, top: Dp = 20.dp, onActio
     ) {
         Text(text, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
         if (action != null) {
-            TextButton(onClick = onAction, contentPadding = PaddingValues(horizontal = 8.dp)) { Text(action) }
+            LinkButton(onAction, contentPadding = PaddingValues(horizontal = 8.dp)) { Text(action) }
         }
     }
 }
@@ -249,7 +238,7 @@ fun GroupRow(
                 },
             )
             .heightIn(min = 56.dp)
-            .padding(start = RowPad, end = if (trailing != null) 4.dp else RowPad, top = 10.dp, bottom = 10.dp),
+            .padding(start = RowPad, end = if (trailing != null && switchState == null) 4.dp else RowPad, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (leading != null) {
@@ -272,15 +261,9 @@ fun GroupRow(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ChoiceSheet(title: String, dismiss: () -> Unit, content: LazyListScope.() -> Unit) {
-    ModalBottomSheet(
-        onDismissRequest = dismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surface,
-    ) {
-        Text(title, Modifier.padding(horizontal = Gutter), style = MaterialTheme.typography.titleLarge)
-        FadingList(color = MaterialTheme.colorScheme.surface, content = content)
-    }
+fun ChoiceSheet(title: String, dismiss: () -> Unit, content: LazyListScope.() -> Unit) = LumusSheet(dismiss) {
+    Text(title, Modifier.padding(horizontal = Gutter), style = MaterialTheme.typography.titleLarge)
+    FadingList(color = MaterialTheme.colorScheme.surface, content = content)
 }
 
 @Composable
@@ -309,12 +292,12 @@ fun ChoiceRow(text: String, selected: Boolean, note: String? = null, count: Stri
             Text(text, color = ink)
             if (note != null) Muted(note, small = true)
         }
-        if (selected) Icon(icon("done"), null, Modifier.size(20.dp), tint = colors.primary)
+        if (selected) TickBox(true)
         if (count != null) Muted(count)
     }
 }
 
-/** The desktop's segmented switch: a hover-grey track with a sliding surface pill. */
+/** The desktop's segmented switch: a grey track with a leaning bar that slides. */
 @Composable
 fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
@@ -324,7 +307,7 @@ fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, mod
         selectedIndex = selected.coerceIn(0, (options.size - 1).coerceAtLeast(0)),
         itemCount = options.size,
         pillColor = lumus.nang,
-        modifier = modifier.fillMaxWidth().clip(CircleShape).background(lumus.soft).padding(4.dp),
+        modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(lumus.soft).padding(4.dp),
     ) { slot ->
         options.forEachIndexed { i, label ->
             val on = i == selected
@@ -339,7 +322,6 @@ fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, mod
                     .weight(if (options.size > 2) (label.length + 4).toFloat() else 1f)
                     .heightIn(min = 40.dp)
                     .pressScale(interaction, 0.97f)
-                    .clip(CircleShape)
                     .selectable(
                         selected = on,
                         interactionSource = interaction,
@@ -350,7 +332,7 @@ fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, mod
                             onSelect(i)
                         },
                     )
-                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -366,89 +348,50 @@ fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, mod
     }
 }
 
+/** One box for every field: the name small above the value, as on a course block. It turns pale blue while it is typed in. */
 @Composable
-private fun LumusFieldBox(
+internal fun FieldBox(
     label: String?,
-    placeholder: String?,
-    supportingText: String?,
-    isEmpty: Boolean,
-    isError: Boolean,
-    enabled: Boolean,
-    singleLine: Boolean,
-    minLines: Int,
-    maxLines: Int,
-    nested: Boolean,
-    modifier: Modifier,
-    field: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    focused: Boolean = false,
+    isError: Boolean = false,
+    enabled: Boolean = true,
+    supportingText: String? = null,
     trailing: (@Composable () -> Unit)? = null,
+    field: @Composable () -> Unit,
 ) {
-    val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(14.dp)
-    val fill = when {
-        !enabled -> lumus.soft.copy(alpha = if (lumus.dark) 0.55f else 0.72f)
-        isError -> lumus.warn.copy(alpha = .10f)
-        nested -> lumus.soft
-        else -> lumus.sheet
-    }
-    // Keep the edge identical across idle and focused states so tapping never draws a focus ring.
-    val borderColor = when {
-        isError -> colors.error.copy(alpha = 0.75f)
-        nested -> lumus.line.copy(alpha = if (lumus.dark) 0.7f else 0.55f)
-        else -> lumus.line.copy(alpha = if (lumus.dark) 0.9f else 0.85f)
-    }
-    val placeholderColor = when {
-        lumus.dark -> lumus.ink2.copy(alpha = 0.78f)
-        else -> lumus.ink2
-    }
-    val compact = singleLine && minLines <= 1
-    Column(Modifier.fillMaxWidth()) {
-        if (label != null) {
-            Text(
-                label,
-                style = MaterialTheme.typography.labelLarge,
-                color = when {
-                    isError -> colors.error
-                    !enabled -> lumus.ink2
-                    else -> lumus.ink2
-                },
-                modifier = Modifier.padding(bottom = 6.dp),
-            )
-        }
+    val fill by animateColorAsState(
+        if (isError) lumus.warn.copy(alpha = .10f).compositeOver(lumus.sheet) else if (focused) lumus.blues else lumus.soft,
+        tween(fadeDuration(Motion.FastMs, LocalReducedMotion.current)), label = "field",
+    )
+    Column(modifier.fillMaxWidth()) {
         // No click handler here: it would swallow the tap that places the caret in the text.
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = if (compact) 48.dp else 0.dp)
-                .clip(shape)
-                .background(fill)
-                .border(1.dp, borderColor, shape),
-            contentAlignment = Alignment.CenterEnd,
+        Row(
+            Modifier.fillMaxWidth().alpha(if (enabled) 1f else .6f).clip(FieldShape).background(fill)
+                .heightIn(min = if (label == null) 50.dp else 60.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.fillMaxWidth().padding(start = 14.dp, end = if (trailing == null) 14.dp else 48.dp)
-                .padding(vertical = if (compact) 12.dp else 13.dp)) {
-                if (isEmpty && !placeholder.isNullOrEmpty()) {
-                    Text(
-                        placeholder,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = placeholderColor,
-                        maxLines = if (singleLine) 1 else maxLines,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+            Column(Modifier.weight(1f).padding(start = 16.dp, end = if (trailing == null) 16.dp else 4.dp, top = 9.dp, bottom = 9.dp)) {
+                if (label != null) Text(
+                    label, Modifier.padding(bottom = 1.dp), style = lumusStyle(12.5f, 1.4f, -.004f, FontWeight.Medium),
+                    color = if (isError) lumus.warn else if (focused) lumus.blue else lumus.ink2,
+                )
                 field()
             }
             trailing?.invoke()
         }
-        if (!supportingText.isNullOrBlank()) {
-            Text(
-                supportingText,
-                style = MaterialTheme.typography.bodySmall,
-                color = if (isError) colors.error else lumus.ink2,
-                modifier = Modifier.padding(top = 5.dp),
-            )
-        }
+        if (!supportingText.isNullOrBlank()) Text(
+            supportingText, Modifier.padding(start = 16.dp, top = 5.dp),
+            style = MaterialTheme.typography.bodySmall, color = if (isError) lumus.warn else lumus.ink2,
+        )
     }
 }
+
+internal val FieldShape = RoundedCornerShape(16.dp)
+
+/** What a field holds, a little heavier than its name. */
+@Composable
+internal fun fieldStyle() = lumusStyle(16.5f, 1.4f, -.014f, FontWeight.Medium)
 
 @Composable
 fun LumusTextField(
@@ -463,13 +406,14 @@ fun LumusTextField(
     singleLine: Boolean = false,
     minLines: Int = 1,
     maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
-    nested: Boolean = false,
     visualTransformation: VisualTransformation = VisualTransformation.None,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
+    val touch = remember { MutableInteractionSource() }
+    val focused by touch.collectIsFocusedAsState()
     val resolvedMin = if (singleLine) 1 else minLines
     val resolvedMax = if (singleLine) 1 else maxLines
     BasicTextField(
@@ -480,29 +424,22 @@ fun LumusTextField(
         singleLine = singleLine,
         minLines = resolvedMin,
         maxLines = resolvedMax,
-        textStyle = MaterialTheme.typography.bodyLarge.copy(
-            color = if (enabled) colors.onSurface else lumus.ink2,
-        ),
+        textStyle = fieldStyle().copy(color = lumus.ink),
+        interactionSource = touch,
         cursorBrush = SolidColor(colors.primary),
         visualTransformation = visualTransformation,
         keyboardOptions = keyboardOptions,
         keyboardActions = keyboardActions,
         decorationBox = { field ->
-            LumusFieldBox(
-                label = label,
-                placeholder = placeholder,
-                supportingText = supportingText,
-                isEmpty = value.isEmpty(),
-                isError = isError,
-                enabled = enabled,
-                singleLine = singleLine,
-                minLines = resolvedMin,
-                maxLines = resolvedMax,
-                nested = nested,
-                modifier = Modifier.fillMaxWidth(),
-                field = field,
-                trailing = trailing,
-            )
+            FieldBox(label, Modifier, focused, isError, enabled, supportingText, trailing) {
+                Box {
+                    if (value.isEmpty() && !placeholder.isNullOrEmpty()) Text(
+                        placeholder, style = MaterialTheme.typography.bodyLarge, color = lumus.ink2,
+                        maxLines = resolvedMax, overflow = TextOverflow.Ellipsis,
+                    )
+                    field()
+                }
+            }
         },
     )
 }
@@ -520,13 +457,14 @@ fun LumusTextField(
     singleLine: Boolean = false,
     minLines: Int = 1,
     maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
-    nested: Boolean = false,
     visualTransformation: VisualTransformation = VisualTransformation.None,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
+    val touch = remember { MutableInteractionSource() }
+    val focused by touch.collectIsFocusedAsState()
     val resolvedMin = if (singleLine) 1 else minLines
     val resolvedMax = if (singleLine) 1 else maxLines
     BasicTextField(
@@ -537,29 +475,22 @@ fun LumusTextField(
         singleLine = singleLine,
         minLines = resolvedMin,
         maxLines = resolvedMax,
-        textStyle = MaterialTheme.typography.bodyLarge.copy(
-            color = if (enabled) colors.onSurface else lumus.ink2,
-        ),
+        textStyle = fieldStyle().copy(color = lumus.ink),
+        interactionSource = touch,
         cursorBrush = SolidColor(colors.primary),
         visualTransformation = visualTransformation,
         keyboardOptions = keyboardOptions,
         keyboardActions = keyboardActions,
         decorationBox = { field ->
-            LumusFieldBox(
-                label = label,
-                placeholder = placeholder,
-                supportingText = supportingText,
-                isEmpty = value.text.isEmpty(),
-                isError = isError,
-                enabled = enabled,
-                singleLine = singleLine,
-                minLines = resolvedMin,
-                maxLines = resolvedMax,
-                nested = nested,
-                modifier = Modifier.fillMaxWidth(),
-                field = field,
-                trailing = trailing,
-            )
+            FieldBox(label, Modifier, focused, isError, enabled, supportingText, trailing) {
+                Box {
+                    if (value.text.isEmpty() && !placeholder.isNullOrEmpty()) Text(
+                        placeholder, style = MaterialTheme.typography.bodyLarge, color = lumus.ink2,
+                        maxLines = resolvedMax, overflow = TextOverflow.Ellipsis,
+                    )
+                    field()
+                }
+            }
         },
     )
 }
@@ -570,8 +501,6 @@ fun SearchField(ui: UiState, value: String, onChange: (String) -> Unit, placehol
     val colors = MaterialTheme.colorScheme
     val focus = LocalFocusManager.current
     val requester = remember { FocusRequester() }
-    val borderColor = lumus.line.copy(alpha = if (lumus.dark) 0.9f else 0.85f)
-    val placeholderColor = if (lumus.dark) lumus.ink2.copy(alpha = 0.78f) else lumus.ink2
     LaunchedEffect(autoFocus) {
         if (autoFocus) requester.requestFocus()
     }
@@ -586,23 +515,20 @@ fun SearchField(ui: UiState, value: String, onChange: (String) -> Unit, placehol
         keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
         decorationBox = { field ->
             Row(
-                Modifier.fillMaxWidth().heightIn(min = 50.dp).clip(CircleShape)
-                    .background(colors.surface)
-                    .border(1.dp, borderColor, CircleShape)
-                    .padding(start = 14.dp),
+                Modifier.fillMaxWidth().heightIn(min = 50.dp).clip(FieldShape).background(lumus.soft).padding(start = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(icon("search"), null, Modifier.size(20.dp), tint = colors.onSurfaceVariant)
                 Spacer(Modifier.width(10.dp))
                 Box(Modifier.weight(1f).padding(vertical = 8.dp)) {
                     if (value.isEmpty()) Text(if (voice?.listening == true) "Đang nghe…" else placeholder,
-                        color = placeholderColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        color = lumus.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     field()
                 }
                 if (voice != null && (voice.listening || value.isEmpty())) {
                     voice.button()
                 } else if (value.isNotEmpty()) {
-                    IconButton(onClick = { voice?.cancel(); onChange("") }) {
+                    IconTap({ voice?.cancel(); onChange("") }) {
                         Icon(icon("close"), "Xoá tìm kiếm", Modifier.size(18.dp), tint = colors.onSurfaceVariant)
                     }
                 } else {
@@ -612,28 +538,6 @@ fun SearchField(ui: UiState, value: String, onChange: (String) -> Unit, placehol
         },
     )
 }
-
-@Composable
-fun lumusFilterChipColors(): SelectableChipColors {
-    val colors = MaterialTheme.colorScheme
-    return FilterChipDefaults.filterChipColors(
-        containerColor = Color.Transparent,
-        labelColor = colors.onSurfaceVariant,
-        selectedContainerColor = colors.primaryContainer,
-        selectedLabelColor = colors.primary,
-        selectedLeadingIconColor = colors.primary,
-    )
-}
-
-@Composable
-fun lumusFilterChipBorder(selected: Boolean): BorderStroke = FilterChipDefaults.filterChipBorder(
-    enabled = true,
-    selected = selected,
-    borderColor = MaterialTheme.colorScheme.outlineVariant,
-    selectedBorderColor = Color.Transparent,
-    borderWidth = 1.dp,
-    selectedBorderWidth = 0.dp,
-)
 
 enum class Kind { Primary, Tint, Quiet, Muted, Danger }
 
@@ -649,41 +553,30 @@ fun LButton(
     leading: ImageVector? = null,
     enabled: Boolean = true,
 ) {
-    val colors = MaterialTheme.colorScheme
     val primary = kind == Kind.Primary
-    val fill = when (kind) {
-        Kind.Primary -> colors.primary
-        Kind.Tint -> lumus.soft
-        else -> Color.Transparent
-    }
-    val ink = when (kind) {
-        Kind.Primary -> colors.onPrimary
-        Kind.Danger -> colors.error
-        Kind.Tint -> lumus.ink
-        Kind.Muted -> lumus.ink2
-        else -> colors.primary
-    }
-    val interaction = remember { MutableInteractionSource() }
-    Button(
-        onClick,
-        modifier.heightIn(min = if (primary) 54.dp else 48.dp).pressScale(interaction, 0.98f),
-        enabled,
-        shape = CircleShape,
-        colors = ButtonDefaults.buttonColors(containerColor = fill, contentColor = ink),
-        contentPadding = PaddingValues(horizontal = if (primary) 16.dp else TextPad, vertical = 8.dp),
-        interactionSource = interaction,
-    ) {
-        if (leading != null) {
-            Icon(leading, null, Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
-        }
-        Text(text, style = when {
+    ActionBlock(
+        text, onClick, modifier,
+        fill = when (kind) {
+            Kind.Primary -> lumus.blue
+            Kind.Tint -> lumus.soft
+            else -> Color.Transparent
+        },
+        ink = when (kind) {
+            Kind.Primary -> lumus.onBlue
+            Kind.Danger -> lumus.warn
+            Kind.Tint -> lumus.ink
+            Kind.Muted -> lumus.ink2
+            Kind.Quiet -> lumus.blue
+        },
+        height = if (primary) 54.dp else 48.dp,
+        style = when {
             primary -> lumusStyle(16.5f, 1.4f, -.012f, FontWeight.SemiBold)
             kind == Kind.Muted -> MaterialTheme.typography.bodySmall
             else -> MaterialTheme.typography.labelLarge
         },
-            textAlign = TextAlign.Center)
-    }
+        side = if (primary || kind == Kind.Tint) 18.dp else TextPad,
+        main = primary, leading = leading, enabled = enabled,
+    )
 }
 
 /** What an empty list says. */

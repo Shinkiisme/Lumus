@@ -1,6 +1,6 @@
 package io.lumus.android
 
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.clickable
@@ -22,15 +22,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,11 +37,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
@@ -116,7 +108,7 @@ fun DeadlinesTab(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(BY_COURSE, Modifier.weight(1f))
-                Switch(grouped, null)
+                Lever(grouped)
             }
         }
     }
@@ -125,7 +117,9 @@ fun DeadlinesTab(
     fun Line(d: Deadline, time: String, modifier: Modifier) =
         DueLine(d, ui, model, palette, now, modifier, time, course = !grouped)
 
-    PullToRefreshBox(isRefreshing = ui.loading || ui.classroomBusy, onRefresh = { model.refresh() }, modifier = modifier) {
+    // Room for Đóm to stand on the line without covering what is above it.
+    val perch = nearest != null && late.isEmpty() && LocalDom.current != null
+    Refreshable(isRefreshing = ui.loading || ui.classroomBusy, onRefresh = { model.refresh() }, modifier = modifier) {
         LazyColumn(Modifier.fillMaxSize().page(), list, PaddingValues(bottom = AskRoom)) {
             item(key = "header") {
                 header { HeaderAction("filter", "Lọc", dot = status != null || grouped) { filtering = true } }
@@ -135,7 +129,7 @@ fun DeadlinesTab(
             if (chips.isNotEmpty()) item(key = "chips") {
                 FlowRow(Modifier.fillMaxWidth().padding(horizontal = Edge - 8.dp)) {
                     for (chip in chips) Row(
-                        Modifier.clip(CircleShape).clickable(onClickLabel = "Bỏ lọc") { if (chip == BY_COURSE) group(false) else pick(null) }
+                        Modifier.clip(RoundedCornerShape(14.dp)).clickable(onClickLabel = "Bỏ lọc") { if (chip == BY_COURSE) group(false) else pick(null) }
                             .heightIn(min = 48.dp).padding(horizontal = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -146,12 +140,11 @@ fun DeadlinesTab(
                 }
             }
             item(key = "head-space") {
-                val perch = nearest != null && late.isEmpty() && LocalDom.current != null
                 Spacer(Modifier.height(if (perch) 38.dp else 20.dp))
             }
 
             if (pendingSignInSites(ui.sites).isNotEmpty() && !empty) item(key = "sign-in") {
-                Column(Modifier.padding(horizontal = Edge).padding(bottom = 12.dp)) { SignInLines(ui, model) }
+                Column(Modifier.padding(horizontal = Edge).padding(bottom = if (perch) 38.dp else 12.dp)) { SignInLines(ui, model) }
             }
             val problems = listOfNotNull(
                 ui.classroom.error.ifBlank { null },

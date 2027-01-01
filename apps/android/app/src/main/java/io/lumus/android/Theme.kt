@@ -1,6 +1,9 @@
 package io.lumus.android
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
@@ -170,6 +173,9 @@ enum class TextScale(val label: String, val detail: String, val factor: Float) {
 fun scaledFontScale(systemFontScale: Float, scale: TextScale): Float =
     (systemFontScale * scale.factor).coerceIn(0.75f, 2.5f)
 
+private val touch = Pencil()
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LumusTheme(night: Boolean, textScale: TextScale = TextScale.Normal, content: @Composable () -> Unit) {
     val density = LocalDensity.current
@@ -178,6 +184,8 @@ fun LumusTheme(night: Boolean, textScale: TextScale = TextScale.Normal, content:
         LocalReducedMotion provides rememberReducedMotion(),
         LocalDensity provides Density(density.density, scaledFontScale(density.fontScale, textScale)),
     ) {
-        MaterialTheme(colorScheme = if (night) dark else light, typography = type, shapes = shapes, content = content)
+        MaterialTheme(colorScheme = if (night) dark else light, typography = type, shapes = shapes) {
+            CompositionLocalProvider(LocalIndication provides touch, LocalRippleConfiguration provides null, content = content)
+        }
     }
 }

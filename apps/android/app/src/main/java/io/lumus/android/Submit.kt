@@ -26,20 +26,15 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -359,31 +354,11 @@ fun SubmitSheet(session: SubmitSession, model: LumusModel, sample: Boolean) {
         )
     }
 
-    ModalBottomSheet(
-        onDismissRequest = handleDismiss,
-        sheetState = state,
-        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false),
-        containerColor = MaterialTheme.colorScheme.surface,
-    ) {
+    LumusSheet(handleDismiss, state, ModalBottomSheetProperties(shouldDismissOnBackPress = false)) {
         BackHandler(enabled = true) { handleDismiss() }
         if (confirmDiscardState.value) {
-            AlertDialog(
-                onDismissRequest = { confirmDiscardState.value = false },
-                containerColor = MaterialTheme.colorScheme.surface,
-                title = { Text("Bỏ bài đang soạn?") },
-                text = { Text("Nội dung và tệp bạn vừa chỉnh sẽ không được giữ lại.") },
-                confirmButton = {
-                    TextButton({
-                        confirmDiscardState.value = false
-                        model.closeSubmit()
-                    }) {
-                        Text("Rời khỏi", color = MaterialTheme.colorScheme.error)
-                    }
-                },
-                dismissButton = {
-                    TextButton({ confirmDiscardState.value = false }) { Text("Ở lại") }
-                },
-            )
+            AskFirst("Bỏ bài đang soạn?", "Nội dung và tệp bạn vừa chỉnh sẽ không được giữ lại.", "Rời khỏi",
+                { confirmDiscardState.value = false }, stay = "Ở lại") { model.closeSubmit() }
         }
         FadingColumn(
             color = MaterialTheme.colorScheme.surface,
@@ -393,7 +368,7 @@ fun SubmitSheet(session: SubmitSession, model: LumusModel, sample: Boolean) {
             Muted(d.title)
             val outcome = (session.step as? SubmitStep.Done)?.outcome
             if ((info == null && session.error == null) || session.busy) {
-                LinearProgressIndicator(Modifier.fillMaxWidth())
+                Strokes(Modifier.fillMaxWidth())
             }
             when {
                 outcome != null -> {
@@ -413,7 +388,7 @@ fun SubmitSheet(session: SubmitSession, model: LumusModel, sample: Boolean) {
                     val url = info?.webUrl ?: d.page
                     if (info?.needsWebLogin == true) {
                         LButton("Đăng nhập phiên web Courses", { webLoginInfo = info }, Modifier.fillMaxWidth())
-                        if (url.isNotEmpty()) TextButton({ openLink(context, url) }, Modifier.fillMaxWidth()) { Text("Mở trên Courses") }
+                        if (url.isNotEmpty()) LinkButton({ openLink(context, url) }, Modifier.fillMaxWidth()) { Text("Mở trên Courses") }
                     } else if (info != null || session.error != null) {
                         if (url.isNotEmpty()) LButton("Mở trên Courses", { openLink(context, url) }, Modifier.fillMaxWidth(), leading = icon("open"))
                     }
@@ -499,13 +474,13 @@ private fun CoursesWebLoginDialog(siteKey: String, info: SubmitInfo, onDone: () 
                 TopAppBar(
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                     title = { Text("Phiên web Courses") },
-                    navigationIcon = { IconButton(onClick = onClose) { Icon(icon("close"), "Đóng") } },
+                    navigationIcon = { IconTap(onClose) { Icon(icon("close"), "Đóng") } },
                 )
             },
         ) { padding ->
             Column(Modifier.padding(padding).fillMaxSize()) {
                 if (verifying) {
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    Strokes(Modifier.fillMaxWidth())
                 }
                 if (blockedNav) {
                     Column(Modifier.padding(vertical = Gutter), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -694,7 +669,6 @@ private fun ComposeStep(
         placeholder = "Nhập nội dung bài nộp…",
         minLines = 4,
         enabled = !busy,
-        nested = true,
     )
     if (info.files.isNotEmpty() || picked.isNotEmpty()) {
         Group {
@@ -711,7 +685,7 @@ private fun ComposeStep(
                         overflow = TextOverflow.Ellipsis,
                         color = if (gone) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                     )
-                    TextButton({ onToggleRemove(name) }, enabled = !busy) { Text(if (gone) "Giữ lại" else "Bỏ tệp") }
+                    LinkButton({ onToggleRemove(name) }, enabled = !busy) { Text(if (gone) "Giữ lại" else "Bỏ tệp") }
                 }
             }
             picked.forEachIndexed { i, p ->
@@ -720,7 +694,7 @@ private fun ComposeStep(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text("${p.name} (mới)", Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    TextButton({ onRemovePicked(p) }, enabled = !busy) { Text("Bỏ") }
+                    LinkButton({ onRemovePicked(p) }, enabled = !busy) { Text("Bỏ") }
                 }
             }
         }
@@ -730,7 +704,7 @@ private fun ComposeStep(
     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     if (info.draftEnabled) LButton("Lưu nháp", { review(true) }, Modifier.fillMaxWidth(), kind = Kind.Tint, enabled = !busy)
     LButton("Nộp bài", { review(false) }, Modifier.fillMaxWidth(), enabled = !busy)
-    if (hasPage) TextButton(open, Modifier.fillMaxWidth()) { Text("Mở trên Courses") }
+    if (hasPage) LinkButton(open, Modifier.fillMaxWidth()) { Text("Mở trên Courses") }
 }
 
 @Composable
@@ -760,7 +734,7 @@ private fun FitNhomPicker(
                     .selectable(selected = selected, enabled = !busy, role = Role.RadioButton) { onKind(choice) },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                RadioButton(selected = selected, onClick = null, enabled = !busy)
+                TickBox(selected, enabled = !busy)
                 Text(label, Modifier.padding(start = 8.dp))
             }
         }
@@ -777,7 +751,7 @@ private fun FitNhomPicker(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(m.label, Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        TextButton({ onToggle(m.id) }, enabled = !busy) { Text("Bỏ") }
+                        LinkButton({ onToggle(m.id) }, enabled = !busy) { Text("Bỏ") }
                     }
                 }
             }
@@ -789,8 +763,7 @@ private fun FitNhomPicker(
             placeholder = "Gõ MSSV hoặc họ tên…",
             singleLine = true,
             enabled = !busy,
-            nested = true,
-        )
+            )
         val key = searchKey(query)
         val filtered = fit.options
             .mapIndexedNotNull { idx, m ->
@@ -910,7 +883,7 @@ private fun Confirm(label: String, checked: Boolean, enabled: Boolean = true, on
         Modifier.fillMaxWidth().rowBleed().heightIn(min = 48.dp).toggleable(checked, enabled = enabled, role = Role.Checkbox, onValueChange = onChange).padding(horizontal = RowPad),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Checkbox(checked, null, enabled = enabled)
+        TickBox(checked, enabled = enabled)
         Text(label, Modifier.padding(start = 8.dp))
     }
 }

@@ -82,7 +82,7 @@ internal class VoiceInput(val listening: Boolean, private val stop: () -> Unit, 
     fun cancel() = stop()
 
     val button: @Composable () -> Unit = {
-        IconButton(onClick = toggle) {
+        IconTap(toggle) {
             if (listening) StopIcon()
             else Icon(icon("mic"), "Nhập bằng giọng nói", Modifier.size(22.dp), tint = lumus.blue)
         }
@@ -159,35 +159,33 @@ internal fun rememberVoice(ui: UiState, active: Boolean, onDone: (String) -> Uni
     val settings = phase == VoicePhase.Settings
     val download = loading || phase == VoicePhase.Confirm || phase == VoicePhase.DownloadError
     if (download || settings || phase == VoicePhase.Error) {
-        AlertDialog(
-            onDismissRequest = ::cancel,
-            containerColor = MaterialTheme.colorScheme.surface,
-            title = { Text(if (download) "Tải bộ nghe tiếng Việt" else "Nhập bằng giọng nói") },
-            text = {
+        LumusDialog(
+            ::cancel, if (download) "Tải bộ nghe tiếng Việt" else "Nhập bằng giọng nói",
+            actions = { part ->
+                Pill(if (loading) "Huỷ" else "Để sau", ::cancel, part, height = 50.dp)
+                @Composable fun act(text: String, run: () -> Unit) = Pill(text, run, part, primary = true, height = 50.dp)
                 when (phase) {
-                    VoicePhase.Downloading -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Đã tải ${(progress * 100).toInt()}%")
-                        LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
-                    }
-                    VoicePhase.Settings -> Text("Trong Cài đặt, vào Quyền rồi cho phép Lumus dùng micro.")
-                    VoicePhase.Error, VoicePhase.DownloadError -> Text(error, color = MaterialTheme.colorScheme.error)
-                    else -> Text("Nặng 37 MB, chỉ tải một lần. Lumus nghe và chép chữ ngay trên máy, không gửi giọng nói đi đâu.")
-                }
-            },
-            confirmButton = {
-                when (phase) {
-                    VoicePhase.Settings -> LButton("Mở cài đặt", {
+                    VoicePhase.Settings -> act("Mở cài đặt") {
                         cancel()
                         context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
-                    })
-                    VoicePhase.Error -> LButton("Thử lại", ::request)
-                    VoicePhase.DownloadError -> LButton("Thử lại", { start(download = true) })
-                    VoicePhase.Confirm -> LButton("Tải", { start(download = true) })
+                    }
+                    VoicePhase.Error -> act("Thử lại", ::request)
+                    VoicePhase.DownloadError -> act("Thử lại") { start(download = true) }
+                    VoicePhase.Confirm -> act("Tải") { start(download = true) }
                     else -> Unit
                 }
             },
-            dismissButton = { LButton(if (loading) "Huỷ" else "Để sau", ::cancel, kind = Kind.Quiet) },
-        )
+        ) {
+            when (phase) {
+                VoicePhase.Downloading -> {
+                    Text("Đã tải ${(progress * 100).toInt()}%")
+                    Strokes(Modifier.fillMaxWidth().padding(top = 8.dp), progress)
+                }
+                VoicePhase.Settings -> Text("Trong Cài đặt, vào Quyền rồi cho phép Lumus dùng micro.")
+                VoicePhase.Error, VoicePhase.DownloadError -> Text(error, color = MaterialTheme.colorScheme.error)
+                else -> Text("Nặng 37 MB, chỉ tải một lần. Lumus nghe và chép chữ ngay trên máy, không gửi giọng nói đi đâu.")
+            }
+        }
     }
     val listening = phase == VoicePhase.Listening
     return VoiceInput(listening, ::cancel) { if (listening) phase = VoicePhase.Finishing else request() }

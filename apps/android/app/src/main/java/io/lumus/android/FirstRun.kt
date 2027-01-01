@@ -1,6 +1,7 @@
 package io.lumus.android
 
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -26,7 +27,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -134,7 +134,7 @@ fun WelcomeScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
             }
         }
         if (faculty == null) Text("Xem thử trước", Modifier.rowGround().padding(bottom = 8.dp)
-            .clip(CircleShape).clickable(role = Role.Button, onClick = model::startSample).padding(horizontal = RowPad).heightIn(min = 48.dp).wrapContentHeight(),
+            .clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClick = model::startSample).padding(horizontal = RowPad).heightIn(min = 48.dp).wrapContentHeight(),
             color = lumus.blue, style = lumusStyle(16f, 1.4f, -.01f, FontWeight.SemiBold))
     }
 }
@@ -206,7 +206,7 @@ fun ReminderOffer(ui: UiState, model: LumusModel, modifier: Modifier = Modifier)
         Text("Nhắc bạn trước hạn một ngày?", style = MaterialTheme.typography.titleMedium)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             LButton("Bật nhắc", { answer(); launcher.launch(Manifest.permission.POST_NOTIFICATIONS) }, kind = Kind.Tint)
-            TextButton({ answer() }, Modifier.padding(top = 2.dp)) { Text("Không") }
+            LinkButton({ answer() }) { Text("Không") }
         }
     }
 }
@@ -220,7 +220,7 @@ fun SampleBar(model: LumusModel) {
     ) {
         Text("Đang xem dữ liệu mẫu", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = lumus.ink2)
         Text(
-            "Thoát", Modifier.clip(CircleShape).clickable(role = Role.Button, onClick = model::exitSample)
+            "Thoát", Modifier.clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClick = model::exitSample)
                 .heightIn(min = 40.dp).wrapContentHeight().padding(horizontal = 10.dp),
             style = MaterialTheme.typography.titleSmall, color = lumus.blue,
         )
