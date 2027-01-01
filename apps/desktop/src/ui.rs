@@ -681,6 +681,9 @@ fn shot_window_size(preview: bool) -> Option<(f32, f32)> {
 }
 
 pub fn run(preview: bool, open: Option<String>) -> Result<()> {
+    if !preview {
+        week::login::ensure_running();
+    }
     if !preview && !platform::single_instance(open.as_deref())? {
         return Ok(());
     }
@@ -733,7 +736,7 @@ pub fn run(preview: bool, open: Option<String>) -> Result<()> {
                         }
                         let reminders = platform::maintain();
                         #[cfg(target_os = "macos")]
-                        week::login::refresh()?;
+                        let _ = week::login::refresh();
                         reminders.and(crate::prune_profiles())
                     },
                     Msg::Maintained,

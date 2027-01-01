@@ -207,7 +207,7 @@ fn run() -> Result<()> {
             }
             #[cfg(target_os = "linux")]
             platform::maintain()?;
-            ui::week::login::refresh()?;
+            let _ = ui::week::login::refresh();
             prune_profiles()
         }
         Some("--widget") => ui::week::run(env::args().nth(2).as_deref() == Some("--login")),
@@ -242,8 +242,10 @@ fn run() -> Result<()> {
         #[cfg(windows)]
         Some("--check-reminders") => platform::check_reminders("install"),
         #[cfg(windows)]
+        Some("--stop-widget") => ui::week::login::stop(),
+        #[cfg(windows)]
         Some("--register") => {
-            ui::week::login::refresh()?;
+            let _ = ui::week::login::refresh();
             platform::protocols(false)
         }
         #[cfg(windows)]

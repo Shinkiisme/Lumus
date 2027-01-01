@@ -111,6 +111,11 @@ pub(crate) fn disable() -> Result<()> {
             .and_then(|k| k.remove_value(VALUE))
             .map_err(|_| ERROR)?;
     }
+    stop()
+}
+
+// The installer must release the program file without changing the login preference.
+pub(crate) fn stop() -> Result<()> {
     let lock = platform::data_dir().join("widget.lock");
     if !lock.exists() {
         return Ok(());
@@ -144,10 +149,32 @@ pub(crate) fn set(on: bool) -> Result<()> {
         return disable();
     }
     register()?;
+    if start().is_err() {
+        disable()?;
+        return Err(ERROR);
+    }
+    Ok(())
+}
+
+pub(crate) fn ensure_running() {
+    if !enabled() {
+        return;
+    }
+    // Avoid starting a forwarder on every widget click. The child takes the actual lock.
+    if let Ok(file) = fs::File::options()
+        .write(true)
+        .open(platform::data_dir().join("widget.lock"))
+        && file.try_lock().is_err()
+    {
+        return;
+    }
+    let _ = start();
+}
+
+fn start() -> Result<()> {
     let Ok(mut child) = std::env::current_exe()
         .and_then(|exe| Command::new(exe).args(["--widget", "--login"]).spawn())
     else {
-        disable()?;
         return Err(ERROR);
     };
     std::thread::spawn(move || {

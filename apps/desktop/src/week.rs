@@ -209,6 +209,8 @@ mod actions {
     #[cfg_attr(target_os = "linux", iced_layershell::to_layer_message)]
     #[derive(Debug, Clone)]
     pub(super) enum Action {
+        #[cfg(windows)]
+        Opened(iced::window::Id),
         Reload,
         Quit,
         Shift(i64),
@@ -231,6 +233,13 @@ mod actions {
 use actions::Action;
 fn modified(path: &PathBuf) -> Option<SystemTime> {
     fs::metadata(path).and_then(|m| m.modified()).ok()
+}
+
+#[cfg(unix)]
+fn executable_id(path: &std::path::Path) -> Option<(u64, u64)> {
+    use std::os::unix::fs::MetadataExt;
+    let meta = fs::metadata(path).ok()?;
+    (meta.is_file() && meta.mode() & 0o111 != 0).then(|| (meta.dev(), meta.ino()))
 }
 
 // shortcut: a metadata sweep also catches atomic replacements and resume on all three platforms.
@@ -268,6 +277,11 @@ fn changes(initial: &Option<SystemTime>) -> impl iced::futures::Stream<Item = Ac
     .collect();
     let stop = login::stop_path();
     let original = *initial;
+    // Remember the original pathname before Linux starts reporting it as deleted.
+    #[cfg(unix)]
+    let binary = std::env::current_exe()
+        .ok()
+        .and_then(|path| executable_id(&path).map(|id| (path, id)));
     std::thread::spawn(move || {
         let snapshot = || paths.iter().map(modified).collect::<Vec<_>>();
         let mut stamps = snapshot();
@@ -280,6 +294,15 @@ fn changes(initial: &Option<SystemTime>) -> impl iced::futures::Stream<Item = Ac
             if modified(&stop) != original || !data.is_dir() {
                 let _ = tx.try_send(Action::Quit);
                 break;
+            }
+            #[cfg(unix)]
+            if let Some((path, old)) = &binary
+                && executable_id(path).is_some_and(|id| id != *old)
+            {
+                use std::os::unix::process::CommandExt;
+                // exec keeps the desktop session and releases the close-on-exec lock.
+                // If an installer is still writing the file, retry on the next sweep.
+                let _ = Command::new(path).args(std::env::args_os().skip(1)).exec();
             }
             let now = Local::now().naive_local();
             let next = snapshot();
@@ -370,6 +393,8 @@ impl Desktop {
                 _ => None,
             }),
         ];
+        #[cfg(windows)]
+        subs.push(window::open_events().map(Action::Opened));
         if self.dirty {
             subs.push(iced::time::every(Duration::from_millis(300)).map(|_| Action::Persist));
         }
@@ -394,6 +419,8 @@ impl Desktop {
     fn update(&mut self, msg: Action) -> Task<Action> {
         let before = self.place.size(self.draft.is_some());
         match msg {
+            #[cfg(windows)]
+            Action::Opened(id) => return window::run(id, platform::round_week).discard(),
             Action::Quit => return iced::exit(),
             Action::Shift(step) => {
                 self.offset = (self.offset + step).clamp(-5200, 5200);
@@ -522,4 +549,23 @@ impl Desktop {
         }
         Task::none()
     }
+}
+
+#[cfg(all(test, unix))]
+#[test]
+fn only_an_executable_replacement_changes_identity() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = std::env::temp_dir().join(format!("lumus-upgrade-{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    let program = dir.join("lumus");
+    let staging = dir.join("staged");
+    fs::write(&program, b"old").unwrap();
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o700)).unwrap();
+    let id = executable_id(&program).unwrap();
+    fs::write(&staging, b"new").unwrap();
+    assert_eq!(executable_id(&staging), None);
+    assert_eq!(executable_id(&program), Some(id));
+    fs::set_permissions(&staging, fs::Permissions::from_mode(0o700)).unwrap();
+    fs::rename(&staging, &program).unwrap();
+    assert_ne!(executable_id(&program).unwrap(), id);
 }

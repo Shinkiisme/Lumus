@@ -803,7 +803,7 @@ pub fn single_instance(open: Option<&str>) -> Result<bool> {
         return Ok(true);
     }
     let message = open.map(|link| format!("open {link}")).unwrap_or_default();
-    for _ in 0..10 {
+    for _ in 0..100 {
         if let Ok(mut running) = UnixStream::connect(&path) {
             let _ = running.set_write_timeout(Some(Duration::from_secs(2)));
             if running.write_all(message.as_bytes()).is_ok() {
@@ -813,8 +813,12 @@ pub fn single_instance(open: Option<&str>) -> Result<bool> {
         }
         std::thread::sleep(Duration::from_millis(20));
     }
-    // Never unlink another instance's socket or open a second window without the lock.
-    Err("Không kết nối được với cửa sổ Lumus đang mở.")
+    // Allow a slow first launch to bind, but recover if its socket stays unreachable.
+    let _ = fs::remove_file(&path);
+    if let Ok(listener) = UnixListener::bind(&path) {
+        let _ = LISTENER.set(listener);
+    }
+    Ok(true)
 }
 
 // Wayland does not let a window raise itself, so ask the compositor.

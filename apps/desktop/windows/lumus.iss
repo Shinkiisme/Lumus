@@ -50,6 +50,8 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 Root: HKCU; Subkey: "Software\Classes\AppUserModelId\{#AppIdName}"; ValueType: string; ValueName: "DisplayName"; ValueData: "Lumus"; Flags: uninsdeletekey
 
 [Run]
+; Always honour the independent login preference, including a silent or manual upgrade.
+Filename: "{app}\Lumus.exe"; Parameters: "--widget --login"; Flags: nowait; Check: WeekEnabled
 Filename: "{app}\Lumus.exe"; Description: "Mở Lumus"; Flags: nowait postinstall skipifsilent
 Filename: "{app}\Lumus.exe"; Flags: nowait postinstall; Check: ShouldRelaunch
 
@@ -57,6 +59,11 @@ Filename: "{app}\Lumus.exe"; Flags: nowait postinstall; Check: ShouldRelaunch
 Filename: "{app}\Lumus.exe"; Parameters: "--unregister"; Flags: runhidden waituntilterminated skipifdoesntexist; RunOnceId: "LumusProtocols"
 
 [Code]
+function WeekEnabled: Boolean;
+begin
+  Result := RegValueExists(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'Lumus Week');
+end;
+
 function ShouldRelaunch: Boolean;
 begin
   Result := ExpandConstant('{param:RELAUNCH|0}') = '1';
@@ -253,6 +260,17 @@ var
   Code: Integer;
 begin
   Result := '';
+  { Runs for both update paths, before Restart Manager checks the files in use.
+    The widget never acquires AppMutex. Leave its Run value intact. }
+  if FileExists(ExpandConstant('{app}\Lumus.exe')) and
+     FileExists(ExpandConstant('{localappdata}\Lumus\widget.lock')) then begin
+    if not Exec(ExpandConstant('{app}\Lumus.exe'), '--stop-widget', '', SW_HIDE,
+         ewWaitUntilTerminated, Code) or (Code <> 0) then begin
+      { The first widget build understands the stop file but has no stop command. }
+      if SaveStringToFile(ExpandConstant('{localappdata}\Lumus\widget.stop'), 'update', False) then
+        Sleep(1500);
+    end;
+  end;
   OldDir := ExpandConstant('{localappdata}\Programs\CourseFlow');
   if not RegQueryStringValue(HKCU,
       'Software\Microsoft\Windows\CurrentVersion\Uninstall\io.courseflow.Desktop_is1',

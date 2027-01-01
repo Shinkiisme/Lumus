@@ -78,6 +78,29 @@ pub fn motion_allowed() -> bool {
 pub fn watch_input(_: &dyn iced::window::Window) {}
 pub fn stop_watch_input() {}
 
+pub fn round_week(window: &dyn iced::window::Window) {
+    use iced_runtime::window::raw_window_handle::RawWindowHandle;
+    use windows_sys::Win32::Graphics::Dwm::{
+        DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND, DwmSetWindowAttribute,
+    };
+    let Ok(handle) = window.window_handle() else {
+        return;
+    };
+    if let RawWindowHandle::Win32(win) = handle.as_raw() {
+        let preference = DWMWCP_ROUND;
+        // SAFETY: the window and preference are live throughout this synchronous call.
+        // Windows 10 does not support this attribute and simply returns an error.
+        unsafe {
+            DwmSetWindowAttribute(
+                win.hwnd.get() as _,
+                DWMWA_WINDOW_CORNER_PREFERENCE as u32,
+                std::ptr::from_ref(&preference).cast(),
+                size_of_val(&preference) as u32,
+            );
+        }
+    }
+}
+
 pub fn open_url(link: &str) -> Result<()> {
     const ERROR: &str = "Chưa mở được trình duyệt. Kiểm tra máy đã có trình duyệt mặc định chưa.";
     let url = reqwest::Url::parse(link).map_err(|_| ERROR)?;
