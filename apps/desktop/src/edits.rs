@@ -496,7 +496,7 @@ fn personal_id(key: &str) -> Option<u64> {
     key.strip_prefix("d:personal:")?.parse().ok()
 }
 fn saved_items() -> Vec<Item> {
-    let mut items = fs::read(platform::data_dir().join("agenda.json"))
+    let mut items = fs::read(platform::data_dir().join(reminders::SAVED_ITEMS))
         .ok()
         .and_then(|bytes| crate::agenda::unpack(&bytes))
         .map(|(_, items)| items)

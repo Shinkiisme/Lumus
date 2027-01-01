@@ -621,7 +621,7 @@ fn add_site_error(message: &mut String, name: &str, error: &str) {
 }
 
 fn cache_path() -> std::path::PathBuf {
-    platform::data_dir().join("items.json")
+    platform::data_dir().join(reminders::SAVED_ITEMS)
 }
 fn requests() -> impl iced::futures::Stream<Item = Msg> {
     iced::stream::channel(

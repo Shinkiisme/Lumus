@@ -934,3 +934,56 @@ fn a_question_with_nothing_to_choose_says_so() {
         Answer::Question
     );
 }
+
+// The window checks a change against the saved files, so it has to look at the file it saves to.
+// A child process, so the real profile stays out of reach.
+#[cfg(all(target_os = "linux", not(lumus_mobile)))]
+#[test]
+fn a_course_deadline_can_be_changed_in_the_real_window() {
+    const CHILD: &str = "LUMUS_TEST_EDIT_DIR";
+    if let Some(root) = std::env::var_os(CHILD) {
+        let root = std::path::PathBuf::from(root);
+        assert!(platform::data_dir().starts_with(&root));
+        let b = book();
+        let mut app = crate::ui::App::new(true).0;
+        app.preview = false;
+        app.items = b.items.clone();
+        app.completed = Default::default();
+        app.marks = Default::default();
+        app.now = b.now;
+        fs::create_dir_all(platform::data_dir()).unwrap();
+        let saved = crate::agenda::pack(b.now, &b.items);
+        fs::write(platform::data_dir().join("items.json"), saved).unwrap();
+        let key = id(&b, Kind::Deadline);
+        let before = Baseline::capture(&app.book(), std::slice::from_ref(&key));
+        let remind = Edit::Remind {
+            key: Some(key.clone()),
+            minutes: Some(120),
+        };
+        app.apply_edits(&[remind], Some(&before)).unwrap();
+        // The background check reads the same files to send it.
+        let read = Book::read(b.now).unwrap();
+        assert!(read.things().iter().any(|t| t.id == key));
+        assert_eq!(read.marks[&key].before, Some(120));
+        fs::write(root.join("verified"), b"ok").unwrap();
+        return;
+    }
+    let root = std::env::temp_dir().join(format!("lumus-edit-{}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    let status = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "ui::edits::tests::a_course_deadline_can_be_changed_in_the_real_window",
+        ])
+        .env(CHILD, &root)
+        .env("HOME", &root)
+        .env("XDG_CONFIG_HOME", root.join("config"))
+        .env("XDG_DATA_HOME", root.join("data"))
+        .env("XDG_RUNTIME_DIR", &root)
+        .env("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent")
+        .status()
+        .unwrap();
+    let verified = root.join("verified").exists();
+    fs::remove_dir_all(root).unwrap();
+    assert!(status.success() && verified);
+}

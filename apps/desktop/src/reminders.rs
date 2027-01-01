@@ -18,9 +18,9 @@ use std::{
 type History = BTreeMap<u64, (i64, i64)>;
 // The deadlines last shown on this device.
 #[cfg(not(lumus_mobile))]
-const SAVED_ITEMS: &str = "items.json";
+pub(crate) const SAVED_ITEMS: &str = "items.json";
 #[cfg(lumus_mobile)]
-const SAVED_ITEMS: &str = "agenda.json";
+pub(crate) const SAVED_ITEMS: &str = "agenda.json";
 // Sent notifications, newest first: (unix seconds, kind, body, Courses link, content).
 pub type Notice = (i64, String, String, String, Article);
 // Keep pre-existing plain strings readable, including pinned notifications.
