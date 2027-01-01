@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import java.io.File
 import uniffi.lumus_core.DocInfo
+import uniffi.lumus_core.ExamBook
 import uniffi.lumus_core.ExamRow
 import uniffi.lumus_core.SiteInfo
 import uniffi.lumus_core.SubjectInfo
@@ -59,10 +60,27 @@ internal fun subjectsEmptyText(sites: List<SiteInfo>, hasQuery: Boolean): String
     else -> "Không có môn nào trong kỳ này."
 }
 
-internal fun subjectCardSubtitle(s: SubjectInfo): String = listOfNotNull(
+/** How far a course is. Without lessons it still waits for its exam and its last work. */
+internal enum class Stage { LEARNING, EXAM, WAITING, OVER }
+
+internal fun stageOf(s: SubjectInfo, current: String, exams: ExamBook?, work: Boolean, now: Long): Stage {
+    if (!s.ended) return Stage.LEARNING
+    val rows = exams?.rows.orEmpty().filter { subjectKey(it.name) == subjectKey(s.name) }
+    return when {
+        rows.any { (it.at ?: 0) > now } -> Stage.EXAM
+        s.closed || s.term != current -> Stage.OVER
+        // An exam list never read says nothing about the exam.
+        work || exams == null || exams.refreshed <= 0 || rows.any(::undated) -> Stage.WAITING
+        else -> Stage.OVER
+    }
+}
+
+internal fun undated(e: ExamRow) = e.at == null && !e.mid
+
+internal fun subjectCardSubtitle(s: SubjectInfo, stage: Stage = Stage.LEARNING): String = listOfNotNull(
     s.listCode.takeIf { it.isNotBlank() },
     s.site.takeIf { it.isNotBlank() },
-    if (s.ended) "Đã kết thúc" else null,
+    when (stage) { Stage.LEARNING -> null; Stage.OVER -> "Đã kết thúc"; else -> "Đã nghỉ học" },
     if (s.saved > 0u) "${s.saved} tệp đã tải" else null,
     if (s.classroomWork > 0u) "${s.classroomWork} bài" else null,
 ).joinToString(", ")
@@ -71,8 +89,9 @@ internal fun subjectCardSubtitle(s: SubjectInfo): String = listOfNotNull(
 internal fun nextExams(rows: List<ExamRow>, now: Long): Map<String, Long> =
     rows.filter { (it.at ?: 0) > now }.groupBy { subjectKey(it.name) }.mapValues { (_, list) -> list.minOf { it.at!! } }
 
-internal fun cardTag(exam: Boolean, work: Int?, newItems: UInt): String = listOfNotNull(
-    if (exam) "Thi" else work?.let { "$it bài" },
+internal fun cardTag(exam: Boolean, work: Int?, newItems: UInt, resting: Boolean = false): String = listOfNotNull(
+    "Đã nghỉ học".takeIf { resting },
+    if (exam) "Thi".takeUnless { resting } else work?.let { "$it bài" },
     newItems.takeIf { it > 0u }?.let { "$it mục mới" },
 ).joinToString(", ")
 
@@ -273,11 +292,15 @@ fun SubjectsTab(ui: UiState, modifier: Modifier, model: LumusModel, header: @Com
                         for (row in ordered.chunked(columns)) Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                             for (s in row) {
                                 val key = subjectKey(s.name)
-                                val upcoming = term == current && !s.ended
-                                // An ended course has no lessons left, but its exam may still be to come.
-                                val at = if (term == current) listOfNotNull(next[key].takeIf { upcoming }, exams[key]).minOrNull() else null
+                                val stage = stageOf(s, current, ui.exams, key in work, now)
+                                val resting = stage == Stage.EXAM || stage == Stage.WAITING
+                                val at = if (term == current) listOfNotNull(next[key].takeIf { !s.ended }, exams[key]).minOrNull() else null
                                 val detail = when {
-                                    at == null -> if (s.ended) "Đã kết thúc" else subjectCardSubtitle(s)
+                                    at == null -> when {
+                                        stage == Stage.OVER -> "Đã kết thúc"
+                                        resting && ui.exams?.rows.orEmpty().any { undated(it) && subjectKey(it.name) == key } -> "Chưa có giờ thi"
+                                        else -> subjectCardSubtitle(s)
+                                    }
                                     else -> {
                                         val date = dayOf(at)
                                         val whenText = when {
@@ -286,17 +309,18 @@ fun SubjectsTab(ui: UiState, modifier: Modifier, model: LumusModel, header: @Com
                                             date < today.plusDays(7) -> weekday(date)
                                             else -> "${date.dayOfMonth} tháng ${date.monthValue}"
                                         }
-                                        "$whenText, ${clockText(at)}"
+                                        (if (resting) "Thi ${whenText.replaceFirstChar(Char::lowercase)}" else whenText) + ", ${clockText(at)}"
                                     }
                                 }
-                                CourseBlock(subjectIndex(palette, s.name), if (s.ended) BlockKind.Finished else BlockKind.Normal,
+                                CourseBlock(subjectIndex(palette, s.name), if (stage == Stage.OVER) BlockKind.Finished else BlockKind.Normal,
                                     20.dp, Hatch(.6f, .6f), Modifier.weight(1f), { model.openSubject(s) }) {
                                     Column(Modifier.fillMaxWidth().heightIn(min = 138.dp).padding(start = 17.dp, end = 12.dp, top = 15.dp, bottom = 14.dp),
                                         verticalArrangement = Arrangement.SpaceBetween) {
                                         Text(wide(shortCourseName(s.name), -.026f), style = lumusStyle(18.5f, 1.26f, -.026f, FontWeight.SemiBold),
                                             maxLines = 2, overflow = TextOverflow.Ellipsis)
                                         Column(Modifier.padding(top = 6.dp)) {
-                                            val tag = cardTag(at != null && at == exams[key], work[key].takeIf { upcoming }, s.newItems)
+                                            val tag = cardTag(at != null && at == exams[key], work[key].takeIf { term == current && stage != Stage.OVER },
+                                                if (stage == Stage.OVER) 0u else s.newItems, resting)
                                             if (tag.isNotEmpty()) Text(tag, style = lumusStyle(14.5f, 1.42f, -.01f, FontWeight.SemiBold))
                                             Text(detail, style = lumusStyle(14.5f, 1.42f, -.01f), maxLines = 2, overflow = TextOverflow.Ellipsis)
                                         }
@@ -328,13 +352,16 @@ private enum class SubjectSheet { MERGE, SPLIT }
 fun SubjectScreen(info: SubjectInfo, ui: UiState, modifier: Modifier, model: LumusModel) {
     val context = LocalContext.current
     val current = ui.subjects?.subjects?.find { it.id == info.id } ?: info
+    val now = now()
+    val stage = stageOf(current, ui.subjects?.current.orEmpty(), ui.exams,
+        allDeadlines(ui, now).any { it.status != DeadlineStatus.SUBMITTED && subjectKey(it.course) == subjectKey(current.name) }, now)
     var confirm by remember(info.id) { mutableStateOf(false) }
     var removeDoc by remember(info.id) { mutableStateOf<DocInfo?>(null) }
     var sheet by remember(info.id) { mutableStateOf<SubjectSheet?>(null) }
     if (confirm) AskFirst(
-        "Kết thúc môn học?",
+        "Không còn buổi học?",
         "Ẩn các buổi học và học bù từ hôm nay nếu khớp mã môn và học kỳ. Lịch thi, hạn nộp và tài liệu vẫn được giữ.",
-        "Kết thúc", { confirm = false }, danger = false,
+        "Đồng ý", { confirm = false }, danger = false,
     ) { model.setEnded(current) }
     removeDoc?.let { doc ->
         AskFirst("Xoá tệp trên máy?", "Xoá tệp ${doc.name} khỏi máy này? Bạn có thể tải lại trên Courses.", "Xoá", { removeDoc = null }) {
@@ -386,11 +413,11 @@ fun SubjectScreen(info: SubjectInfo, ui: UiState, modifier: Modifier, model: Lum
 
     FadingList(modifier.page(), contentPadding = PaddingValues(bottom = 32.dp)) {
         item(key = "head") {
-            CourseBlock(subjectIndex(rememberPalette(ui), current.name), if (current.ended) BlockKind.Finished else BlockKind.Normal,
+            CourseBlock(subjectIndex(rememberPalette(ui), current.name), if (stage == Stage.OVER) BlockKind.Finished else BlockKind.Normal,
                 20.dp, Hatch(.6f, .6f), Modifier.padding(horizontal = Edge, vertical = 8.dp).fillMaxWidth()) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(current.name, style = MaterialTheme.typography.headlineSmall)
-                    Text(subjectCardSubtitle(current), style = MaterialTheme.typography.bodyMedium)
+                    Text(subjectCardSubtitle(current, stage), style = MaterialTheme.typography.bodyMedium)
                 }
             }
         }
@@ -522,9 +549,11 @@ fun SubjectScreen(info: SubjectInfo, ui: UiState, modifier: Modifier, model: Lum
             }
         }
         if (detail.canEnd) item(key = "end") {
-            Box(Modifier.fillMaxWidth().padding(top = 16.dp), contentAlignment = Alignment.Center) {
+            Row(Modifier.fillMaxWidth().padding(top = 16.dp), Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)) {
+                // For a course without an exam, which Lumus cannot tell from one not announced yet.
+                if (stage == Stage.WAITING) Pill("Kết thúc hẳn", { model.closeSubject(current) }, height = 44.dp)
                 Pill(
-                    if (current.ended) "Mở lại môn" else "Đánh dấu đã kết thúc",
+                    if (current.ended) "Mở lại môn" else "Không còn buổi học",
                     { if (current.ended) model.setEnded(current) else confirm = true },
                     height = 44.dp,
                 )

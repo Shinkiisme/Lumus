@@ -24,14 +24,24 @@ pub(crate) struct Ending {
 }
 
 // Words of the request itself, never a course: "cac" is not "Cơ sở An toàn C...".
-const OWN: &str = "danh dau tat ca cac het moi nhung toan bo mon hoc phan da ket thuc xong roi giup minh gium dum ho nhe nha di luon voi cho bo go huy mo lai tru ngoai qua lumus oi a la nay con chua thi";
+const OWN: &str = "danh dau tat ca cac het moi nhung toan bo mon hoc phan da ket thuc xong roi giup minh gium dum ho nhe nha di luon voi cho bo go huy mo lai tru ngoai qua lumus oi a la nay con chua thi nghi han khong buoi nao nua hoc";
 
 // Cheap: whether the list of courses is worth loading for this sentence.
 pub(crate) fn about_ending(text: &str) -> bool {
     let f = flat(text);
-    ["ket thuc", "hoc xong", "mo lai"]
-        .iter()
-        .any(|w| f.contains(w))
+    [
+        "ket thuc",
+        "hoc xong",
+        "mo lai",
+        "nghi luon",
+        "nghi han",
+        "nghi roi",
+        "khong con buoi",
+        "khong con hoc",
+        "het buoi",
+    ]
+    .iter()
+    .any(|w| f.contains(w))
 }
 
 // `world.courses` are the courses of this term.
@@ -97,6 +107,16 @@ pub(crate) fn ending(text: &str, world: &World) -> Option<Ending> {
         }
     }
     let line = rest.join(" ");
+    // "Môn này nghỉ luôn rồi", "môn Quang học không còn buổi nào": no more lessons of the course.
+    let none_left = super::re!(
+        r"\b(?:khong con|het) (?:(?:buoi|hoc|nao|nua|roi) )*(?:buoi|hoc|nao|nua|roi)\b|\bnghi (?:hoc )?(?:luon|han|roi)\b"
+    );
+    let rested = none_left.is_match(&line) && !rest.contains(&"chua");
+    let line = if rested {
+        none_left.replace_all(&line, "").into_owned()
+    } else {
+        line
+    };
     let other = super::re!(
         r"\b(?:nhac|buoi|tiet|bai|viec|deadline|ca (?:hoc|thi|nay|do|sang|chieu)|khi|luc|tuan|thang|ngay|mai|ky|lam sao|cach|kieu gi|the nao|o dau|bao gio|nao|bao nhieu|tai sao)\b|\b[0-9]+ ?(?:h|g|gio|phut)\b|\b[0-9]+h[0-9]*\b"
     );
@@ -115,7 +135,7 @@ pub(crate) fn ending(text: &str, world: &World) -> Option<Ending> {
         (false, false)
     } else if again.is_match(&line) {
         (false, true)
-    } else if finish.is_match(&line) {
+    } else if rested || finish.is_match(&line) {
         (true, false)
     } else {
         return None;

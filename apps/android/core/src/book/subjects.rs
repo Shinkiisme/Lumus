@@ -44,7 +44,9 @@ pub struct SubjectInfo {
     // "25-26/1", or empty when the course does not say.
     pub term: String,
     pub saved: u32,
+    // No lessons left. `closed` is the student's word that nothing else is to come either.
     pub ended: bool,
+    pub closed: bool,
     pub classroom_work: u32,
     pub source_count: u32,
     pub search_text: String,
@@ -144,14 +146,8 @@ fn load_unseen(book: &Book) -> updates::Unseen {
     )
 }
 
-// An ended course shows no count.
-fn new_items(unseen: &updates::Unseen, g: &merge::SubjectGroup, ended: &Ended) -> u32 {
-    let keys = merge::group_end_keys(&g.moodle);
-    if !keys.is_empty() && keys.iter().all(|(t, c)| ended.contains(t, c)) {
-        0
-    } else {
-        unseen.count(&g.moodle, &g.classroom) as u32
-    }
+fn new_items(unseen: &updates::Unseen, g: &merge::SubjectGroup) -> u32 {
+    unseen.count(&g.moodle, &g.classroom) as u32
 }
 
 fn build_subject_list(book: &Book, ended: &Ended) -> SubjectList {
@@ -162,8 +158,6 @@ fn build_subject_list(book: &Book, ended: &Ended) -> SubjectList {
             .iter()
             .map(|g| {
                 let end_keys = merge::group_end_keys(&g.moodle);
-                let is_ended =
-                    !end_keys.is_empty() && end_keys.iter().all(|(t, c)| ended.contains(t, c));
                 let saved = book
                     .data
                     .local
@@ -178,7 +172,8 @@ fn build_subject_list(book: &Book, ended: &Ended) -> SubjectList {
                     .unwrap_or_default();
                 SubjectInfo {
                     id: g.id.clone(),
-                    ended: is_ended,
+                    ended: ended.all(&end_keys),
+                    closed: ended.closed(&end_keys),
                     site: g.source_label.clone(),
                     name: g.name.clone(),
                     short,
@@ -188,7 +183,7 @@ fn build_subject_list(book: &Book, ended: &Ended) -> SubjectList {
                     classroom_work: classroom_work as u32,
                     source_count: g.sources.len() as u32,
                     search_text: g.search_text.clone(),
-                    new_items: new_items(&unseen, g, ended),
+                    new_items: new_items(&unseen, g),
                     pages: g
                         .moodle
                         .iter()
@@ -353,9 +348,6 @@ pub fn subjects(online: bool) -> std::result::Result<SubjectList, LumusError> {
 /// How many new items each listed course has now, for a list already on screen.
 #[uniffi::export]
 pub fn subject_new_items() -> std::collections::HashMap<String, u32> {
-    let Ok(ended) = Ended::load() else {
-        return Default::default();
-    };
     let slot = guard();
     let Some(book) = slot.as_ref() else {
         return Default::default();
@@ -363,7 +355,7 @@ pub fn subject_new_items() -> std::collections::HashMap<String, u32> {
     let unseen = load_unseen(book);
     book.groups
         .iter()
-        .map(|g| (g.id.clone(), new_items(&unseen, g, &ended)))
+        .map(|g| (g.id.clone(), new_items(&unseen, g)))
         .collect()
 }
 
@@ -392,6 +384,7 @@ pub(crate) fn sample(today: NaiveDate) -> (SubjectList, Vec<SubjectDetail>) {
             term: term.clone(),
             saved: 0,
             ended: false,
+            closed: false,
             classroom_work: 0,
             source_count: 1,
             search_text: format!("{name} {short}"),
@@ -685,21 +678,29 @@ pub fn subject_remove(
 
 #[uniffi::export]
 pub fn subject_set_ended(subject: String, ended: bool) -> std::result::Result<(), LumusError> {
-    let keys = {
-        let slot = guard();
-        let group = slot
-            .as_ref()
-            .and_then(|b| b.groups.iter().find(|g| g.id == subject))
-            .ok_or("Môn học đã đổi.")?;
-        merge::group_end_keys(&group.moodle)
-    };
+    let keys = end_keys(&subject)?;
     if keys.is_empty() {
         return Ok(());
     }
-    let mut saved = Ended::load()?;
-    saved.set_all(&keys, ended, Local::now().date_naive(), false)?;
-    crate::ui::exams::mobile::forget();
+    Ended::load()?.set_all(&keys, ended, Local::now().date_naive(), false)?;
     Ok(())
+}
+
+/// Says that an ended course has no exam or work to wait for. Opening it again takes this back.
+#[uniffi::export]
+pub fn subject_close(subject: String) -> std::result::Result<(), LumusError> {
+    let keys = end_keys(&subject)?;
+    Ended::load()?.close(&keys, Local::now().date_naive(), false)?;
+    Ok(())
+}
+
+fn end_keys(subject: &str) -> Result<Vec<(String, String)>> {
+    let slot = guard();
+    let group = slot
+        .as_ref()
+        .and_then(|b| b.groups.iter().find(|g| g.id == subject))
+        .ok_or("Môn học đã đổi.")?;
+    Ok(merge::group_end_keys(&group.moodle))
 }
 
 /// Manually merges two subject groups in the same term and returns the resulting group id.

@@ -55,7 +55,6 @@ pub(super) struct Post {
     origin: String,
 }
 
-const BODY_LIMIT: usize = 6000;
 // The topic may also come from the start of the article when the title says too little.
 const LEAD: usize = 300;
 const FILES: [&str; 10] = [
@@ -2879,7 +2878,10 @@ mod tests {
         let tail = r#"<div class="entry-content"><p>Nội dung</p><div class="post-views">Views: 30</div></div><footer>Thẻ: Phòng Đào tạo</footer></article>"#;
         assert_eq!(article_words(tail).1, "noi dung");
         let long = format!("{}<p>{}</p>", "entry-content", "chu ".repeat(5000));
-        assert!(article_words(&long).1.chars().count() <= BODY_LIMIT);
+        assert!(article_words(&long).1.ends_with("chu chu"));
+        // A long article is kept to its last line.
+        let long = format!("{long}<p>Dòng cuối.</p>");
+        assert!(sources::clean_source(&long).ends_with("\nDòng cuối."));
     }
 
     #[test]

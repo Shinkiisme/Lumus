@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import uniffi.lumus_core.DocInfo
+import uniffi.lumus_core.ExamBook
 import uniffi.lumus_core.ExamRow
 import uniffi.lumus_core.SubjectInfo
 
@@ -28,6 +29,7 @@ class SubjectsTest {
         term = "26-27/1",
         saved = saved,
         ended = ended,
+        closed = false,
         classroomWork = classroomWork,
         sourceCount = 3u,
         searchText = searchText,
@@ -38,7 +40,7 @@ class SubjectsTest {
     @Test fun cardSubtitleShowsCodeSourcesEndedSavedAndWork() {
         assertEquals(
             "CSC10007, FIT (2 lớp), Classroom, Đã kết thúc, 2 tệp đã tải, 3 bài",
-            subjectCardSubtitle(info(ended = true)),
+            subjectCardSubtitle(info(ended = true), Stage.OVER),
         )
         assertEquals(
             "Classroom, 1 bài",
@@ -65,6 +67,26 @@ class SubjectsTest {
             ExamRow("$name$at", name, "", at, "", "", false, false, false, false, emptyList(), "", null)
         val rows = listOf(exam("Quang học", 50), exam("Quang học", 200), exam("Quang học", 900), exam("Hoá học", null))
         assertEquals(mapOf(subjectKey("Quang học") to 200L), nextExams(rows, 100))
+    }
+
+    @Test fun aCourseWithoutLessonsWaitsForItsExamAndWork() {
+        fun book(at: Long?, mid: Boolean = false, refreshed: Long = 1) = ExamBook(
+            listOf(ExamRow("k", "Cấu trúc dữ liệu", "", at, "", "", false, false, false, mid, emptyList(), "", null)),
+            emptyList(), null, false, false, refreshed, "")
+        fun stage(s: SubjectInfo, exams: ExamBook?, work: Boolean = false, term: String = "26-27/1") = stageOf(s, term, exams, work, 100)
+        val rest = info(ended = true)
+        val none = ExamBook(emptyList(), emptyList(), null, false, false, 1, "")
+        assertEquals(Stage.LEARNING, stage(info(), book(200)))
+        assertEquals(Stage.EXAM, stage(rest, book(200)))
+        assertEquals(Stage.EXAM, stage(rest.copy(closed = true), book(200)))
+        assertEquals(Stage.WAITING, stage(rest, book(null)))
+        assertEquals(Stage.WAITING, stage(rest, null))
+        assertEquals(Stage.WAITING, stage(rest, none, work = true))
+        assertEquals(Stage.OVER, stage(rest, book(null, mid = true)))
+        assertEquals(Stage.OVER, stage(rest, none))
+        assertEquals(Stage.OVER, stage(rest.copy(closed = true), book(null)))
+        assertEquals(Stage.OVER, stage(rest, book(null), term = "26-27/2"))
+        assertEquals("Đã nghỉ học", cardTag(true, null, 0u, resting = true))
     }
 
     @Test fun queryMatchesMergedNamesCodesAndClassroomWork() {

@@ -4,6 +4,7 @@ import uniffi.lumus_core.ChangeInfo
 import uniffi.lumus_core.ChangeAction
 import uniffi.lumus_core.scanChanges
 import uniffi.lumus_core.changeAction
+import uniffi.lumus_core.subjectClose
 import uniffi.lumus_core.subjectSetEnded
 import uniffi.lumus_core.schoolPdf
 import uniffi.lumus_core.schoolTimetablePdf
@@ -1753,7 +1754,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
             is CommandAnswer.Files -> {
                 line("Đã mở tài liệu môn ${answer.course}.")
                 val list = state.value.subjects ?: io { runCatching { subjects(false) }.getOrNull() }
-                val subject = list?.subjects?.firstOrNull { !it.ended && subjectKey(it.name) == subjectKey(answer.course) }
+                val subject = list?.subjects?.firstOrNull { !it.closed && subjectKey(it.name) == subjectKey(answer.course) }
                 if (subject != null) openSubject(subject)
                 else {
                     openTab(Tab.SUBJECTS)
@@ -1925,7 +1926,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
                 exams = data.exams.copy(rows = listOf(exam)).takeUnless { scene in listOf("change", "free") })
         }
         showTab(when (scene) {
-            "subjects", "subject" -> Tab.SUBJECTS
+            "subjects", "subjects-rest", "subject", "subject-rest" -> Tab.SUBJECTS
             "news", "news-open", "news-reminder" -> Tab.NEWS
             "home" -> Tab.DEADLINES
             else -> Tab.TODAY
@@ -1937,6 +1938,13 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
             "detail" -> go(Screen.Detail(items.first()))
             "listening" -> go(Screen.Assistant(ask = true).apply { captureListening = true })
             "subject" -> openSubject(data.subjects.subjects.first())
+            "subjects-rest", "subject-rest" -> {
+                // One course waits for its exam's day, one for its time, one is over.
+                val rest = data.subjects.subjects.mapIndexed { i, s -> s.copy(ended = i < 4, closed = i == 3) }
+                val rows = rest.take(2).mapIndexed { i, s -> exam.copy(key = "rest$i", name = s.name, at = if (i == 0) start + 11 * 86400 + 30600 else null, mid = false) }
+                state.update { it.copy(subjects = data.subjects.copy(subjects = rest), exams = data.exams.copy(rows = rows), lessonsAhead = emptyList()) }
+                if (scene == "subject-rest") openSubject(rest[1])
+            }
             "settings", "classroom" -> go(Screen.Settings)
             "exams" -> go(Screen.Exams)
             "news-open" -> go(Screen.Article(registration))
@@ -2241,16 +2249,18 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
 
     val progress = app.progress
 
-    fun setEnded(info: SubjectInfo) = viewModelScope.launch {
+    fun setEnded(info: SubjectInfo) = mark { subjectSetEnded(info.id, !info.ended) }
+    fun closeSubject(info: SubjectInfo) = mark { subjectClose(info.id) }
+
+    private fun mark(save: () -> Unit) = viewModelScope.launch {
         if (blocked()) return@launch
         val gen = sessionGen
         try {
-            io { subjectSetEnded(info.id, !info.ended) }
+            io { save() }
             if (gen != sessionGen) return@launch
             loadLessons()
             state.value.selectedDay?.let { showCalendar(it, force = true) }
             refreshSubjects(false, gen)
-            loadExams(true)
         } catch (e: LumusException) { if (gen == sessionGen) fail(e) }
     }
 

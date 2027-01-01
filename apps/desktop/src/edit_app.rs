@@ -57,9 +57,8 @@ impl App {
         drop(guard);
         if self.ended != new.ended {
             self.ended = new.ended;
-            // Google Calendar and the exam list follow at the next tick.
+            // Google Calendar follows at the next tick.
             self.google_checked = None;
-            self.exams.expire();
         }
         self.changes = new.changes;
         *self.exams.choices_mut() = std::mem::take(new.exams.choices_mut());

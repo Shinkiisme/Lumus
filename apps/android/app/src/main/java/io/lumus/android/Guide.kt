@@ -51,7 +51,7 @@ private val TOPICS = listOf(
     ),
     Topic(
         "Môn học và tài liệu",
-        "Chạm tên học kỳ để đổi kỳ. Trong một môn, tải tệp Courses về để xem cả khi mất mạng. Liên kết mở trong trình duyệt. Môn học xong có thể Đánh dấu đã kết thúc. Lớp Google Classroom bạn theo dõi cũng có tài liệu, bài đăng và tệp đính kèm trong môn. Chạm để mở trong trình duyệt.\n\nKhoảng 30 phút một lần, Lumus kiểm tra tài liệu và liên kết. Lần đầu chỉ ghi nhận những gì đã có. Sau đó, chạm Tài liệu mới → Mở môn học để xem mục Mới hoặc Đã cập nhật. Bạn có thể tắt Tài liệu và liên kết mới trong Cài đặt → Nhắc nhở và thông báo.\n\nChương trình đào tạo ở cuối trang. Lumus hỏi ngành ở lần mở đầu tiên nếu khoa có nhiều ngành. Xem hoặc xoá tệp đã tải ở Cài đặt → Dữ liệu trên máy.",
+        "Chạm tên học kỳ để đổi kỳ. Trong một môn, tải tệp Courses về để xem cả khi mất mạng. Liên kết mở trong trình duyệt. Hết buổi học thì bấm Không còn buổi học: môn ghi Đã nghỉ học, Lumus vẫn nhắc thi và hạn nộp, xong hết thì tự chuyển sang Đã kết thúc. Môn không thi thì bấm Kết thúc hẳn. Lớp Google Classroom bạn theo dõi cũng có tài liệu, bài đăng và tệp đính kèm trong môn. Chạm để mở trong trình duyệt.\n\nKhoảng 30 phút một lần, Lumus kiểm tra tài liệu và liên kết. Lần đầu chỉ ghi nhận những gì đã có. Sau đó, chạm Tài liệu mới → Mở môn học để xem mục Mới hoặc Đã cập nhật. Bạn có thể tắt Tài liệu và liên kết mới trong Cài đặt → Nhắc nhở và thông báo.\n\nChương trình đào tạo ở cuối trang. Lumus hỏi ngành ở lần mở đầu tiên nếu khoa có nhiều ngành. Xem hoặc xoá tệp đã tải ở Cài đặt → Dữ liệu trên máy.",
         "Mở Môn học", tab(Tab.SUBJECTS),
     ),
     Topic(

@@ -434,7 +434,7 @@ private fun answerRows(question: String, ui: UiState, today: LocalDate, prior: C
     val now = LocalDateTime.now().withSecond(0).withNano(0).toString()
     val examBook = ui.exams ?: if (!ui.sample) runCatching { cachedExams() }.getOrNull() else null
     val exams = examBook?.rows.orEmpty().filter { it.at != null }.associate { it.key to it.name }
-    val codes = ui.subjects?.subjects.orEmpty().filterNot { it.ended }.associate { it.name to it.listCode }
+    val codes = ui.subjects?.subjects.orEmpty().filterNot { it.closed }.associate { it.name to it.listCode }
     val plan = studyChatTurn(question, prior?.kind.orEmpty(), prior?.query.orEmpty(),
         previous.map { it.course }, pending, prior?.course.orEmpty(), ui.sample, names, codes, exams)
     if (plan.prompt.isNotEmpty()) return ChatTurn(question, plan.prompt, emptyList(), pending.ifEmpty { question })

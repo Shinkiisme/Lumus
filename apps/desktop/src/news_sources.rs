@@ -1246,10 +1246,7 @@ pub(super) fn parse_ctsv_json_with_cursor(json_str: &str) -> Result<(Vec<Post>, 
             text_body
         } else {
             format!("{files} {text_body}")
-        }
-        .chars()
-        .take(BODY_LIMIT)
-        .collect();
+        };
         let source = clean_source(content_html);
         let cat = item["category"]["name"].as_str().unwrap_or_default();
         let complete = whole(&source);
@@ -1677,10 +1674,7 @@ pub(super) fn extract_article_parts(html: &str) -> (String, String) {
         words(&body_text)
     } else {
         words(&format!("{files} {body_text}"))
-    }
-    .chars()
-    .take(BODY_LIMIT)
-    .collect();
+    };
     (files, body)
 }
 
@@ -1731,7 +1725,7 @@ pub(super) fn clean_source(html: &str) -> String {
             out.truncate(start);
         }
     }
-    out.chars().take(BODY_LIMIT).collect()
+    out
 }
 
 fn push_line(out: &mut String, line: &str, item: &mut bool) -> bool {
@@ -2202,13 +2196,10 @@ fn hydrate_from_cache(post: &mut Post, known: &[Post], now: i64) -> bool {
     false
 }
 
-// Nothing was cut off: not by our limit and not by the site's own "…".
+// The site did not cut it off with its own "…".
 fn whole(source: &str) -> bool {
     let end = source.trim_end_matches(']');
-    !source.is_empty()
-        && source.chars().count() < BODY_LIMIT
-        && !end.ends_with('…')
-        && !end.ends_with("...")
+    !source.is_empty() && !end.ends_with('…') && !end.ends_with("...")
 }
 
 fn enrich_one(post: &mut Post, date_known: bool, known: &[Post], now: i64) {
@@ -2692,7 +2683,7 @@ fn only_a_whole_feed_article_is_complete() {
     };
     assert!(wp("Hạn đăng ký ngày 05/12/2026."));
     assert!(!wp("Hạn đăng ký […]") && !wp("Xem tiếp…") && !wp(""));
-    assert!(!wp(&"a ".repeat(BODY_LIMIT)));
+    assert!(wp(&"a ".repeat(20_000)));
 }
 
 #[test]

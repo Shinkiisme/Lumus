@@ -40,7 +40,7 @@ import uniffi.lumus_core.voiceReady
 private val voiceDownloadLock = Mutex()
 private const val MIC_ERROR = "Không mở được micro. Hãy thử lại."
 
-internal fun UiState.voiceNames() = (todaySubjects + subjects?.subjects.orEmpty().filterNot { it.ended }.map { it.name } +
+internal fun UiState.voiceNames() = (todaySubjects + subjects?.subjects.orEmpty().filterNot { it.closed }.map { it.name } +
     agenda?.items.orEmpty().map { it.course }).filter { it.isNotBlank() }.distinct().take(40)
 
 private suspend fun record(names: List<String>, listening: () -> Boolean, onPartial: (String) -> Unit): String =

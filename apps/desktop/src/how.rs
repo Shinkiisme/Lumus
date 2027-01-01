@@ -146,7 +146,7 @@ const RULES: &[(&str, bool, &str)] = &[
     (
         r"\b(?:danh dau|cho|dat|de) (?:\w+ ){0,8}(?:mon|hoc phan) (?:\w+ ){0,6}ket thuc\b|^(?:\w+ ){0,2}ket thuc (?:\w+ ){0,3}(?:mon|hoc phan)\b",
         false,
-        "Nhắn cho mình, ví dụ “kết thúc môn Giải tích” hoặc “kết thúc tất cả các môn”. Tự làm thì mở Môn học, chọn môn rồi bấm Đánh dấu đã kết thúc. Buổi học từ hôm nay được gỡ khỏi lịch, còn lịch thi, hạn nộp và tài liệu vẫn giữ.",
+        "Nhắn cho mình, ví dụ “kết thúc môn Giải tích” hoặc “kết thúc tất cả các môn”. Tự làm thì mở Môn học, chọn môn rồi bấm Không còn buổi học. Buổi học từ hôm nay được gỡ khỏi lịch, còn lịch thi, hạn nộp và tài liệu vẫn giữ.",
     ),
     (
         r"\b(?:danh dau|tick|xong) (?:\w+ ){0,5}(?:di dau|bien dau|bien mat|o dau|xem lai)\b|\b(?:bo|go|huy) (?:\w+ )?(?:danh dau|tick)\b|\b(?:danh dau|tick) (?:\w+ )?nham\b",

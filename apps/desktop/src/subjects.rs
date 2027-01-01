@@ -50,6 +50,14 @@ impl Course {
     }
 }
 
+// Kept beside the normal mark, under a term no course has, so older builds simply ignore it.
+const CLOSED: &str = "closed ";
+fn closing(keys: &[(String, String)]) -> Vec<(String, String)> {
+    let key = |(term, code): &(String, String)| (format!("{CLOSED}{term}"), code.clone());
+    keys.iter().map(key).collect()
+}
+
+// The courses whose lessons are over. That alone does not finish a course: see `Stage`.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub(super) struct Ended(Vec<(String, String, NaiveDate)>);
 impl Ended {
@@ -126,7 +134,8 @@ impl Ended {
                     next.0.push((term.clone(), code.clone(), day));
                 }
             } else {
-                next.0.retain(|(t, c, _)| t != term || c != code);
+                next.0
+                    .retain(|(t, c, _)| t.strip_prefix(CLOSED).unwrap_or(t) != term || c != code);
             }
         }
         if !preview {
@@ -140,6 +149,31 @@ impl Ended {
         *self = next;
         Ok(())
     }
+}
+impl Ended {
+    // The student said nothing more is to come, such as for a course without an exam.
+    pub(super) fn closed(&self, keys: &[(String, String)]) -> bool {
+        self.all(&closing(keys))
+    }
+    pub(super) fn close(
+        &mut self,
+        keys: &[(String, String)],
+        day: NaiveDate,
+        preview: bool,
+    ) -> Result<()> {
+        self.set_all(&closing(keys), true, day, preview)
+    }
+}
+// How far a course is. Without lessons it still waits for its exam and its last work.
+#[cfg(not(lumus_mobile))]
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Stage {
+    Learning,
+    // No lessons left, and the exam has a day.
+    Exam,
+    // No lessons left; the exam has no time yet or some work is open.
+    Waiting,
+    Over,
 }
 // A course of this term that can be marked as ended.
 #[derive(Clone, Debug, PartialEq)]
@@ -844,6 +878,7 @@ pub(super) enum Action {
     Select(String),
     AskEnd(bool),
     ConfirmEnd,
+    Close,
     // The course page a notice names.
     #[cfg(not(lumus_mobile))]
     OpenCourse(String),
@@ -1078,6 +1113,12 @@ impl App {
             .into_iter()
             .find(|g| !classroom || !g.classroom.is_empty())
             .map(|g| g.id)
+    }
+    #[cfg(debug_assertions)]
+    pub(super) fn end_all(&mut self) {
+        for t in self.known_taken().unwrap_or_default() {
+            let _ = self.ended.set_all(&t.keys, true, self.now.date(), true);
+        }
     }
     pub(super) fn sync_subjects_after_classroom(&mut self) {
         if self.preview {
@@ -1496,11 +1537,20 @@ impl App {
                 self.subjects.message = None;
                 self.subjects.error = false;
                 self.google_checked = None;
-                return if self.preview {
-                    self.google_tick()
-                } else {
-                    Task::batch([self.google_tick(), self.start_exams(false)])
+                return self.google_tick();
+            }
+            Close => {
+                let Some(group) = self
+                    .subject_groups()
+                    .into_iter()
+                    .find(|g| Some(&g.id) == self.subjects.selected.as_ref())
+                else {
+                    return Task::none();
                 };
+                let keys = merge::group_end_keys(&group.moodle);
+                let saved = self.ended.close(&keys, self.now.date(), self.preview);
+                self.subjects.error = saved.is_err();
+                self.subjects.message = saved.err().map(Into::into);
             }
             Select(id) => {
                 let Some(group) = self.subject_groups().into_iter().find(|g| g.id == id) else {
@@ -1783,7 +1833,7 @@ impl State {
         let preview = app.preview;
         let narrow = app.width < 760.;
         let wide = app.width >= 1000.;
-        let ended = &app.ended;
+        let stage = app.stage(group);
         let paint = app.course_paint(p, &group.name, hatch::Kind::Normal);
         let merged = merge::merge_detail(
             group,
@@ -1866,11 +1916,11 @@ impl State {
         };
         let end_keys = merge::group_end_keys(&group.moodle);
         let can_end = !end_keys.is_empty();
-        let done = can_end && end_keys.iter().all(|(t, c)| ended.contains(t, c));
+        let done = stage != Stage::Learning;
         let action = if done {
             "Mở lại môn"
         } else {
-            "Đánh dấu đã kết thúc"
+            "Không còn buổi học"
         };
         if can_end && self.ask_end {
             let question = if end_keys.iter().all(|(_, code)| code.is_empty()) {
@@ -1902,11 +1952,22 @@ impl State {
             if can_end {
                 actions = actions
                     .push(done.then(|| {
-                        container(label("Đã kết thúc", 14, p.muted))
+                        let name = if stage == Stage::Over {
+                            "Đã kết thúc"
+                        } else {
+                            "Đã nghỉ học"
+                        };
+                        container(label(name, 14, p.muted))
                             .padding([3, 8])
                             .style(move |_| p.surface(6))
                     }))
-                    .push(p.btn(label(action, 14, p.ink), msg(AskEnd(true)), p.soft));
+                    .push(p.btn(label(action, 14, p.ink), msg(AskEnd(true)), p.soft))
+                    .push((stage == Stage::Waiting).then(|| {
+                        p.tip(
+                            p.btn(label("Kết thúc hẳn", 14, p.ink), msg(Close), p.soft),
+                            "Dùng khi môn không thi và không còn bài",
+                        )
+                    }));
             }
             if !candidates.is_empty() {
                 actions = actions.push(p.btn(
@@ -2446,6 +2507,26 @@ impl App {
         )
     }
     // The next lesson or exam of each subject, and whether it is an exam.
+    fn stage(&self, g: &merge::SubjectGroup) -> Stage {
+        let keys = merge::group_end_keys(&g.moodle);
+        if !self.ended.all(&keys) {
+            return Stage::Learning;
+        }
+        let key = planner::subject_key(&g.name);
+        let same = |name: &str| planner::subject_key(name) == key;
+        if self.scheduled_exams(None).iter().any(|e| same(e.1)) {
+            Stage::Exam
+        } else if self.ended.closed(&keys)
+            || g.term != Some(self.studies.term(self.now.date()))
+            || self.exams.fetched()
+                && !self.exams.undated(self.now).any(same)
+                && !self.open_work().any(|i| same(&i.course))
+        {
+            Stage::Over
+        } else {
+            Stage::Waiting
+        }
+    }
     fn upcoming_by_subject(
         &self,
     ) -> std::collections::BTreeMap<String, (NaiveDate, chrono::NaiveTime, bool)> {
@@ -2603,13 +2684,12 @@ impl App {
                 .iter()
                 .filter(|r| g.moodle.iter().any(|s| s.same(&r.subject)))
                 .count();
-            let end_keys = merge::group_end_keys(&g.moodle);
-            let ended =
-                !end_keys.is_empty() && end_keys.iter().all(|(t, c)| self.ended.contains(t, c));
+            let stage = self.stage(g);
+            let resting = matches!(stage, Stage::Exam | Stage::Waiting);
             let key = planner::subject_key(&g.name);
             let next = upcoming
                 .get(&key)
-                .filter(|n| (!ended || n.2) && state.term == Some(current));
+                .filter(|n| (stage == Stage::Learning || n.2) && state.term == Some(current));
             let work = self
                 .open_work()
                 .filter(|i| planner::subject_key(&i.course) == key)
@@ -2621,20 +2701,37 @@ impl App {
                     n if n < 7 => weekday(day).to_owned(),
                     _ => format!("{} tháng {}", day.day(), day.month()),
                 };
-                format!("{day_name}, {}", time.format("%H:%M"))
-            } else if ended {
+                let time = time.format("%H:%M");
+                if resting {
+                    format!("Thi {}, {time}", day_name.to_lowercase())
+                } else {
+                    format!("{day_name}, {time}")
+                }
+            } else if stage == Stage::Over {
                 "Đã kết thúc".into()
+            } else if resting
+                && self
+                    .exams
+                    .undated(self.now)
+                    .any(|n| planner::subject_key(n) == key)
+            {
+                "Chưa có giờ thi".into()
             } else {
                 g.list_code.clone()
             };
             let mut info = vec![];
+            if resting {
+                info.push("Đã nghỉ học".to_owned());
+            }
             if next.is_some_and(|n| n.2) {
-                info.push("Thi".to_owned());
-            } else if work > 0 && !ended && state.term == Some(current) {
+                if !resting {
+                    info.push("Thi".to_owned());
+                }
+            } else if work > 0 && stage != Stage::Over && state.term == Some(current) {
                 info.push(format!("{work} bài"));
             }
             let new = state.unseen.count(&g.moodle, &g.classroom);
-            if new > 0 && !ended {
+            if new > 0 && stage != Stage::Over {
                 info.push(format!("{new} mục mới"));
             }
             if info.is_empty() && count > 0 {
@@ -2644,7 +2741,7 @@ impl App {
             let paint = self.course_paint(
                 p,
                 &g.name,
-                if ended {
+                if stage == Stage::Over {
                     hatch::Kind::Finished
                 } else {
                     hatch::Kind::Normal
@@ -3032,6 +3129,38 @@ mod tests {
         let _ = app.subject_action(AskEnd(true));
         let _ = app.subject_action(ConfirmEnd);
         assert_eq!(app.lessons_on(day).len(), before);
+    }
+    #[test]
+    fn a_course_without_lessons_waits_for_its_exam_and_work() {
+        let (mut app, _) = App::new(true);
+        let _ = app.update(Msg::Section(SUBJECTS));
+        let group = (app.subject_groups().into_iter())
+            .find(|g| g.moodle.iter().any(|s| s.course.id == 0))
+            .unwrap();
+        let keys = merge::group_end_keys(&group.moodle);
+        let day = app.now.date();
+        let at = (day + chrono::Days::new(9)).and_hms_opt(23, 0, 0).unwrap();
+        app.exams = exams::State::sample(&group.name, at, "");
+        assert_eq!(app.stage(&group), Stage::Learning);
+        app.ended.set_all(&keys, true, day, true).unwrap();
+        assert_eq!(app.stage(&group), Stage::Exam);
+        // Even "nothing more to come" does not hide an exam with a day.
+        app.ended.close(&keys, day, true).unwrap();
+        assert_eq!(app.stage(&group), Stage::Exam);
+        // Nothing is known of the exam, then the list was read and has none for this course.
+        app.exams = Default::default();
+        assert_eq!(app.stage(&group), Stage::Over);
+        app.ended.set_all(&keys, false, day, true).unwrap();
+        assert!(!app.ended.closed(&keys));
+        app.ended.set_all(&keys, true, day, true).unwrap();
+        assert_eq!(app.stage(&group), Stage::Waiting);
+        app.exams.read_empty();
+        app.items.clear();
+        assert_eq!(app.stage(&group), Stage::Over);
+        let mut later = group.clone();
+        later.term = Some((2025, 1));
+        app.exams = Default::default();
+        assert_eq!(app.stage(&later), Stage::Over);
     }
     #[test]
     fn changing_term_and_leaving_detail_ignore_late_results() {

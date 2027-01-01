@@ -1560,13 +1560,13 @@ pub(super) fn course_dates(sites: Vec<Site>, terms: &[Term]) -> Vec<BTreeMap<Str
     }
     dates
 }
+// Ending a course only means no more lessons, so its exam is kept: the mark is not read here.
 fn collect_enrolled(
     courses: &[serde_json::Value],
     now: chrono::DateTime<Local>,
     semester: Term,
     (prev, project): (Option<Term>, bool),
     schedule: &Schedule,
-    ended: &super::subjects::Ended,
     portal: &portal::Data,
 ) -> BTreeMap<(Term, String), (String, Vec<String>)> {
     let sem_label = portal::names(term_to_year_hk(semester)).0;
@@ -1583,14 +1583,6 @@ fn collect_enrolled(
                 .map(|e| e.code.to_ascii_uppercase()),
         )
         .collect();
-    // Lessons end before the exam does: an ended course stays while its exam is still to come.
-    let over = |term: Term, label: &str, code: &str| {
-        ended.hidden(label, code, now.date_naive())
-            && ![true, false].iter().any(|mid| {
-                let rows = schedule.get(&(term, code.to_owned(), *mid));
-                rows.is_some_and(|rows| rows.iter().any(|r| r.at >= now.naive_local()))
-            })
-    };
     let mut enrolled = BTreeMap::new();
     for c in courses {
         let (term, code, class) = if let Some((code, class, _)) =
@@ -1617,10 +1609,6 @@ fn collect_enrolled(
         } else {
             continue;
         };
-        let term_label = portal::names(term_to_year_hk(term)).0;
-        if over(term, &term_label, &code) {
-            continue;
-        }
         let name = reminders::html_text(c["fullname"].as_str().unwrap_or(&code));
         let (_, guesses) = enrolled.entry((term, code)).or_insert((name, vec![]));
         if !class.is_empty() {
@@ -1631,7 +1619,6 @@ fn collect_enrolled(
     for c in &portal.classes {
         let code = c.code.to_ascii_uppercase();
         if c.term != sem_label
-            || over(semester, &c.term, &code)
             || ![true, false]
                 .iter()
                 .any(|mid| schedule.contains_key(&(semester, code.clone(), *mid)))
@@ -1659,14 +1646,12 @@ fn load(sites: Vec<Site>, faculty: &str, program: &str) -> Result<(Vec<Slot>, bo
     }
     let (semester, prev, mut schedule, mut pages, partial) = schedule?;
     let now = Local::now();
-    let ended = super::subjects::Ended::load().unwrap_or_default();
     let enrolled = collect_enrolled(
         &courses,
         now,
         semester,
         (prev, matches!(program, "tcta" | "tientien")),
         &schedule,
-        &ended,
         &portal_data,
     );
     let midterms = schedule
@@ -1905,6 +1890,18 @@ impl State {
         list.sort_by_key(|(_, e)| e.as_ref().map_or(NaiveDateTime::MAX, |r| r.at));
         list
     }
+    #[cfg(all(test, not(lumus_mobile)))]
+    pub(super) fn read_empty(&mut self) {
+        self.slots.clear();
+        self.refreshed = 1;
+    }
+    // The courses whose final has no time yet. One the student hid is not waited for.
+    #[cfg(not(lumus_mobile))]
+    pub(super) fn undated(&self, now: NaiveDateTime) -> impl Iterator<Item = &str> {
+        (self.filtered(now, "", false).into_iter())
+            .filter(|(slot, exam)| exam.is_none() && !slot.mid)
+            .map(|(slot, _)| slot.name.as_str())
+    }
     fn prune(&mut self, now: NaiveDateTime) -> bool {
         let mut changed = false;
         self.slots.retain_mut(|slot| {
@@ -2018,10 +2015,6 @@ impl State {
                 })
             })
             .collect()
-    }
-    #[cfg(not(lumus_mobile))]
-    pub(super) fn expire(&mut self) {
-        self.refreshed = 0;
     }
     pub(super) fn due(&self) -> bool {
         !self.loading
@@ -3521,7 +3514,6 @@ mod tests {
         let che_current = course_json("CHE00001_Hóa đại cương 1_24HE1", local_ts(2026, 9, 10));
         let explicit_csc = course_json("CQ2627HK1_CSC10006_24TN", local_ts(2026, 9, 10));
         let unlabeled_prev = course_json("CHE00001_Hóa đại cương 1_24HE1", local_ts(2026, 7, 10));
-        let empty_ended = super::subjects::Ended::default();
         let empty_portal = portal::Data::default();
         let kept_no_portal = collect_enrolled(
             &[
@@ -3533,7 +3525,6 @@ mod tests {
             (2627, 1),
             (Some((2526, 3)), false),
             &schedule,
-            &empty_ended,
             &empty_portal,
         );
         assert!(kept_no_portal.contains_key(&((2627, 1), "CHE00001".into())));
@@ -3563,7 +3554,6 @@ mod tests {
             (2627, 1),
             (Some((2526, 3)), false),
             &schedule,
-            &empty_ended,
             &portal_with_other,
         );
         assert!(!filtered_by_portal.contains_key(&((2627, 1), "CHE00001".into())));
@@ -3577,7 +3567,6 @@ mod tests {
             (2627, 1),
             (Some((2526, 3)), false),
             &schedule,
-            &empty_ended,
             &portal_with_che,
         );
         assert!(kept_by_portal.contains_key(&((2627, 1), "CHE00001".into())));
@@ -3588,45 +3577,9 @@ mod tests {
             (2627, 1),
             (Some((2526, 3)), false),
             &schedule,
-            &empty_ended,
             &portal_with_che,
         );
         assert!(early_with_portal.contains_key(&((2627, 1), "CHE00001".into())));
-
-        let ended_che: super::subjects::Ended = serde_json::from_value(serde_json::json!([[
-            "26-27/1",
-            "CHE00001",
-            now_dt.date_naive().to_string()
-        ]]))
-        .unwrap();
-        let with_ended = |schedule: &Schedule| {
-            collect_enrolled(
-                &[che_current.clone(), explicit_csc.clone()],
-                now_dt,
-                (2627, 1),
-                (Some((2526, 3)), false),
-                schedule,
-                &ended_che,
-                &portal_with_che,
-            )
-        };
-        // Ending a course keeps an exam that is still to come, and drops the course after it.
-        let coming = Exam {
-            at: now_dt.naive_local() + chrono::Duration::days(5),
-            class: "24HE1".into(),
-            teacher: String::new(),
-            place: String::new(),
-        };
-        schedule.insert(((2627, 1), "CHE00001".into(), false), vec![coming]);
-        assert!(with_ended(&schedule).contains_key(&((2627, 1), "CHE00001".into())));
-        for rows in schedule.values_mut() {
-            for r in rows {
-                r.at = now_dt.naive_local() - chrono::Duration::days(1);
-            }
-        }
-        let filtered_by_ended = with_ended(&schedule);
-        assert!(!filtered_by_ended.contains_key(&((2627, 1), "CHE00001".into())));
-        assert!(filtered_by_ended.contains_key(&((2627, 1), "CSC10006".into())));
     }
     #[test]
     fn spreadsheet() {

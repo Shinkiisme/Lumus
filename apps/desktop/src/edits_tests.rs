@@ -1014,6 +1014,13 @@ fn courses_end_when_asked_in_many_words() {
             &["Cơ sở trí tuệ nhân tạo"],
         ),
         ("kết thúc môn lịch sử cách mạng", &["Lịch sử cách mạng"]),
+        ("môn quang học nghỉ luôn rồi", &["Quang học"]),
+        ("môn quang học không còn buổi nào nữa", &["Quang học"]),
+        ("mình không còn học môn giải tích 2 nữa", &["Giải tích 2"]),
+        (
+            "môn lịch sử cách mạng hết buổi học rồi",
+            &["Lịch sử cách mạng"],
+        ),
     ] {
         let names: Vec<String> = names.iter().map(|n| n.to_string()).collect();
         assert_eq!(ended_by(text, &b), Ok((Act::EndCourse, names)), "{text}");
@@ -1044,6 +1051,10 @@ fn courses_end_when_asked_in_many_words() {
         "cho môn quang học kết thúc lúc 11 giờ",
         "kết thúc các môn kỳ trước",
         "mở lại môn quang học",
+        "môn quang học nghỉ luôn chưa",
+        "môn quang học còn buổi nào không",
+        "buổi quang học hôm nay nghỉ rồi",
+        "môn quang học tuần này nghỉ rồi",
     ] {
         assert!(
             ended_by(text, &b).is_err_and(|e| !e.contains("tên môn")),
