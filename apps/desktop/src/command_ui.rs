@@ -72,8 +72,11 @@ impl App {
         if text.is_empty() {
             return self.agreeable().then(|| self.agree(None));
         }
-        let book = self.book();
+        let mut book = self.book();
         let open = self.on_screen();
+        let ending = crate::command::about_ending(&text);
+        let known = ending.then(|| self.known_taken()).flatten();
+        book.about_courses(known, self.subject_on_screen());
         let mut talk = st.talk.clone();
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         let st = &mut self.insight;
@@ -83,6 +86,9 @@ impl App {
         st.sending = Some(text.clone());
         st.question.clear();
         let job = move || {
+            if ending {
+                book.load_courses();
+            }
             let answer = talk.say(&text, &book, open.as_deref());
             Ok((talk, answer))
         };
@@ -410,6 +416,9 @@ impl App {
             Some(f) => of(f.clone()),
             None => {
                 let id = match view.edits.first()? {
+                    Edit::Course { .. } => {
+                        return (view.edits.len() == 1).then(|| view.about.clone());
+                    }
                     Edit::LessonOff { id, .. } => format!("l:{id}"),
                     Edit::Done { key, .. } | Edit::Delete { key } => key.clone(),
                     Edit::Remind { key: Some(key), .. } => key.clone(),

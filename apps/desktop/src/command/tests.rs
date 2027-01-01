@@ -63,6 +63,8 @@ fn value(c: &Card) -> Value {
                 }
             }),
         ),
+        EndCourse => ("end_course", None),
+        ReopenCourse => ("reopen_course", None),
         QuietHours => (
             "quiet_hours",
             c.until.map(|t| t.format("%H:%M").to_string()),

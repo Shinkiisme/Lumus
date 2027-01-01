@@ -1625,8 +1625,10 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         loadLessons()
         state.value.selectedDay?.let { showCalendar(it, force = true) }
         val (book, cached) = io { runCatching { exams(false) }.getOrNull() to cachedDeadlines() }
+        // A course may have been ended or opened again.
+        val list = if (state.value.subjects != null) io { runCatching { subjects(false) }.getOrNull() } else null
         if (gen != sessionGen || sampling) return
-        state.update { s -> s.copy(exams = book ?: s.exams, agenda = s.agenda?.retimed(cached)) }
+        state.update { s -> s.copy(exams = book ?: s.exams, agenda = s.agenda?.retimed(cached), subjects = list ?: s.subjects) }
         syncChanges()
     }
 

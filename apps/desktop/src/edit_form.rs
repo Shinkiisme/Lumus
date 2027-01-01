@@ -671,6 +671,46 @@ impl Book {
                     }
                 }
             }
+            Act::EndCourse | Act::ReopenCourse => {
+                let ended = card.act == Act::EndCourse;
+                let one = card.targets.len() == 1;
+                for id in &card.targets {
+                    let (name, keys) = course_of(id)?;
+                    let lessons = self.lessons_of(&keys);
+                    // Without a code of the timetable only the course's own state changes.
+                    let bare = keys.iter().all(|k| k.1.is_empty());
+                    let (label, to) = match lessons {
+                        _ if bare => ("Lịch", "Giữ nguyên lịch".to_owned()),
+                        0 => ("Buổi học", "Không còn buổi".into()),
+                        n if one && ended => ("Gỡ khỏi lịch", format!("{n} buổi từ hôm nay")),
+                        n if one => ("Hiện lại", format!("{n} buổi")),
+                        n if ended => ("", format!("Gỡ {n} buổi")),
+                        n => ("", format!("Hiện lại {n} buổi")),
+                    };
+                    view.changes.push(Change {
+                        label: if one { label.into() } else { name.clone() },
+                        from: String::new(),
+                        to,
+                    });
+                    view.about = name;
+                    view.edits.push(Edit::Course { keys, ended });
+                }
+                if !one {
+                    view.about = many(card);
+                }
+                if ended {
+                    view.changes.push(Change {
+                        label: "Vẫn giữ".into(),
+                        from: String::new(),
+                        to: "Lịch thi, hạn nộp, tài liệu".into(),
+                    });
+                }
+                view.done = if ended {
+                    format!("Đã kết thúc {}", view.about)
+                } else {
+                    format!("Đã mở lại {}", view.about)
+                };
+            }
             Act::QuietHours => {
                 let start = card.time.map_or(self.prefs.start, |t| t.hour());
                 // A quiet time that ends at 6:30 is quiet until 7.
@@ -715,6 +755,25 @@ impl Book {
                 .collect();
         }
         Some(view)
+    }
+    // How many lessons still to come belong to these courses, ended or not.
+    fn lessons_of(&self, keys: &[(String, String)]) -> usize {
+        let mut shown = self.ended.clone();
+        let mut gone = self.ended.clone();
+        let today = self.now.date();
+        if shown.set_all(keys, false, today, true).is_err()
+            || gone.set_all(keys, true, today, true).is_err()
+        {
+            return 0;
+        }
+        let count = |day: NaiveDate, ended: &subjects::Ended| {
+            (adjust::lessons(&self.classes, &self.changes, day, ended).iter())
+                .filter(|l| !l.off && day.and_time(l.end) > self.now)
+                .count()
+        };
+        (today.iter_days().take(7 * 26))
+            .map(|day| count(day, &shown) - count(day, &gone))
+            .sum()
     }
     // The same request about a later lesson of that course. Without a day the next one is meant,
     // so this is no real doubt.
@@ -834,6 +893,14 @@ impl Book {
     }
 }
 
+// A course as the target of a card, and back.
+pub(super) fn course_target(t: &subjects::Taken) -> Option<String> {
+    let json = serde_json::to_string(&(&t.name, &t.keys)).ok()?;
+    Some(format!("{COURSE}{json}"))
+}
+fn course_of(id: &str) -> Option<(String, Vec<(String, String)>)> {
+    serde_json::from_str(id.strip_prefix(COURSE)?).ok()
+}
 // Which lesson of a course is meant, when no row of the card says it.
 fn lesson_day(f: &Form) -> String {
     match f.day {
@@ -853,6 +920,7 @@ fn many(card: &Card) -> String {
     let what = match card.act {
         Act::MoveLesson | Act::CancelLesson => "buổi học",
         Act::ChangeExam => "ca thi",
+        Act::EndCourse | Act::ReopenCourse => "môn",
         Act::RemindBefore => "mục",
         _ => "việc",
     };
@@ -882,6 +950,8 @@ fn title(card: &Card) -> &'static str {
         Act::AddTask => "Thêm việc",
         Act::RemindBefore => "Nhắc trước",
         Act::QuietHours => "Giờ yên lặng",
+        Act::EndCourse => "Kết thúc môn",
+        Act::ReopenCourse => "Mở lại môn",
         Act::OpenSubmit => "Mở chỗ nộp bài",
         Act::GetFiles => "Mở tài liệu",
         Act::FindNews => "Tìm tin trường",

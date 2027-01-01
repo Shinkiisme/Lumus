@@ -17,6 +17,8 @@ impl App {
                 .cloned()
                 .collect(),
             prefs: self.alerts.prefs.clone(),
+            taken: Err(subjects::NO_LIST),
+            here: None,
         }
     }
     pub(in crate::ui) fn apply_edits(
@@ -53,6 +55,12 @@ impl App {
             new.write(&old)?;
         }
         drop(guard);
+        if self.ended != new.ended {
+            self.ended = new.ended;
+            // Google Calendar and the exam list follow at the next tick.
+            self.google_checked = None;
+            self.exams.expire();
+        }
         self.changes = new.changes;
         *self.exams.choices_mut() = std::mem::take(new.exams.choices_mut());
         self.marks = new.marks;

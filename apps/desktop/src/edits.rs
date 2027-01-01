@@ -22,6 +22,8 @@ fn global_hours(minutes: u32) -> Result<i64> {
     }
 }
 
+// Before the name and keys of a course, as the target of a card.
+const COURSE: &str = "c:";
 const GONE: &str = "Mục này vừa thay đổi. Hãy mở lại rồi thử lần nữa.";
 
 // What was actually displayed. Revalidate after taking the write lock.
@@ -54,11 +56,15 @@ impl Baseline {
         Self {
             rows: ids
                 .iter()
+                .filter(|id| !id.starts_with(COURSE))
                 .map(|id| (id.clone(), book.form(id), Self::done(book, id)))
                 .collect(),
             prefs: ids.is_empty().then(|| book.prefs.clone()),
             // A one-off lesson can become recurring in the form after this snapshot.
-            schedule: ids.iter().any(|id| id.starts_with("l:")).then(|| {
+            schedule: (ids
+                .iter()
+                .any(|id| id.starts_with("l:") || id.starts_with(COURSE)))
+            .then(|| {
                 (
                     book.classes.clone(),
                     book.changes.clone(),
@@ -93,6 +99,10 @@ pub(crate) struct Book {
     // Work from the courses, with `marks` applied.
     items: Vec<Item>,
     prefs: Preferences,
+    // Filled in only for a sentence about ending a course: this term's courses, and the one on
+    // screen.
+    taken: Result<Vec<subjects::Taken>>,
+    here: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -136,6 +146,11 @@ pub(crate) enum Edit {
     },
     // Whole hours; None turns quiet hours off.
     Quiet(Option<(u32, u32)>),
+    // A whole course, by its (term, code) keys.
+    Course {
+        keys: Vec<(String, String)>,
+        ended: bool,
+    },
 }
 
 // How the parts an edit touched were before.
@@ -147,6 +162,7 @@ pub(crate) struct Undo {
     completed: BTreeMap<String, bool>,
     tasks: BTreeMap<u64, Option<Entry>>,
     prefs: Option<Preferences>,
+    ended: Option<subjects::Ended>,
 }
 
 fn differ<K: Ord + Clone, V: PartialEq + Clone>(
@@ -181,6 +197,8 @@ impl Clone for Book {
             tasks: self.tasks.clone(),
             items: self.items.clone(),
             prefs: self.prefs.clone(),
+            taken: self.taken.clone(),
+            here: self.here.clone(),
         }
     }
 }
@@ -207,6 +225,8 @@ impl Book {
             tasks: personal::load()?,
             items,
             prefs: Preferences::load()?,
+            taken: Err(subjects::NO_LIST),
+            here: None,
         })
     }
 
@@ -247,6 +267,7 @@ impl Book {
                 .collect(),
             tasks: differ(&tasks(&old.tasks), &tasks(&self.tasks)),
             prefs: (old.prefs != self.prefs).then(|| old.prefs.clone()),
+            ended: (old.ended != self.ended).then(|| old.ended.clone()),
         }
     }
     pub(crate) fn undo(&mut self, undo: &Undo) {
@@ -266,6 +287,9 @@ impl Book {
         }
         if let Some(prefs) = &undo.prefs {
             self.prefs = prefs.clone();
+        }
+        if let Some(ended) = &undo.ended {
+            self.ended = ended.clone();
         }
         self.settle();
     }
@@ -294,9 +318,28 @@ impl Book {
         if undo.prefs.is_some() {
             self.prefs.save()?;
         }
+        if undo.ended.is_some() {
+            self.ended.save_since(&old.ended)?;
+        }
         Ok(())
     }
 
+    // What a sentence about ending courses needs: this term's courses when they are already
+    // loaded, and the one whose page is open.
+    #[cfg(not(lumus_mobile))]
+    pub(super) fn about_courses(
+        &mut self,
+        known: Option<Vec<subjects::Taken>>,
+        here: Option<String>,
+    ) {
+        self.taken = known.ok_or(subjects::NO_LIST);
+        self.here = here;
+    }
+    pub(crate) fn load_courses(&mut self) {
+        if self.taken.is_err() {
+            self.taken = subjects::load_taken(self.now, &self.classes);
+        }
+    }
     fn one(&mut self, edit: &Edit) -> Result<()> {
         match edit {
             Edit::Lesson(e) => lesson_edits::edit(&mut self.changes, &self.classes, e),
@@ -415,6 +458,8 @@ impl Book {
                 self.prefs.flags.remove(&Flag::Quiet);
                 Ok(())
             }
+            // Only in memory; `write` saves it.
+            Edit::Course { keys, ended } => self.ended.set_all(keys, *ended, self.now.date(), true),
         }
     }
     fn task(&mut self, id: u64) -> Result<&mut Entry> {

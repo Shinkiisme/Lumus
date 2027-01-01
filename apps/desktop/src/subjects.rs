@@ -22,6 +22,7 @@ const DISK: &str =
     "Lumus không đọc hoặc ghi được tài liệu trên máy. Kiểm tra dung lượng và quyền ghi.";
 const DOWNLOAD: &str =
     "Không tải được tài liệu. Kiểm tra mạng rồi thử lại, hoặc mở tài liệu trên Courses.";
+pub(super) const NO_LIST: &str = "Mình chưa tải được danh sách môn. Kiểm tra mạng rồi thử lại nhé.";
 const LIMIT: u64 = 512 * 1024 * 1024;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -49,7 +50,7 @@ impl Course {
     }
 }
 
-#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub(super) struct Ended(Vec<(String, String, NaiveDate)>);
 impl Ended {
     pub(super) fn load() -> Result<Self> {
@@ -92,6 +93,25 @@ impl Ended {
         *self = next;
         Ok(())
     }
+    // Saves what differs from `old`, keeping what another window marked meanwhile.
+    pub(super) fn save_since(&self, old: &Self) -> Result<()> {
+        let mut next = Self::load()?;
+        next.0.retain(|e| !old.0.contains(e) || self.0.contains(e));
+        for e in self.0.iter().filter(|e| !old.0.contains(e)) {
+            if !next.contains(&e.0, &e.1) {
+                next.0.push(e.clone());
+            }
+        }
+        let dir = platform::data_dir();
+        fs::create_dir_all(&dir).map_err(|_| DISK)?;
+        reminders::save(
+            &dir.join("ended.json"),
+            &serde_json::to_vec(&next).map_err(|_| DISK)?,
+        )
+    }
+    pub(super) fn all(&self, keys: &[(String, String)]) -> bool {
+        !keys.is_empty() && keys.iter().all(|(t, c)| self.contains(t, c))
+    }
     pub(super) fn set_all(
         &mut self,
         keys: &[(String, String)],
@@ -120,6 +140,49 @@ impl Ended {
         *self = next;
         Ok(())
     }
+}
+// A course of this term that can be marked as ended.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct Taken {
+    pub name: String,
+    pub keys: Vec<(String, String)>,
+}
+// Those of Courses, then the ones only the Portal knows.
+fn taken(groups: &[merge::SubjectGroup], classes: &[portal::Class], current: Term) -> Vec<Taken> {
+    let mut list: Vec<Taken> = (groups.iter())
+        .filter(|g| g.term == Some(current))
+        .map(|g| Taken {
+            name: g.name.clone(),
+            keys: merge::group_end_keys(&g.moodle),
+        })
+        .filter(|t| !t.keys.is_empty())
+        .collect();
+    let term = portal::names(current).0;
+    for c in classes {
+        let key = (term.clone(), c.code.clone());
+        if (c.term.is_empty() || c.term == term) && !list.iter().any(|t| t.keys.contains(&key)) {
+            list.push(Taken {
+                name: c.name.clone(),
+                keys: vec![key],
+            });
+        }
+    }
+    list
+}
+// Android keeps the list on disk; the desktop has to ask Courses.
+pub(super) fn load_taken(
+    now: chrono::NaiveDateTime,
+    classes: &[portal::Class],
+) -> Result<Vec<Taken>> {
+    let studies = Studies::saved();
+    let sites = crate::synced_sites(&studies, &crate::saved_off());
+    let data = catalog(sites, cfg!(not(lumus_mobile)))?;
+    if !data.errors.is_empty() {
+        return Err(NO_LIST);
+    }
+    let current = studies.term(now.date());
+    let groups = merge::group_subjects(&data.subjects, &[], current, &merge::MergeStore::load());
+    Ok(taken(&groups, classes, current))
 }
 // The numeric user id survives a new login. Offline, require the same keychain session.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -987,6 +1050,20 @@ impl App {
             current,
             &self.subjects.merges,
         )
+    }
+    // None until the list has been loaded without trouble.
+    pub(super) fn known_taken(&self) -> Option<Vec<Taken>> {
+        let current = self.studies.term(self.now.date());
+        let state = &self.subjects;
+        (self.preview
+            || state.loaded && state.current == Some(current) && state.data.errors.is_empty())
+        .then(|| taken(&self.subject_groups(), &self.portal.classes, current))
+    }
+    // The course whose page is open.
+    pub(super) fn subject_on_screen(&self) -> Option<String> {
+        let id = (self.section == SUBJECTS).then_some(self.subjects.selected.as_ref()?)?;
+        let groups = self.subject_groups().into_iter();
+        groups.filter(|g| g.id == *id).map(|g| g.name).next()
     }
     pub(super) fn subject_id(&self, course: &str) -> Option<String> {
         let wanted = super::planner::subject_key(course);
@@ -2532,14 +2609,12 @@ impl App {
             let key = planner::subject_key(&g.name);
             let next = upcoming
                 .get(&key)
-                .filter(|_| !ended && state.term == Some(current));
+                .filter(|n| (!ended || n.2) && state.term == Some(current));
             let work = self
                 .open_work()
                 .filter(|i| planner::subject_key(&i.course) == key)
                 .count();
-            let when = if ended {
-                "Đã kết thúc".into()
-            } else if let Some(&(day, time, _)) = next {
+            let when = if let Some(&(day, time, _)) = next {
                 let day_name = match (day - self.now.date()).num_days() {
                     0 => "Hôm nay".to_owned(),
                     1 => "Ngày mai".to_owned(),
@@ -2547,6 +2622,8 @@ impl App {
                     _ => format!("{} tháng {}", day.day(), day.month()),
                 };
                 format!("{day_name}, {}", time.format("%H:%M"))
+            } else if ended {
+                "Đã kết thúc".into()
             } else {
                 g.list_code.clone()
             };
