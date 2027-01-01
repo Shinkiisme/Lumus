@@ -31,7 +31,7 @@ private const val REPORT_PRIVACY = "Khi thấy Lumus hiểu sai, chạm Chưa đ
 private val TOPICS = listOf(
     Topic(
         "Hôm nay",
-        "Đóm đứng trên vạch giờ. Ngay dưới là giờ học và phòng của buổi tới. Bên dưới các buổi học là bài cần nộp hôm nay và lịch ngày mai. Chạm một khối hoặc một dòng để mở chi tiết.\n\nChạm vòng tròn bên trái để đánh dấu đã nộp. Thao tác chỉ lưu trên máy, không nộp bài. Mở Đã xong để hoàn tác.\n\nNút cộng tạo việc cá nhân, dùng chung mốc nhắc với deadline. Chuông mở hộp thông báo, bánh răng mở Cài đặt. Biểu tượng Đóm ở góc dưới bên phải mở Hỏi Lumus.\n\nGiữ Đóm rồi thả để đổi nền sáng hoặc tối. Kéo vạch thời gian xuống để cập nhật. Bạn có thể tắt Đóm trong Cài đặt.",
+        "Xem giờ và phòng của buổi tới, bài cần nộp và lịch ngày mai. Chạm một dòng để xem chi tiết. Dấu cộng thêm việc riêng.\n\nChạm vòng tròn để đánh dấu đã xong trên máy. Mở Đã xong để bỏ dấu. Muốn nộp bài, mở bài và chọn Nộp bài.\n\nĐốm sáng trên dây chỉ mục đang mở. Chạm biểu tượng Đóm ở góc dưới bên phải để hỏi Lumus. Giữ Đóm trên vạch giờ rồi thả để đổi nền sáng tối. Đổi Nền tối hoặc tắt Đóm trong Cài đặt.",
         "Mở Hôm nay", tab(Tab.TODAY),
     ),
     Topic(
@@ -41,7 +41,7 @@ private val TOPICS = listOf(
     ),
     Topic(
         "Lịch và lịch thi",
-        "Lịch có chế độ Tuần và Tháng. Buổi đã báo nghỉ được ẩn, chạm Hiện buổi nghỉ cạnh nút Tuần, Tháng để xem lại. Thời khoá biểu lấy từ Portal mỗi học kỳ một lần: mở Cài đặt → Google và Portal, chọn Portal, đăng nhập và tự giải CAPTCHA.\n\nLịch thi nằm trong Lịch, lấy từ trang của trường. Chưa khớp ca thì chọn môn rồi chọn lớp. Chưa rõ thì xem lịch gốc của trường.",
+        "Chọn Tuần rồi chạm một ngày để xem buổi học và hạn nộp. Chọn Tháng để tìm ngày khác. Muốn xem buổi đã ẩn, chạm Hiện buổi nghỉ.\n\nMỗi học kỳ, mở Cài đặt → Google và Portal → Portal để lấy lịch. Đăng nhập và tự giải CAPTCHA nếu có.\n\nTrong Lịch, xem ca thi, chọn lớp nếu cần và đối chiếu lịch gốc trước ngày thi.",
         "Mở Lịch", tab(Tab.CALENDAR),
     ),
     Topic(
@@ -51,12 +51,12 @@ private val TOPICS = listOf(
     ),
     Topic(
         "Môn học và tài liệu",
-        "Chạm tên học kỳ để đổi kỳ. Trong một môn, tải tệp Courses về để xem cả khi mất mạng. Liên kết mở trong trình duyệt. Hết buổi học thì bấm Không còn buổi học: môn ghi Đã nghỉ học, Lumus vẫn nhắc thi và hạn nộp, xong hết thì tự chuyển sang Đã kết thúc. Môn không thi thì bấm Kết thúc hẳn. Lớp Google Classroom bạn theo dõi cũng có tài liệu, bài đăng và tệp đính kèm trong môn. Chạm để mở trong trình duyệt.\n\nKhoảng 30 phút một lần, Lumus kiểm tra tài liệu và liên kết. Lần đầu chỉ ghi nhận những gì đã có. Sau đó, chạm Tài liệu mới → Mở môn học để xem mục Mới hoặc Đã cập nhật. Bạn có thể tắt Tài liệu và liên kết mới trong Cài đặt → Nhắc nhở và thông báo.\n\nChương trình đào tạo ở cuối trang. Lumus hỏi ngành ở lần mở đầu tiên nếu khoa có nhiều ngành. Xem hoặc xoá tệp đã tải ở Cài đặt → Dữ liệu trên máy.",
+        "Hết buổi nhưng còn chờ thi? Chọn Không còn buổi học. Lumus ẩn các buổi còn lại, vẫn giữ ca thi, hạn nộp và tài liệu. Đã nghỉ học khác với Đã kết thúc. Nếu môn không thi, chọn Kết thúc hẳn khi nút này hiện ra. Muốn học tiếp, chọn Mở lại môn.\n\nChạm tên học kỳ để đổi kỳ. Tệp Courses đã tải mở được khi mất mạng. Liên kết và tài liệu Classroom mở trong trình duyệt.\n\nKhi chạy nền, Lumus kiểm tra tài liệu và liên kết khoảng 30 phút một lần. Lần đầu chỉ ghi nhận. Từ lần sau, chạm Tài liệu mới → Mở môn học để tìm mục Mới hoặc Đã cập nhật.",
         "Mở Môn học", tab(Tab.SUBJECTS),
     ),
     Topic(
         "Tin trường",
-        "Tin từ HCMUS, CTSV, Khảo thí và khoa của bạn. Dành cho bạn ẩn tin của khoa, chương trình hay khoá khác.\n\nSắp hết hạn giữ tối đa 3 việc cần làm trong 14 ngày. Sự kiện, việc làm và học bổng chỉ vào đây khi bạn lưu tin. Chạm × nếu không quan tâm.\n\nChạm tiêu đề để đọc tin, chọn Mở bài gốc để xem trên trang của trường. Nút ba chấm để Lưu tin, Nhắc tôi hoặc Không quan tâm. Hạn đọc từ PDF có thể sai, hãy đối chiếu bài gốc trước khi lưu.",
+        "Chọn chủ đề để lọc tin. Sắp hết hạn đưa lên đầu tối đa ba tin có hạn trong 14 ngày tới. Chạm × để ẩn một tin.\n\nChạm tiêu đề ngắn để đọc cả bài và xem bảng. Chọn Mở bài gốc để đối chiếu. Với Nhắc tôi, kiểm tra ngày giờ trước khi lưu, nhất là hạn đọc từ PDF.",
         "Mở Tin trường", tab(Tab.NEWS),
     ),
     Topic(
@@ -77,17 +77,17 @@ private val TOPICS = listOf(
     ),
     Topic(
         "Hỏi Lumus và Quét",
-        "Ở năm mục chính, chạm biểu tượng Đóm phía dưới bên phải và thử hỏi “Mai học gì?”. Chạm micro rồi nói, nói xong câu được gửi ngay. Lần đầu cần tải bộ nghe tiếng Việt 37 MB, sau đó Lumus chép lời ngay trên máy. Chạm Chat mới để đổi chủ đề. Lumus tra lịch và dữ liệu đã lưu trên máy. Nếu lịch vừa đổi, hãy làm mới rồi hỏi lại.\n\nChạm Quét để dán thông báo, chọn ảnh hoặc chụp ảnh. Kiểm tra môn học, ngày đăng và giờ trong kết quả. Chỉ lưu việc khi bạn đã đối chiếu với bài gốc.",
+        "Chạm biểu tượng Đóm ở góc dưới bên phải rồi thử “Mai học gì?”. Hỏi về lịch vừa đổi, giờ trùng nhau, lời nhắc hoặc cách dùng Lumus. Nếu chưa có dữ liệu, kiểm tra nguồn và làm mới. Nếu đã có dữ liệu nhưng hết bài cần nộp, Lumus sẽ nói rõ.\n\nChạm micro để nói. Lần đầu, bạn cần đồng ý tải bộ nghe. Lumus chép lời trên máy rồi gửi câu vào cuộc trò chuyện. Chọn Chat mới để đổi chủ đề.\n\nChạm Quét để dán thông báo, chọn ảnh hoặc chụp ảnh. Đối chiếu môn, ngày và giờ với bản gốc trước khi lưu.",
         "Hỏi Lumus", { it.go(Screen.Assistant(ask = true)) },
     ),
     Topic(
         "Sửa lịch",
-        "Chạm một buổi học, ca thi hoặc deadline rồi chạm Sửa để đổi ngày, giờ, phòng, cho nghỉ một buổi hoặc đặt lời nhắc. Với deadline của môn, bạn đặt mốc của riêng mình. Hạn thật vẫn giữ nguyên và việc nộp bài vẫn theo hạn đó.\n\nChỗ bạn đã sửa có chữ Bạn đã sửa. Về giờ của trường đưa lại giờ ban đầu. Vừa lưu xong, bạn có thể chạm Hoàn tác. Việc sửa chỉ đổi lịch trong Lumus, không đổi lịch của trường.",
+        "Mở buổi học hoặc ca thi rồi chạm Sửa. Chạm hình lịch để chọn ngày trong tháng. Bạn có thể đổi giờ, phòng, đặt lời nhắc hoặc đánh dấu nghỉ một buổi.\n\nVới bài Courses, chọn Đặt mốc của bạn để thêm lời nhắc. Hạn thật của trường vẫn giữ nguyên. Chọn Hoàn tác ngay sau khi lưu nếu sửa nhầm.",
         "Mở Lịch", tab(Tab.CALENDAR),
     ),
     Topic(
         "Nhờ Lumus làm giúp",
-        "Trong Hỏi Lumus, nhắn hoặc nói như “Dời Cơ sở dữ liệu sang thứ sáu 1 giờ chiều”. Lumus luôn hỏi trước khi đổi: xem thẻ rồi chạm Đồng ý, Sửa hoặc Thôi. Câu có nhiều cách hiểu thì chọn cách đúng. Muốn chỉnh thêm, cứ nói tiếp, ví dụ “à 3 giờ cơ”. Lưu rồi vẫn Hoàn tác được.\n\nMở Hỏi Lumus từ trang chi tiết của một buổi học, ca thi hoặc bài thì “buổi này”, “bài này” là mục đó. Câu ngắn, mỗi câu một việc thì Lumus dễ hiểu đúng hơn. Phần này chạy cả khi mất mạng.\n\nNhấn giữ biểu tượng Lumus ngoài màn hình chính để mở thẳng Hỏi Lumus hoặc nói ngay.\n\nLumus không nhắn giảng viên, không nộp bài và không đăng ký môn học thay bạn.",
+        "Gõ hoặc nói “dời Kỹ năng mềm sang thứ sáu 1 giờ chiều”. Bạn cũng có thể nhờ kết thúc hoặc mở lại một môn. Mỗi lần chỉ nên nhờ một việc.\n\nĐọc thẻ rồi chọn Đồng ý, Sửa hoặc Thôi. Lịch chỉ đổi khi bạn đồng ý. Vừa lưu xong, chọn Hoàn tác nếu cần.\n\nLumus không nhắn giảng viên, nộp bài hay đăng ký học phần thay bạn.\n\nNhấn giữ biểu tượng Lumus trên màn hình chính để mở thẳng Hỏi Lumus hoặc nói ngay.",
         "Hỏi Lumus", { it.go(Screen.Assistant(ask = true)) },
     ),
 )

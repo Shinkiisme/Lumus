@@ -10,9 +10,11 @@ Sinh viên HCMUS dùng Lumus trên Windows, macOS và Linux để biết buổi 
 
 **Lịch** có tuần, tháng và danh sách ca thi. Thay đổi rõ ràng từ diễn đàn môn học có thể được áp dụng khi bật tuỳ chọn tương ứng. Thông báo chung của trường gộp vào một thẻ và luôn chờ xác nhận. Buổi học, ca thi và mốc deadline sửa được bằng tay trên máy. Giữ nguồn để kiểm tra và cho phép hoàn tác. Hạn trong bài đăng chỉ được thêm hoặc dời sau khi người dùng xác nhận.
 
+Trên Windows, macOS và Linux (trừ bản Flatpak), **Lịch trên màn hình nền** để tuần học nằm ngoài cửa sổ chính.
+
 **Môn học** gom các nguồn của một môn. Tệp Courses có thể tải để xem ngoại tuyến. Tài liệu, bài đăng và tệp đính kèm Classroom mở trong trình duyệt. Kiểm tra tài liệu và liên kết khoảng 30 phút một lần khi tác vụ nền chạy. Lần đầu chỉ ghi nhận. Các lượt sau báo **Tài liệu mới** theo môn.
 
-**Tin trường** lọc theo hồ sơ học tập. **Nhắc tôi** cho xem hạn gợi ý và nguồn. Bấm biểu tượng Đóm trên thanh trên cùng hoặc **Ctrl+K** để tra dữ liệu đã lưu, hoặc nhờ Lumus đổi lịch bằng một câu gõ hay nói. Thay đổi chỉ được lưu sau khi người dùng chọn và luôn hoàn tác được. Chọn **Quét** để đọc ảnh hoặc văn bản. Khung hỏi giữ cuộc trò chuyện khi đổi trang chính và ẩn trong Cài đặt.
+**Tin trường** lọc theo hồ sơ học tập. **Nhắc tôi** cho xem hạn gợi ý và nguồn. Bấm **Hỏi** trên thanh trên cùng hoặc **Ctrl+K** để tra dữ liệu đã lưu, hoặc nhờ Lumus đổi lịch bằng một câu gõ hay nói. Thay đổi chỉ được lưu sau khi người dùng chọn và luôn hoàn tác được. Chọn **Quét** để đọc ảnh hoặc văn bản. Khung hỏi giữ cuộc trò chuyện khi đổi trang chính và ẩn trong Cài đặt.
 
 ## Kết nối và dữ liệu
 

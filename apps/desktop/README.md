@@ -1,6 +1,6 @@
 # Lumus Desktop
 
-Lumus dùng Rust stable và Iced. Bộ cài Windows, gói Linux và DMG cho macOS có sẵn trên [GitHub Releases](https://github.com/Shinkiisme/Lumus/releases/latest). Trên Linux, ứng dụng chỉ cần GIO và trình duyệt mặc định (TLS dùng rustls, không cần OpenSSL). Mã đăng nhập lưu qua Secret Service trên D-Bus (crate `oo7`, trong Flatpak đi qua cổng secret portal) với thuộc tính `application=io.lumus.Login` và `site=<địa chỉ Courses>`. Không có Secret Service thì lưu trong `~/.config/lumus/logins.json` (quyền 0600, thư mục 0700, ghi nguyên tử). Thông báo gửi thẳng tới `org.freedesktop.Notifications`. Bản phát hành dựng trên Ubuntu 22.04 (glibc 2.35).
+Xem lịch học, hạn nộp và tin trường trên Windows, macOS hoặc Linux. [Tải bản cài](https://github.com/Shinkiisme/Lumus/releases/latest) hoặc [xem cách dùng](#học-tập).
 
 ## Cài đặt
 
@@ -48,6 +48,8 @@ Nếu chỉ thấy **Mở trang tải**, đóng Lumus và cài đè để giữ 
 Vào **Cài đặt → Gỡ Lumus…** rồi xác nhận. Lumus xoá ứng dụng, tác vụ nền, thông tin đăng nhập, thiết lập, tài liệu và dữ liệu cục bộ của Lumus và CourseFlow cho người dùng hiện tại. Trên bản Flatpak, gỡ bằng trình quản lý ứng dụng hoặc `flatpak uninstall --delete-data io.github.Shinkiisme.Lumus`. Gỡ qua **Cài đặt → Ứng dụng** trên Windows cũng xoá dữ liệu. Trên macOS, nút gỡ trong ứng dụng xoá vĩnh viễn Lumus.app. Bài đã nộp trên Courses, lịch trên Google và tệp bạn tự lưu ngoài thư mục ứng dụng vẫn còn. Chế độ xem trước không xoá gì.
 
 ## Dựng từ mã nguồn
+
+Lumus dùng Rust stable và Iced. Trên Linux, ứng dụng chỉ cần GIO và trình duyệt mặc định (TLS dùng rustls, không cần OpenSSL). Mã đăng nhập lưu qua Secret Service trên D-Bus (crate `oo7`, trong Flatpak đi qua cổng secret portal) với thuộc tính `application=io.lumus.Login` và `site=<địa chỉ Courses>`. Không có Secret Service thì lưu trong `~/.config/lumus/logins.json` (quyền 0600, thư mục 0700, ghi nguyên tử). Thông báo gửi thẳng tới `org.freedesktop.Notifications`. Bản phát hành dựng trên Ubuntu 22.04 (glibc 2.35).
 
 ### Bộ đọc lệnh ngoại tuyến
 
@@ -106,23 +108,20 @@ Phát hành `target/Lumus-Setup.exe` cùng `target/Lumus-Windows-PDF-Sources.zip
 
 Trong thư mục `apps/desktop`, chạy `cargo run --locked --bin lumus` để mở ứng dụng. Trên Linux, sau khi sửa mã, chạy `./install.sh` ở thư mục gốc để cập nhật bản đang dùng. Dùng `cargo run --locked --bin lumus -- --preview` để xem dữ liệu mẫu ngoại tuyến không cần tài khoản.
 
-Ảnh minh hoạ dùng dữ liệu mẫu tuần 28/12/2026 trong [shots.rs](src/shots.rs). Bản debug xuất PPM rồi thoát. Dùng thư mục riêng cho mỗi lần chụp. Ví dụ trên Linux với Xvfb và ImageMagick, sau khi biên dịch:
+Ảnh dùng dữ liệu mẫu tuần 28/12/2026 trong [shots.rs](src/shots.rs). Bản debug ghi PPM rồi thoát. Sau khi biên dịch trên Linux, thử chụp bằng Xvfb và ImageMagick.
 
 ```sh
 out=$(mktemp -d)
+mkdir -m 700 "$out/run"
 HOME="$out" XDG_CONFIG_HOME="$out/config" XDG_DATA_HOME="$out/data" \
-  WINIT_X11_SCALE_FACTOR=3 LUMUS_SHOTS="$out" LUMUS_SHOT_SIZE=1120x740 \
+  XDG_STATE_HOME="$out/state" XDG_CACHE_HOME="$out/cache" XDG_RUNTIME_DIR="$out/run" \
+  WINIT_X11_SCALE_FACTOR=2 LUMUS_SHOTS="$out" LUMUS_SHOT_SIZE=1280x760 \
   LUMUS_SHOT_SCENES=today,calendar,materials,suggestion \
-  xvfb-run -a -s "-screen 0 4000x2500x24" target/debug/lumus --preview
+  xvfb-run -a -s "-screen 0 2700x1700x24" target/debug/lumus --preview
 magick "$out/today.ppm" -strip "$out/today.png"
 ```
 
-Bỏ `LUMUS_SHOT_SCENES` để chụp mọi cảnh. Với `subject-classroom`, dùng cửa sổ 1120 × 1320 và màn hình ảo cao ít nhất 3960 px ở 3×.
-
-| Cửa sổ | Ảnh cần kiểm tra |
-| --- | --- |
-| 1120 × 740 | `guide.ppm` hiện mục lục và bài đọc cạnh nhau. Kiểm tra mọi chủ đề. Dùng `home.ppm` cho `home-light.png`. Kiểm tra cả `chat.ppm`, `settings-dark.ppm`, `done.ppm`, `settings.ppm` và `inbox.ppm` trước khi xuất ảnh. |
-| 640 × 460 | Dùng `guide.ppm` cho `guide-compact.png`. Kiểm tra thanh cuộn và tiêu đề trong `guide-article.ppm` và `guide-article-dark.ppm`. Kiểm tra hàng cuối của `guide-keys.ppm`. |
+Dùng 1280 × 1040 cho `subject-classroom`, 960 × 690 cho hướng dẫn thu gọn. Màn hình ảo cần lớn hơn cửa sổ sau khi nhân tỉ lệ.
 
 [Mục lục](../../docs/guide.png), [cửa sổ hẹp](../../docs/guide-compact.png) và [bài hướng dẫn](../../docs/guide-article.png) giữ cả vùng cuộn.
 
@@ -130,7 +129,7 @@ Lần đầu mở, chọn khoa và chương trình học nếu được hỏi. B
 
 [Xem màn hình đầu](../../docs/welcome.png) và [cách chọn lại khoa](../../docs/faculty.png).
 
-Mở **Cài đặt → Hướng dẫn sử dụng** để xem từng chủ đề hoặc chạy lại hướng dẫn. Dùng **Tab** và **Shift+Tab** để chuyển giữa các mục. Bấm **Enter** hoặc **Space** để chọn nút có viền. Kéo vạch thời gian xuống để làm mới. Giữ Đóm rồi thả để đổi nền sáng hoặc tối. Khi bạn gõ, Đóm đậu trên ô đang gõ. Khi môn học đang tải, Đóm bay quanh nút **Làm mới**. Bạn có thể tắt Đóm trong **Cài đặt → Chung**.
+Mở **Cài đặt → Hướng dẫn sử dụng** để xem từng chủ đề. Dùng **Tab** và **Shift+Tab** để chuyển mục, **Enter** hoặc **Space** để chọn. Khi bạn gõ, Đóm đậu trên ô nhập. Khi tải môn, Đóm bay quanh **Làm mới**.
 
 Từ 900 px chiều rộng, **Hướng dẫn sử dụng** và **Quyền riêng tư và dữ liệu** chia thành mục lục và bài đọc. Cuộn riêng từng phần. Khi đổi chủ đề, bài mới bắt đầu từ đầu trang. Dưới 900 px, mở từng bài rồi bấm **Esc** hoặc nút quay lại để về mục lục. Thanh tiêu đề luôn nằm trên vùng cuộn.
 
@@ -138,7 +137,7 @@ Dùng con lăn hoặc bàn di chuột để cuộn bài dài.
 
 | Bài dài ở chế độ tối | Phím tắt vừa khung |
 | --- | --- |
-| ![Bài hướng dẫn có thanh cuộn](../../docs/guide-article-dark.png) | ![Bảng phím tắt trong cửa sổ 640 × 460](../../docs/guide-keys.png) |
+| ![Bài hướng dẫn có thanh cuộn](../../docs/guide-article-dark.png) | ![Bảng phím tắt trong cửa sổ 960 × 690](../../docs/guide-keys.png) |
 
 ## Học tập
 
@@ -148,16 +147,16 @@ Mọi khoa đều dùng [HCMUS](https://courses.hcmus.edu.vn). Khoa Công nghệ
 
 Chọn **Kết nối** cho từng trang. Đăng nhập trên trình duyệt và cho phép mở lại Lumus. Bạn có thể kết nối thêm trang trong **Cài đặt → Đồng bộ → Courses HCMUS**. Mở ứng dụng hoặc làm mới chỉ dùng các phiên đã lưu. Khi một phiên hết hạn, chọn **Đăng nhập lại** cho trang đó.
 
-- **Hôm nay** cho biết buổi sắp tới hoặc đang học, phòng, giờ, ca thi gần nhất, việc còn phải nộp và lịch ngày mai. Hết tiết thì xem buổi học kế tiếp. Kéo vạch thời gian xuống để làm mới. Chọc Đóm hoặc giữ rồi thả để đổi [nền tối](../../docs/today-dark.png). Tắt Đóm ở **Cài đặt → Chung**.
+- **Hôm nay** cho biết buổi tiếp theo, giờ, phòng, ca thi gần nhất, việc cần nộp và lịch ngày mai. Kéo vạch giờ xuống để làm mới. Giữ Đóm rồi thả để đổi nền. Đổi [nền tối](../../docs/today-dark.png) hoặc tắt Đóm trong **Cài đặt → Chung**.
 - **Đã xong** hiển thị số mục đã hoàn thành. Bấm vòng tròn cạnh tên trong **Hôm nay** hoặc **Deadline** để ẩn bài hoặc việc riêng. Bấm **Hoàn tác** trong thông báo hiện ngay sau đó để bỏ dấu. Dấu này chỉ lưu trên máy. Bài có nhãn **Đã nộp trên Courses** do Courses xác nhận và không thể hoàn tác trong Lumus. [Xem ảnh](../../docs/done.png)
 - **Deadline** xếp bài theo ngày. Mở bộ lọc để chọn trạng thái hoặc bật **Nhóm theo môn**. Mở **Đã xong** để xem lại các mục đã hoàn thành.
 - **Lịch thi**. Bạn có thể xem lịch thi công khai trên trang Khảo thí HCMUS (và file lịch thi chi tiết `.xlsx` kèm phòng thi, mã môn chương trình tiên tiến trên `ctda.hcmus.edu.vn` nếu học Chương trình Đề án CNTT) mà không cần đăng nhập. Khi bạn kết nối Courses, Lumus đối chiếu môn và lớp của bạn với lịch trường để tìm ca thi. Portal HCMUS là tuỳ chọn: khi bạn lấy thời khoá biểu, Lumus cũng nhận ca thi cá nhân nếu trường đã công bố trên Portal. Mở **Lịch → Xem tất cả ca thi** để kiểm tra. Môn chưa khớp lớp nằm ở mục **Chưa xếp ca** với ba lựa chọn: **Chọn ca thi**, **Thi riêng** (nhập `hh:mm dd/mm/yyyy` (app tự thêm `:`, dấu cách và `/`)) hoặc **Không thi**. **Xem lịch thi gốc** mở thông báo của đợt thi hoặc trang Khảo thí/CTĐA nếu chưa có ca khớp. **Kế hoạch năm học** mở PDF trên máy của chương trình đại trà hoặc đề án. Khi đồng bộ, ứng dụng kiểm tra bản mới của các PDF và chỉ thay bản cũ khi tải thành công. Luôn đối chiếu với [thông báo của trường](https://ktdbcl.hcmus.edu.vn/index.php/cong-tac-kh-o-thi/l-ch-thi-h-c-ky) và [CTĐA](https://www.ctda.hcmus.edu.vn/vi/).
   - Để ẩn một kỳ thi đã có ca, mở môn rồi chọn **Không thi giữa kỳ** hoặc **Không thi cuối kỳ**. Mở **Đã ẩn** và chọn **Hiện lại** để khôi phục lựa chọn ca thi trước đó. Mục này thu gọn khi khởi động và nhớ trạng thái đóng mở trong phiên.
-- [**Tin trường**](../../docs/news.png) lấy tin từ HCMUS, CTSV, Khảo thí, trang web 10 khoa và `ctda.hcmus.edu.vn` (bỏ qua bài `/en/` tiếng Anh), dùng phân trang cursor cuộn vô hạn kèm truyền sớm tin đầu tiên, và tự ẩn tin sau đại học cùng hệ đào tạo khác (đào tạo từ xa, vừa làm vừa học, văn bằng 2, hoàn chỉnh đại học, cao đẳng). Chọn **Dành cho bạn** hoặc **Tất cả**, lọc chủ đề và tìm theo tiêu đề, nội dung bài hoặc tên tệp đính kèm. Ứng dụng đọc tin mới và kiểm tra lại nội dung khi tải tin để lấy chữ trong bài và tên tệp (tin CTĐA còn kiểm tra tệp PDF đính kèm qua WordPress media API. Tin chỉ có tiêu đề chung chung được xếp chủ đề theo phần đầu bài). Ô tìm kiếm khớp khi mọi từ bạn gõ có mặt ở đâu đó trong tiêu đề hoặc bài, không cần liền nhau. Bộ lọc **Dành cho bạn** dựa vào tiêu đề và tên tệp đính kèm (tên như `K2024` hay `K.2024` được hiểu là khóa 2024. Tên như `CTTT`, `TCTA`, `CLCAO` cho biết chương trình khi tiêu đề không ghi), chứ không dựa vào nội dung bài vì bài thường nhắc nhiều khoa và khóa. Khóa của bạn lấy từ MSSV mà tài khoản Courses đăng nhập (`24123456` là khóa 2024) và được nhớ trong `intake.json`, nên biết ngay khi mở app. Tin chủ đề Tốt nghiệp chỉ hiện từ năm học thứ tư (từ 1/9 của năm khóa + 3), đủ sớm cho người tốt nghiệp sau 3,5 năm. Tin cho tân sinh viên chỉ hiện đến hết tháng 7 năm sau năm khóa. Ứng dụng lưu tối đa 30 tin, kèm tối đa 6000 ký tự nội dung và 6000 ký tự trích từ PDF cho mỗi tin, trong `news.json` để xem lại khi mất mạng.
+- [**Tin trường**](../../docs/news.png) lấy tin từ trường và khoa. Chọn chủ đề trong **Tin trường**. Mục **Sắp hết hạn** đưa những tin cần làm sớm lên đầu. Chọn tiêu đề ngắn để đọc cả bài, kể cả bảng. Bấm **Nhắc tôi**, đối chiếu ngày giờ với bài gốc rồi mới lưu.
 - **Portal HCMUS**: **Cài đặt → Đồng bộ → Thêm nguồn → Portal HCMUS → Lấy từ Portal** mở `lumus-portal`, một cửa sổ WebView riêng (WebKitGTK 4.1 trên Linux, WebView2 trên Windows (bộ cài tự cài WebView2 Runtime nếu máy chưa có, ví dụ một số máy Windows 10), WKWebView ở chế độ không lưu phiên trên macOS) để bạn đăng nhập trang chính thức. Riêng **Chương trình Đề án** khoa CNTT (`tcta`, `tientien`) đăng nhập `https://portal.ctdb.hcmus.edu.vn` và chọn kỳ trong Kết quả ĐKHP. Lumus lấy giờ từ Portal, đối chiếu ngày và phòng với PDF của chương trình, lưu riêng vào `portal-tcta.json` hoặc `portal-apcs.json`. Nếu thiếu PDF đúng kỳ, nhập ngày học thủ công. Với các chương trình dùng `https://new-portal4.hcmus.edu.vn`, trang gửi GET rồi POST các biểu mẫu `pid=212` (thời khoá biểu) và `pid=180` (lịch thi) cho học kỳ hiện tại (HK1 từ tháng 9, HK2 từ tháng 2, HK3 từ tháng 7) và học kỳ kế tiếp nếu Portal đã liệt kê, chuyển các bảng về qua IPC và cửa sổ tự đóng. App chỉ nhận tin từ `https://new-portal4.hcmus.edu.vn`, kiểm tra mã môn, ngày giờ và học kỳ trước khi lưu `portal.json`. Tiết được đổi ra giờ theo cơ sở (`cs1` Nguyễn Văn Cừ từ 7:00, còn lại Linh Trung từ 7:30). Buổi học chạy từ ngày bắt đầu khoá học trên Courses, tối đa 16 tuần và dừng trước ngày thi cuối kỳ của môn. Buổi học của kỳ kế tiếp chỉ hiện khi Courses (tên khoá học có ghi học kỳ) hoặc Portal cho biết ngày bắt đầu. Ca thi của kỳ đó hiện ngay. Ca thi Portal thắng mọi lựa chọn ca thi, trừ **Không thi**. Môn chỉ có trên Portal vẫn hiện. Tách riêng chương trình để Lumus vẫn mở được trên máy thiếu WebKitGTK.
 
-- **Lịch** chuyển giữa **Tuần** và **Tháng**. Trong tuần, vạch xanh chỉ giờ hiện tại. Ô có vân nhạt là buổi học, ô đậm là ca thi. Bấm ô để xem môn, giờ và phòng. Buổi đã báo nghỉ được ẩn. Chọn **Hiện N buổi nghỉ** để xem lại, chuyển trang là ẩn lại.
-- **Thay đổi lịch học**: mỗi phút app đọc tin diễn đàn mới và tin trường đã tải để tìm câu báo nghỉ học, học bù hoặc đổi phòng (so khớp từ khoá không dấu, ngày `dd/mm`, tiết hoặc giờ, phòng sau chữ "phòng"). Tin diễn đàn gắn với môn theo tên khoá học. Thông báo chung của trường và khoa luôn chờ bạn đồng ý, mỗi thông báo một thẻ (xem [cách đọc](../../docs/school-notices.md)). Thay đổi từ diễn đàn tự áp dụng khi chỉ khớp một môn, ngày nghỉ rơi đúng buổi học, buổi bù có đủ ngày, giờ và phòng, hoặc đổi phòng chỉ ứng với một buổi. Mở buổi học để xem nguồn và **Hoàn tác**. Các trường hợp khác vào **Cần bạn xác nhận**. Chọn **Thêm vào lịch** hoặc **Bỏ qua**. Tin diễn đàn môn học có chữ như "vấn đáp", "seminar", "thuyết trình", "báo cáo đồ án", "thi giữa kỳ" hay "lịch thi" thành ca thi riêng: mỗi dòng có ngày và giờ (bỏ dòng nói về hạn nộp hay học bù) là một ca. Bài chỉ có một ca và tiêu đề hoặc chính dòng đó nói về thi thì ca tự vào **Lịch thi**, lịch tháng và nhắc thi. Bài có nhiều ca (mỗi nhóm một ngày) chờ bạn áp dụng đúng ca của mình. Ca nào trường hoặc Portal đã có cùng môn cùng ngày thì không thêm. Kết quả lưu trong `lesson-changes.json` và tự xoá khi buổi học đã qua. Việc tạo bằng **Nhắc tôi** nhớ link và tiêu đề tin gốc. Khi một tin trường đăng sau có tiêu đề trùng ít nhất một nửa số từ đáng kể, có chữ như "gia hạn", "điều chỉnh", "thay đổi" và ghi đúng một hạn mới (khác hạn hiện tại), Lumus đề xuất dời hạn. Bạn xác nhận để thêm hoặc dời hạn, rồi có thể chọn **Hoàn tác**. Nếu thiếu giờ, hãy nhập giờ trước khi lưu. “Đến hết ngày” được tính là 23:59. Các công tắc nằm ở **Thông báo → Tuỳ chỉnh → Thay đổi lịch**: cả nhóm, tự cập nhật lịch học, đề xuất dời hạn việc và thông báo hệ thống khi có thay đổi (tuân theo Nhận thông báo và Giờ yên lặng). Tuỳ chỉnh cũ được bật sẵn các công tắc này khi cập nhật. Chọn Tối giản, Cân bằng hay Đầy đủ không đổi chúng.
+- [**Lịch**](../../docs/planner.png) có **Tuần** và **Tháng**. Hạn nộp nằm dưới từng ngày trong tuần. Bấm ô nhạt để xem buổi học, ô đậm để xem ca thi. Chọn **Hiện buổi nghỉ** để xem lại buổi đã ẩn.
+- Mở buổi đổi giờ hoặc phòng để xem tin gốc và **Hoàn tác**. Tuỳ cài đặt, thay đổi rõ ràng từ diễn đàn môn học có thể được áp dụng ngay. [Thông báo chung của trường](../../docs/school-notices.md) luôn chờ xác nhận, mỗi thông báo một thẻ.
 - **Ctrl+1**, **Ctrl+2**, **Ctrl+3**, **Ctrl+4** và **Ctrl+5** lần lượt mở Hôm nay, Deadline, Lịch, Môn học và Tin trường (trên macOS là **⌘1** đến **⌘5**). Khi đổi kỳ, danh sách môn chuyển tiếp ngay dưới bộ chọn. Mở môn và quay lại dùng hai hướng chuyển động ngược nhau. Đổi bài hướng dẫn giữ nguyên thanh tiêu đề. Tắt hiệu ứng chuyển động trong hệ điều hành để các trạng thái này hiện ngay.
 - Bấm vào bài tập để đọc mô tả, mở tệp đính kèm và liên kết hoặc chọn **Mở trên Courses** để xem bài gốc.
 - Tác vụ nhắc hạn cũng báo **chủ đề mới trên diễn đàn** các môn (không tính reply). Lumus chỉ báo chủ đề đăng từ khi cài hoặc tạo hồ sơ trên máy. Bài cũ được chỉnh sửa sau khi Lumus đã ghi nhận vẫn có thể tạo thông báo mới. Tin trường lấy lần đồng bộ đầu làm mốc và xếp theo ngày đăng, mới nhất trước.
@@ -178,13 +177,19 @@ Chọn **Kết nối** cho từng trang. Đăng nhập trên trình duyệt và 
 
 - **Deadline** có bộ lọc theo trạng thái. Bấm **+** để đặt hạn cá nhân, mở lại việc để sửa, đánh dấu hoàn thành hoặc xoá. Việc cá nhân lưu trên máy, dùng chung mốc nhắc Deadline và không gửi lên Courses. Quiz có giờ đóng hiện khi Courses cấp quyền. Bấm để xem giờ mở, thời lượng nếu có và mở Quiz trong trình duyệt.
 - **Sắp hết hạn** ở đầu Tin trường giữ tối đa 3 tin có hạn trong 14 ngày, chỉ gồm học vụ, học phí, tốt nghiệp, rèn luyện và hành chính. Sự kiện, việc làm, học bổng chỉ vào đây khi bạn lưu tin, đặt nhắc hoặc lọc đúng chủ đề đó. Bấm **×** để ẩn tin, **Hoàn tác** để lấy lại. Phím **↑** và **↓** chuyển tin, **Esc** bỏ chủ đề đang chọn để xem tất cả.
-- **Tin trường** ưu tiên kết quả khớp tiêu đề, sau đó đến tên tệp. Mở **⋯** trên bài để lưu tối đa 30 tin, tạo nhắc việc hoặc ẩn tin. Vào **Tất cả** để hiện lại. Khi bấm **Nhắc tôi**, app gợi ý hạn còn hiệu lực từ tiêu đề và 6.000 ký tự đầu của nội dung bài, kèm trích dẫn. Nếu có nhiều hạn, chọn một mốc. Các mốc đã qua nằm trong nhóm “Đã hết hạn” để đối chiếu, không thể chọn làm hạn nhắc. Nếu tin chỉ ghi ngày, nhập thêm giờ. Kiểm tra với **Xem tin gốc** rồi bấm **Thêm việc** để lưu. Để tìm kiếm khi đồng bộ, ứng dụng dùng `pdftotext` nếu có và chỉ đọc lớp chữ của 8 trang đầu trong PDF đầu tiên trên máy chủ trường (tối đa 3 MiB).
+- Trong menu **⋯** của bài, bạn có thể lưu tin, đặt nhắc hoặc ẩn tin. Kiểm tra ngày giờ với **Mở bài gốc**. Nếu chỉ có ngày, nhập thêm giờ. Chọn **Thêm việc** để lưu.
 - **Hạn trong PDF**. Khi bấm **Nhắc tôi**, Lumus kiểm tra tối đa 4 tệp công khai của trường hoặc Google Drive, mỗi tệp tối đa 12 MiB và 8 trang đầu. Ứng dụng ưu tiên tên tệp khớp chương trình hoặc khóa khi có thông tin, bỏ qua thư mục Drive và không yêu cầu đăng nhập Google. Nếu lớp chữ thiếu hoặc bị lỗi, Tesseract đọc từng trang bằng tiếng Việt trên máy. Mở liên kết bên cạnh gợi ý để đối chiếu ngày, giờ và đối tượng áp dụng, nhất là với bảng hoặc bản quét. OCR có thể đọc sai. Không có gợi ý thì nhập hạn thủ công.
 - **Bộ nhớ đệm PDF của Tin trường**. Ứng dụng giữ chữ và thông tin nguồn trong `news-ocr.json` (tối đa 10 MB), dùng lại trong 7 ngày và loại dữ liệu cũ khi cập nhật. Không lưu PDF hoặc ảnh trang. Chọn **Đăng xuất và xoá dữ liệu trên máy** để xoá bộ nhớ đệm.
 - **Tài khoản và dữ liệu** trong Cài đặt cho phép đăng xuất từng nguồn hoặc tất cả. Ứng dụng đóng sau khi xác nhận. Đăng xuất giữ tài liệu, việc cá nhân và tin đã lưu. Chọn **Đăng xuất và xoá dữ liệu trên máy** để xoá cả các tệp đã tải và hai PDF của trường mà vẫn giữ ứng dụng. Phiên trong trình duyệt không thay đổi.
 - Chấm xanh bên trái đánh dấu tin chưa đọc trong **Thông báo**. Bấm một tin để đọc nội dung. Bạn có thể lọc theo nguồn, đánh dấu đã đọc, ghim và xoá từng thông báo khỏi Gần đây (bản đã ghim vẫn giữ). Chấm xanh báo còn tin chưa đọc.
 
 Đọc PDF là tuỳ chọn. Lumus kèm mô hình tiếng Việt của [tessdata_fast](https://github.com/tesseract-ocr/tessdata_fast) và ghi `vie.traineddata` vào thư mục dữ liệu lần đầu cần OCR. Trên Linux, ứng dụng tìm `pdftotext`, `pdftoppm` và `tesseract` trong `/usr/bin` (gói `poppler-utils` và `tesseract-ocr` trên Ubuntu, `poppler` và `tesseract` trên Arch). Trên macOS, ứng dụng dùng PDFKit và Vision có sẵn trong hệ điều hành. Bộ cài Windows chứa Tesseract, Poppler và các DLL cần thiết trong `pdf-tools` cạnh `Lumus.exe`. Ứng dụng ưu tiên bản đi kèm, không yêu cầu người dùng sửa PATH hoặc cài thêm phần mềm. Tác vụ nền lưu nội dung trang tin đầu trong `news-front.json` để không tải lại khi mở ứng dụng.
+
+### Lịch trên màn hình nền
+
+Trên Windows, macOS và Linux, bật **Cài đặt → Chung → Lịch trên màn hình nền** để xem tuần khi đóng cửa sổ chính. Bấm một buổi để mở lịch hoặc chọn **Thêm hạn** để ghi việc riêng. Lịch này tự mở khi bạn đăng nhập máy. Bản Flatpak không có tuỳ chọn này.
+
+![Tuần có ca thi thứ Năm và hạn nộp Lab 05](../../docs/desktop-week.png)
 
 ### Phím tắt
 
@@ -211,7 +216,7 @@ Mở [danh sách môn](../../docs/subjects.png) để xem số mục mới. Khi 
 
 [Chi tiết môn Courses](../../docs/subject.png) và [môn có cả nguồn Classroom](../../docs/subject-classroom.png).
 
-Trong **Môn học**, mở môn, bấm **Đánh dấu đã kết thúc** rồi xác nhận. Lumus ẩn các buổi học và học bù từ hôm nay của đúng mã môn và học kỳ. Khi đồng bộ thành công, các buổi này cũng được gỡ khỏi lịch do Lumus tạo trên Google Calendar. Lịch thi, hạn nộp, tài liệu và sự kiện tự tạo vẫn được giữ. Chọn **Mở lại môn** để khôi phục lịch trong khoảng đồng bộ. Nếu thiếu mã môn hoặc học kỳ, ứng dụng chỉ đổi trạng thái trong danh sách.
+Nếu đã học buổi cuối nhưng còn chờ thi, mở môn và chọn **Không còn buổi học**. Lumus ẩn các buổi còn lại, vẫn giữ ca thi, hạn nộp và tài liệu. **Đã nghỉ học** nghĩa là môn có thể còn việc phải làm. Nếu môn không thi, chọn **Kết thúc hẳn** khi nút này hiện ra. Chọn **Mở lại môn** để khôi phục lịch. Nếu đã kết nối Google Calendar, thay đổi hiện trên lịch Lumus sau khi đồng bộ.
 
 - **Môn học** mở kỳ hiện tại. Đổi năm học bằng mũi tên rồi chọn **HK 1**, **HK 2** hoặc **Hè**. Chọn **Kỳ hiện tại** để quay về. Kiểm tra **Chưa rõ kỳ** nếu không thấy môn. Courses trả một danh sách chung, ứng dụng lọc theo kỳ trên máy.
 - Tìm theo tên hoặc mã môn rồi mở môn để lấy thông tin giảng viên và danh mục tài liệu. Bấm email để soạn thư hoặc **Sao chép** nếu Courses cho phép xem địa chỉ.
@@ -296,19 +301,19 @@ Nếu máy không có WebKitGTK 4.1 (Linux) / WebView2 (Windows), bạn đóng c
 
 ## Hỏi Lumus và Quét
 
-Bấm biểu tượng Đóm ở góc trên bên phải hoặc **Ctrl+K**. Bạn cũng có thể nhập câu hỏi trong ô tìm kiếm rồi chọn **Hỏi Lumus**. Bạn có thể chuyển giữa các màn chính và Thông báo mà vẫn giữ cuộc trò chuyện. Khung chat ẩn trong Cài đặt. **Chat mới** xoá cuộc trò chuyện để bắt đầu lại. Dấu × chỉ ẩn khung. Câu hỏi từ ô tìm luôn mở cuộc trò chuyện mới.
+Bấm **Hỏi** hoặc **Ctrl+K**. Dấu × ẩn khung và giữ cuộc trò chuyện. **Chat mới** bắt đầu lại. Khi đang tìm kiếm, chọn **Hỏi Lumus** để mở cuộc trò chuyện mới.
 
-**Hỏi bằng giọng nói:** bấm nút micro trong ô tìm kiếm hoặc ô chat rồi nói. Lumus tự dừng khi bạn ngừng nói và điền chữ vào ô để bạn xem lại. Trong chat, bấm micro lần nữa khi nói xong để gửi luôn. Lần đầu, Lumus hỏi trước khi tải bộ nghe tiếng Việt (37 MB, từ Hugging Face). Micro chỉ mở khi nút đang bật, âm thanh được xử lý trên máy và không được lưu hay gửi đi. Phòng ồn hoặc câu có nhiều tên riêng, từ tiếng Anh dễ bị nghe sai.
+Bấm micro ở ô tìm kiếm hoặc trong chat. Lần đầu, Lumus hỏi trước khi tải bộ nghe từ Hugging Face. Âm thanh được xử lý trên máy. Lumus tự dừng khi bạn ngừng nói và điền chữ vào ô để bạn xem lại. Trong chat, bấm micro lần nữa khi nói xong để gửi luôn. Kiểm tra lại tên riêng và giờ trên thẻ.
 
-**Hỏi Lumus** dùng dữ liệu đã lưu trên máy. Thử hỏi “Có tin học phí tuần này?” rồi nhắn tiếp “Còn tuần trước?”. Để giới hạn nguồn, hỏi “Thông báo có tin học phí nào?”. Lumus tìm thông báo, không xác nhận số tiền còn nợ hay trạng thái thanh toán.
+Bạn có thể hỏi về buổi đổi phòng, giờ trùng nhau, lời nhắc hoặc cách dùng Lumus. Nếu chưa có dữ liệu, hãy kiểm tra kết nối rồi làm mới. Khi đã có dữ liệu nhưng không còn bài cần nộp, Lumus sẽ báo rõ.
 
-**Nhờ Lumus đổi lịch:** nhập “dời Toán rời rạc sang thứ sáu 1 giờ chiều”, “thêm việc mua sách tối mai 8h” hoặc “nghỉ buổi học chiều nay”. Lumus đưa ra [một thẻ](../../docs/command-card.png) với **Đồng ý**, **Sửa** và **Thôi**. Nhắn tiếp để chỉnh thẻ. Khi có nhiều cách hiểu, Lumus đưa ra tối đa ba lựa chọn, bấm vào một lựa chọn đủ rõ là lưu ngay. Mỗi lần lưu đều có **Hoàn tác**. Nếu lịch vừa đồng bộ và nội dung đã đổi, Lumus đề nghị xem lại thẻ. Phần này chạy khi không có mạng. Xem [cách hoạt động và số đo](../../docs/command-reader.md).
+Gõ hoặc nói “dời Kỹ năng mềm sang thứ sáu 1 giờ chiều”. Xem lại ngày giờ trên thẻ rồi chọn **Đồng ý**, **Sửa** hoặc **Thôi**. Bạn cũng có thể nhờ kết thúc hoặc mở lại một môn. Mỗi lần chỉ nên nhờ một việc. Lưu nhầm thì chọn **Hoàn tác**. Trên máy tính, bấm một lựa chọn đầy đủ, không có cảnh báo, có thể xác nhận ngay. Xem [cách xử lý yêu cầu](../../docs/command-reader.md).
 
-**Sửa bằng tay:** mở một buổi học, ca thi hoặc bài rồi chọn **Sửa** ([ảnh](../../docs/edit-lesson.png)). Buổi học lặp lại hỏi bạn sửa **Chỉ buổi này** hay **Từ buổi này trở đi**. Với bài trên Courses, chọn **Đặt mốc của bạn**, hạn thật vẫn giữ nguyên và việc nộp bài theo hạn thật. **Về giờ của trường** bỏ phần đã sửa. Thay đổi chỉ lưu trên máy này.
+Mở buổi học hoặc ca thi và chọn **Sửa**. Chọn ngày trên [lịch tháng](../../docs/date-picker.png), đổi giờ, phòng hoặc lời nhắc. Với bài Courses, chọn **Đặt mốc của bạn** và **Nhắc thêm trước** nếu cần. Hạn thật vẫn hiện và vẫn là giờ chốt nộp bài. Với [buổi học lặp lại](../../docs/edit-lesson.png), chọn **Chỉ buổi này** hoặc **Từ buổi này trở đi**.
 
 Chọn **Quét** ở đầu cuộc trò chuyện, thêm ảnh hoặc dán văn bản rồi chọn **Phân tích**. Kiểm tra môn học, ngày đăng và hạn trước khi lưu. Dùng mũi tên để trở về hội thoại. Trợ lý hoạt động độc lập với MCP.
 
-- **Hỏi Lumus** nhận câu hỏi như “Mai học phòng nào?”, “Bài nào đang nháp?”, “Lab 4 cần nộp gì?” và “Chiều thứ Sáu có rảnh không?”. Khoảng trống chỉ dựa trên buổi học và ca thi đã biết. Mỗi ca thi ước tính 90 phút. Khi thiếu lịch, kiểm tra lại Portal.
+- Khoảng trống dựa trên buổi học và ca thi đã biết. Nếu thiếu lịch, kiểm tra lại Portal.
 - **Quét** nhận văn bản hoặc ảnh PNG/JPEG tối đa 10 MiB. Trên máy tính có thể kéo ảnh vào bảng Quét. Trên Android có thể chụp ảnh hoặc chia sẻ nội dung sang Lumus. Nếu máy thiếu công cụ OCR tiếng Việt, hãy dán chữ. Kiểm tra lại chữ, ngày đăng và môn học, nhất là khi tin dùng “mai” hoặc “tuần sau”.
 - **Việc có thể bạn bỏ sót** gợi ý mốc trong các tin và mô tả bài gần đây. Mở nguồn, sửa ngày giờ và lưu thành việc riêng nếu cần. Gợi ý thay đổi lịch cần được duyệt. Quy tắc cũ tự áp dụng thay đổi rõ ràng vẫn tuân theo tùy chọn thông báo.
 - **Kiểm tra bài nộp** trích yêu cầu trong mô tả và cho gắn thêm câu đã chọn từ Quét. Khi xem lại, Lumus so với tên tệp và đọc danh sách tên trong ZIP mới chọn nếu đủ điều kiện (tối đa 32 MiB, 2.000 mục mỗi ZIP). Tệp mã hóa, ZIP lồng hoặc bản chỉ có trên Courses có thể chưa kiểm tra được. Tên tệp không xác nhận chất lượng bài. Bạn vẫn quyết định gửi.

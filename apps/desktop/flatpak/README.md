@@ -36,6 +36,7 @@ Không có `--filesystem=*`. Đăng nhập lưu qua portal Secret (tệp riêng 
 ## Khác bản thường
 
 - Liên kết đăng nhập `lumus://` và `moodlemobile://` do tệp desktop đã xuất (`MimeType`) nhận; Lumus không đăng ký thêm lúc chạy. Bản đó chuyển liên kết qua D-Bus tới `io.lumus.Login`, nên nếu bản tar.gz đang giữ liên kết thì mã vẫn tới được bản Flatpak, và ngược lại. Lần đầu trình duyệt có thể hỏi mở bằng ứng dụng nào, hãy chọn Lumus.
+- Không có **Lịch trên màn hình nền**.
 - Ẩn nút Gỡ Lumus: Flatpak lo việc gỡ (`flatpak uninstall --delete-data io.github.Shinkiisme.Lumus`). Chỉ dùng `--delete-data` khi muốn xóa dữ liệu.
 - Ổ cắm và khoá nằm ở `$XDG_RUNTIME_DIR/app/io.github.Shinkiisme.Lumus`, thư mục duy nhất các lần chạy của cùng một gói dùng chung.
 - Cấu hình MCP trong Cài đặt dùng `flatpak run io.github.Shinkiisme.Lumus --mcp`.
@@ -61,4 +62,4 @@ Tạo bản `.flatpak` để chia sẻ: thêm `--repo=repo` rồi `flatpak build
 
 ## Flathub
 
-Lumus không đăng lên Flathub. Bản Flatpak chỉ phát hành dưới dạng tệp `Lumus-Linux.flatpak` trên trang Releases, và Lumus tự báo khi có bản mới.
+Lumus không đăng lên Flathub. Bản Flatpak phát hành qua kho Lumus ở trên và dưới dạng tệp `Lumus-Linux.flatpak` trên trang Releases. Lumus tự báo khi có bản mới.

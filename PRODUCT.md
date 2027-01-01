@@ -32,6 +32,9 @@ Lumus chạy trực tiếp trên thiết bị của sinh viên, đăng nhập Co
 - Hạn tìm thấy trong thông báo, bài đăng hoặc PDF chỉ là gợi ý cho tới khi sinh viên xác nhận. Lịch học có thể tự cập nhật theo tuỳ chọn, có nguồn và thao tác hoàn tác.
 - Sửa buổi học, ca thi và mốc deadline của riêng mình bằng tay, hoặc bằng một câu gõ hay nói trong Hỏi Lumus. Luôn có bước chọn hoặc đồng ý và hoàn tác. Thay đổi chỉ nằm trên máy, không gửi cho trường. Bộ đọc câu lệnh nằm sẵn trong bản cài.
 - Thông báo chung của trường và khoa về nghỉ học, đổi phòng, dời buổi, học trực tuyến, đổi lịch thi được gộp thành một thẻ chờ xác nhận.
+- Trên máy tính (trừ bản Flatpak), lịch tuần có thể nằm trên màn hình nền khi cửa sổ chính đã đóng.
+- Tin trường chia theo chủ đề, có tiêu đề ngắn, đưa tin sắp hết hạn lên đầu và mở được cả bài kèm bảng.
+- Điện thoại có dáng riêng: thanh dưới và công tắc nằm trên một sợi dây có đốm sáng, ngày được chọn trên lịch tháng.
 - Khi tác vụ nền chạy, tài liệu và liên kết được kiểm tra khoảng 30 phút một lần. Lần đầu chỉ ghi nhận. Từ lần sau, thông báo Tài liệu mới đưa đến môn, nơi các mục Mới hoặc Đã cập nhật đứng đầu từng phần.
 
 - **Hỏi Lumus** dùng dữ liệu đã lưu trên máy. Thử hỏi “Có tin học phí tuần này?” rồi nhắn tiếp “Còn tuần trước?”. Để giới hạn nguồn, hỏi “Thông báo có tin học phí nào?”. Lumus tìm thông báo, không xác nhận số tiền còn nợ hay trạng thái thanh toán. Có thể lọc theo ngày đăng, hỏi tiếp và chọn kết quả theo số. Có thể nói thay vì gõ ở ô tìm kiếm và ô chat, giọng nói được nhận dạng tại thiết bị sau khi người dùng đồng ý tải bộ nghe (37 MB).

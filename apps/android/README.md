@@ -22,7 +22,7 @@ Chọn khoa (khoa Công nghệ Thông tin chọn thêm chương trình học), r
 | --- | --- |
 | ![Loại tin, tiêu đề và giờ nhận](../../docs/android-inbox.png) | ![Cài đặt trong một màn hình](../../docs/android-settings.png) |
 
-- Năm mục ở thanh dưới cùng là **Hôm nay**, **Deadline**, **Lịch**, **Môn học** và **Tin trường**. Lịch thi nằm trong **Lịch → Xem tất cả ca thi**.
+- Đốm sáng trên dây chỉ mục đang mở. Trong **Lịch**, chạm một ngày để xem giờ học và hạn nộp. Chọn **Tháng** để tìm ngày khác. Chọn **Xem tất cả ca thi** để kiểm tra lớp và phòng.
 - Chạm vòng tròn bên trái bài trong **Hôm nay** hoặc **Deadline** để đánh dấu hoàn thành trên máy. Trong **Đã xong**, chạm mũi tên để hoàn tác. Bài đã nộp trên Courses chỉ hiện trạng thái. [Xem Đã xong](../../docs/android-done.png).
 - Chạm chuông để xem **Nhắc hạn nộp**, **Diễn đàn** và các loại tin khác. Chạm từng tin để đọc nội dung.
 
@@ -30,11 +30,13 @@ Chọn khoa (khoa Công nghệ Thông tin chọn thêm chương trình học), r
 | --- | --- | --- |
 | ![Phòng E202 và hạn nộp](../../docs/android-today.png) | ![Các tiết trong ngày được chọn](../../docs/android-week.png) | ![Bài gần nhất và danh sách theo ngày](../../docs/android-deadline.png) |
 
-- **Đóm** đứng trên vạch thời gian. Chạm để chọc, kéo để ném, giữ rồi thả để đổi nền. Kéo vạch giờ xuống để làm mới. Tắt Đóm trong **Cài đặt**.
+- **Đóm** đứng trên vạch giờ. Kéo vạch xuống để làm mới, giữ Đóm rồi thả để đổi nền sáng tối. Đổi **Nền tối** hoặc tắt **Đóm** trong **Cài đặt**.
 - Mỗi học kỳ, mở **Cài đặt → Google và Portal** để lấy thời khoá biểu. Mở [buổi đổi phòng](../../docs/android-change.png) để xem nguồn. Với lịch học cần xác nhận, chọn **Thêm vào lịch** hoặc **Bỏ qua**. Thông báo chung của trường gộp các buổi bị ảnh hưởng vào [một thẻ](../../docs/school-notices.md). Có thể hoàn tác thay đổi đã áp dụng. Buổi đã báo nghỉ được ẩn, chạm **Hiện buổi nghỉ** trong **Lịch** để xem lại. Xem [lịch tháng](../../docs/android-calendar.png), [nền tối](../../docs/android-calendar-dark.png) và [lịch thi](../../docs/android-exams.png).
 - Mở [chi tiết deadline](../../docs/android-detail.png), chọn **Nộp bài**, nhập nội dung và chọn tệp. Kiểm tra lại trước khi xác nhận lưu nháp hoặc gửi. Bài FIT chọn nhóm hoặc có cam kết có thể cần đăng nhập thêm trong WebView. Gặp biểu mẫu chưa hỗ trợ, dùng **Mở trên Courses**.
 - Hạn tìm trong bài đăng chỉ là gợi ý. Kiểm tra ngày giờ và đoạn trích trước khi chọn **Thêm hạn** hoặc **Xác nhận hạn**. Với tin trường, chọn **Nhắc tôi** để kiểm tra cả PDF nếu có, sau đó xác nhận lưu việc.
 - Mở **Cài đặt → Nhắc nhở và thông báo** để chọn mốc nhắc, **Giờ yên lặng** và **Tài liệu và liên kết mới**. Android có thể làm trễ tác vụ nền. Báo thức chính xác dành cho các mốc đã biết. Việc kiểm tra tài liệu và liên kết chạy định kỳ khoảng 30 phút một lần. Lần đầu chỉ ghi nhận. Chạm [Tài liệu mới](../../docs/android-materials.png) → **Mở môn học** để xem các mục mới hoặc đã cập nhật trong [môn đang học](../../docs/android-subjects.png).
+
+Nếu đã học buổi cuối nhưng còn chờ thi, mở môn và chọn **Không còn buổi học**. Lumus ẩn các buổi còn lại, vẫn giữ ca thi, hạn nộp và tài liệu. **Đã nghỉ học** nghĩa là môn có thể còn việc phải làm. Nếu môn không thi, chọn **Kết thúc hẳn** khi nút này hiện ra. Chọn **Mở lại môn** để khôi phục lịch.
 
 ## Hỏi Lumus và Quét
 
@@ -42,19 +44,19 @@ Chọn khoa (khoa Công nghệ Thông tin chọn thêm chương trình học), r
 
 Chạm micro trong ô tìm kiếm hoặc **Hỏi Lumus** để đọc thay vì gõ. Sau lần tải bộ nghe tiếng Việt (37 MB), Lumus chép lời ngay trên máy và lọc kết quả khi bạn nói. Trong cuộc trò chuyện, câu được gửi ngay khi bạn nói xong. Âm thanh không được lưu hay gửi đi. Nhấn giữ biểu tượng Lumus ngoài màn hình chính để mở thẳng Hỏi Lumus hoặc nói ngay.
 
-**Nhờ Lumus đổi lịch:** nhắn hoặc nói “dời Kỹ năng mềm sang thứ sáu 1 giờ chiều”, “thêm việc mua sách tối mai 8h”. Lumus đưa ra một thẻ với **Đồng ý**, **Sửa** và **Thôi**, nhắn tiếp để chỉnh thẻ. Khi có nhiều cách hiểu, chọn một cách rồi xem lại trước khi đồng ý. Mỗi lần lưu đều có **Hoàn tác**. Mở Hỏi Lumus từ trang chi tiết của một buổi học, ca thi hoặc bài thì “buổi này” là mục đó. Bộ đọc nằm sẵn trong APK (khoảng 118 MB cho ARM64, 129,5 MB cho x86_64) nên chạy được khi không có mạng. Xem [số đo và giới hạn](../../docs/command-reader.md). **Xem thử trước** chỉ minh hoạ giao diện và chặn thao tác sửa lịch.
+Gõ hoặc nói “dời Kỹ năng mềm sang thứ sáu 1 giờ chiều”. Xem lại ngày giờ trên thẻ rồi chọn **Đồng ý**, **Sửa** hoặc **Thôi**. Bạn cũng có thể nhờ kết thúc hoặc mở lại một môn. Mỗi lần chỉ nên nhờ một việc. Lưu nhầm thì chọn **Hoàn tác**. Trong **Xem thử trước**, bạn chỉ xem được dữ liệu mẫu. Lumus không nhắn giảng viên, đăng ký học phần hay nộp bài thay bạn.
 
-**Sửa bằng tay:** mở một buổi học, ca thi hoặc bài rồi chạm **Sửa** để đổi ngày, giờ, phòng, cho nghỉ một buổi hoặc đặt lời nhắc. Với bài của môn, bạn đặt mốc của riêng mình, hạn thật vẫn giữ nguyên. **Về giờ của trường** đưa lại giờ ban đầu. Thay đổi chỉ lưu trên máy này.
+Mở buổi học hoặc ca thi và chọn **Sửa**. Chọn ngày trên [lịch tháng](../../docs/android-date-picker.png), đổi giờ, phòng hoặc lời nhắc. Với bài Courses, chọn **Đặt mốc của bạn** và **Nhắc thêm trước** nếu cần. Hạn thật vẫn hiện và vẫn là giờ chốt nộp bài. Chọn **Về giờ của trường** để bỏ mốc riêng.
 
 | Nhờ bằng một câu | Sửa bằng tay | Thông báo của trường |
 | --- | --- | --- |
 | ![Thẻ dời buổi học chờ đồng ý](../../docs/android-command.png) | ![Khung sửa buổi học](../../docs/android-edit.png) | ![Một thẻ cho các buổi nghỉ theo thông báo của trường](../../docs/android-notice.png) |
 
-**Hỏi Lumus** dùng dữ liệu đã lưu trên máy. Thử hỏi “Có tin học phí tuần này?” rồi nhắn tiếp “Còn tuần trước?”. Để giới hạn nguồn, hỏi “Thông báo có tin học phí nào?”. Lumus tìm thông báo, không xác nhận số tiền còn nợ hay trạng thái thanh toán.
+Mở **Hỏi Lumus** rồi thử “Mai học gì?”. Bạn có thể hỏi về buổi đổi phòng, giờ trùng nhau, lời nhắc hoặc cách dùng Lumus. Nếu chưa có dữ liệu, hãy kiểm tra kết nối rồi làm mới. Khi đã có dữ liệu nhưng không còn bài cần nộp, Lumus sẽ báo rõ.
 
 Chọn **Quét** ở đầu cuộc trò chuyện, chọn ảnh, chụp ảnh hoặc dán văn bản. Kiểm tra môn học, ngày đăng và hạn trước khi lưu. Bạn cũng có thể chia sẻ ảnh từ ứng dụng khác sang Lumus.
 
-Trong **Tin trường**, mở bài rồi chạm **Nhắc tôi** để xem hạn đọc được trước khi lưu. Khi nộp bài, **Kiểm tra bài nộp** so tệp bạn chọn với yêu cầu trong đề.
+Chọn chủ đề trong [**Tin trường**](../../docs/android-news.png). Mục **Sắp hết hạn** đưa những tin cần làm sớm lên đầu. Chọn tiêu đề ngắn để đọc cả bài, kể cả bảng. Chạm **Nhắc tôi**, đối chiếu ngày giờ với bài gốc rồi mới lưu. Trước khi nộp, **Kiểm tra bài nộp** so tên tệp với yêu cầu trong đề.
 
 | Tin trường | Quét | Kiểm tra bài nộp |
 | --- | --- | --- |
