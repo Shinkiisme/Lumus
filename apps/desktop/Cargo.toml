@@ -80,6 +80,11 @@ windows-sys = { version = "0.61", features = [
 [profile.dev.package.tinyasr]
 opt-level = 3
 
+# Two small fixes the released versions do not have; see vendor/README.md.
+[patch.crates-io]
+softbuffer = { path = "vendor/softbuffer" }
+iced_wgpu = { path = "vendor/iced_wgpu" }
+
 [profile.release]
 # Without a usable GPU the window is drawn on the CPU, so build for speed, and drop symbols.
 lto = "thin"

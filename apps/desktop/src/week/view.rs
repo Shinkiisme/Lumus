@@ -63,8 +63,10 @@ impl Desktop {
                 .on_move(Action::Move)
                 .interaction(mouse::Interaction::Grab)
         };
-        let card =
-            move |_: &Theme| panel(p.paper, 0).border(border::rounded(0).width(1).color(p.line));
+        let radius = if ROUND { 20 } else { 0 };
+        let card = move |_: &Theme| {
+            panel(p.paper, radius).border(border::rounded(radius).width(1).color(p.line))
+        };
         if self.place.hidden {
             return container(
                 column![

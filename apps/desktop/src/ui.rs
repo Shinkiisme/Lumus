@@ -3073,13 +3073,6 @@ impl App {
             {
                 return self.update(Msg::News(news::Action::Filters));
             }
-            Msg::Escape
-                if self.page == Page::Agenda
-                    && self.section == SUBJECTS
-                    && self.subjects.options =>
-            {
-                return self.subject_action(subjects::Action::Options);
-            }
             Msg::Escape if self.filter_open => {
                 self.filter_open = false;
                 return Task::none();

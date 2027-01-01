@@ -7,7 +7,7 @@ use iced::widget::{column, row};
 pub(super) const BAR: f32 = 76.;
 // Below this window width pages keep one column and the detail is a dialog.
 pub(super) const NARROW: f32 = 900.;
-const MENU: f32 = 440.;
+const EDGE: f32 = 8.;
 
 impl App {
     pub(super) fn narrow(&self) -> bool {
@@ -143,21 +143,15 @@ impl App {
             .any(|n| !self.read.contains(&notice_key(n)));
         let mut tools = row![].spacing(if slim { 2 } else { 6 }).align_y(Center);
         if live {
-            let controls = match (self.page, self.section) {
-                (Page::Agenda, SUBJECTS) if !self.subjects.selected() => Some((
-                    self.subjects.options,
-                    Msg::Subjects(subjects::Action::Options),
-                    "Chọn học kỳ và làm mới",
-                )),
-                (Page::Agenda, NEWS) => Some((
+            if (self.page, self.section) == (Page::Agenda, NEWS) {
+                let filter = self.round(
+                    p,
+                    "filter",
                     self.news.filters,
+                    false,
                     Msg::News(news::Action::Filters),
                     "Lọc tin và làm mới",
-                )),
-                _ => None,
-            };
-            if let Some((on, msg, help)) = controls {
-                let filter = self.round(p, "filter", on, false, msg, help);
+                );
                 if slim {
                     brand = row![filter]
                 } else {
@@ -229,6 +223,44 @@ impl App {
             .into()
     }
 
+    // Where the pill of places lies in the bar, so that the panel opens right under it.
+    fn pill_width(&self) -> f32 {
+        use iced::advanced::text::{Paragraph as _, Renderer, Text};
+        let slim = self.width < 820.;
+        let side = if slim { 13. } else { 17. };
+        let words = |&(section, _, name): &(Section, _, &'static str)| {
+            let on = self.page == Page::Agenda && self.section == section;
+            let text = Text {
+                content: name,
+                bounds: Size::INFINITE,
+                size: iced::Pixels(if slim { 14.5 } else { 15. }),
+                line_height: text::LineHeight::default(),
+                font: if on { BOLD } else { MEDIUM },
+                align_x: text::Alignment::Left,
+                align_y: iced::alignment::Vertical::Top,
+                shaping: text::Shaping::Advanced,
+                wrapping: text::Wrapping::None,
+            };
+            let text = <iced::Renderer as Renderer>::Paragraph::with_text(text);
+            text.min_bounds().width + 2. * side
+        };
+        SECTIONS.iter().map(words).sum::<f32>() + 8.
+    }
+    fn pill_centre(&self) -> f32 {
+        // The bar's right margin is 10 narrower than its left one.
+        let middle = self.width / 2. + 5.;
+        if self.width < 720. {
+            // Between the logo, or the filter of the news, and four buttons.
+            let brand = if (self.page, self.section) == (Page::Agenda, NEWS) {
+                40.
+            } else {
+                32.
+            };
+            return middle + (brand - 4. * 40. - 3. * 2.) / 2.;
+        }
+        middle
+    }
+
     // The text field that searches the page and asks Lumus.
     pub(super) fn search_field(&self, p: Colors) -> El<'_> {
         let listening = self.voice.listening(voice_ui::Field::Search);
@@ -284,7 +316,8 @@ impl App {
         }
         // Only the pages that list deadlines suggest them; elsewhere the page itself filters.
         let lists = matches!(self.section, TODAY | ASSIGNMENTS) && self.page == Page::Agenda;
-        let width = MENU.min(self.width - 2. * self.gutter());
+        let pill = self.pill_width();
+        let width = pill - 2. * EDGE;
         let mut layer = column![self.search_field(p)].spacing(4).width(width);
         if let Some(note) = self.voice_note(p, voice_ui::Field::Search) {
             layer = layer.push(note);
@@ -342,12 +375,11 @@ impl App {
             );
             layer = layer.push(list);
         }
-        let panel_of = container(layer).padding(8).style(move |_| {
+        let panel_of = container(layer).padding(EDGE).style(move |_| {
             panel(p.bar, 18).border(border::rounded(18).width(1).color(p.rule.scale_alpha(0.5)))
         });
         let place = container(opaque(panel_of))
-            .padding(padding::top(BAR - 12.))
-            .center_x(Fill);
+            .padding(padding::top(BAR - 12.).left((self.pill_centre() - pill / 2.).max(8.)));
         // A click beside the panel dismisses it; the bar stays clickable.
         let outside = container(opaque(
             mouse_area(space().width(Fill).height(Fill)).on_press(Msg::DismissSuggestions),

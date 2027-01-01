@@ -170,11 +170,15 @@ struct Cord {
     // Amplitude and start of the swing after it was let go.
     swing: Option<(f32, f64)>,
     pulled: bool,
+    // How far down the line was under its feet in the last frame.
+    under: f32,
 }
 
 #[derive(Debug)]
 pub struct Dom {
     now: f64,
+    // When it last moved. `now` also follows the pointer, which reports between frames.
+    moved: f64,
     seed: u32,
     page: u64,
     size: (f32, f32),
@@ -227,6 +231,7 @@ impl Dom {
     pub fn new(seed: u32, on: bool) -> Self {
         Self {
             now: 0.,
+            moved: 0.,
             seed: seed | 1,
             page: 0,
             size: (0., 0.),
@@ -611,6 +616,7 @@ impl Dom {
             at: (x - line.left).clamp(8., (line.right - line.left - 8.).max(8.)),
             swing: None,
             pulled: true,
+            under: self.cord.under,
         };
     }
     /// Lets go of the line. True when it was pulled far enough to ask for a refresh.
@@ -620,11 +626,11 @@ impl Dom {
             return false;
         }
         let bend = self.cord.bend;
+        let resting = self.mode == Mode::Faint && self.mood == Mood::Over || self.lies_on_line();
         self.twang(bend, self.cord.at);
         if bend < 16. {
             return false;
         }
-        let resting = self.mode == Mode::Faint && self.mood == Mood::Over;
         if !self.still && (resting || matches!(self.mode, Mode::Stand | Mode::Sleep | Mode::Run)) {
             self.eyes = Eyes::Big;
             self.mouth = Mouth::Round;
@@ -635,7 +641,8 @@ impl Dom {
             } else {
                 -620.
             };
-            self.fall(side, -bend * 15., turn);
+            // At least high enough to clear the line it starts below.
+            self.fall(side, -(bend * 15.).max(330.), turn);
         }
         true
     }
@@ -668,6 +675,12 @@ impl Dom {
             }
         }
         4. * low * (1. - low) * self.cord.bend
+    }
+    fn lies_on_line(&self) -> bool {
+        self.mode == Mode::Lie
+            && self.line.is_some_and(|l| {
+                self.x > l.left && self.x < l.right && (self.y - l.top - self.cord.under).abs() < 1.
+            })
     }
 
     // --- what it decides by itself ---
@@ -990,8 +1003,9 @@ impl Dom {
     /// Moves it to `now`. Some(0.) asks for another frame, Some(s) to be called again in `s`
     /// seconds, None to rest until something happens.
     pub fn step(&mut self, now: f64) -> Option<f32> {
-        let dt = ((now - self.now) as f32).clamp(0.001, 0.033);
         self.now = self.now.max(now);
+        let dt = ((self.now - self.moved) as f32).clamp(0.001, 0.033);
+        self.moved = self.now;
         if self.mode == Mode::Gone {
             self.swing();
             return self.cord.swing.map(|_| 0.);
@@ -1027,7 +1041,10 @@ impl Dom {
         };
         let t = (self.now - start) as f32;
         if t > 0.9 {
-            self.cord = Cord::default();
+            self.cord = Cord {
+                under: self.cord.under,
+                ..Cord::default()
+            };
         } else {
             self.cord.bend = bend * (-6. * t).exp() * (34. * t).cos();
         }
@@ -1044,13 +1061,18 @@ impl Dom {
                 self.flight = Some(f);
                 let (u, left) = (f.at, 1. - f.at);
                 let e = u * u * (3. - 2. * u);
+                let down = if matches!(f.then, Then::Rest | Then::Nap) {
+                    self.sag(f.to.0)
+                } else {
+                    0.
+                };
                 self.x = f.from.0 + (f.to.0 - f.from.0) * e;
-                self.y = f.from.1 + (f.to.1 - f.from.1) * e
+                self.y = f.from.1 + (f.to.1 + down - f.from.1) * e
                     - (std::f32::consts::PI * u).sin() * f.height
                     + (beat * 19.).sin() * 5. * left;
                 self.angle.1 = ((f.to.0 - f.from.0) * 0.05).clamp(-15., 15.) * left;
                 if f.at >= 1. {
-                    (self.x, self.y) = f.to;
+                    (self.x, self.y) = (f.to.0, f.to.1 + down);
                     self.squash.0 = 0.8;
                     self.arrive(f.then);
                 }
@@ -1094,8 +1116,14 @@ impl Dom {
                     self.y = home.1 + self.sag(self.x);
                 }
             }
-            Mode::Eat | Mode::Lie | Mode::Gone => {}
+            Mode::Lie => {
+                if let (true, Some(line)) = (self.lies_on_line(), self.line) {
+                    self.y = line.top + self.sag(self.x);
+                }
+            }
+            Mode::Eat | Mode::Gone => {}
         }
+        self.cord.under = self.sag(self.x);
     }
     fn drop(&mut self, dt: f32, w: f32, h: f32) {
         let before = self.y;
@@ -1123,24 +1151,32 @@ impl Dom {
             return;
         }
         // The highest edge it passed in this step, the line, or the bottom of the window.
-        let under = |p: &Perch| {
-            (before <= p.top + 1. || p.top == h)
+        let passed = |p: &Perch, was: f32| {
+            (before <= was + 1. || p.top == h)
                 && self.y >= p.top
                 && self.x > p.left - 6.
                 && self.x < p.right + 6.
         };
+        let under = |p: &Perch| passed(p, p.top);
         let ground = Perch {
             left: -99.,
             right: w + 99.,
             top: h,
         };
-        let line = self.line.filter(under);
+        // The line may hang down, and move while it falls.
+        let line = self.line.and_then(|l| {
+            let bent = Perch {
+                top: l.top + self.sag(self.x),
+                ..l
+            };
+            passed(&bent, l.top + self.cord.under).then_some(bent)
+        });
         let Some(floor) = self
             .perches
             .iter()
-            .chain(&line)
             .chain([&ground])
             .filter(|p| under(p))
+            .chain(&line)
             .min_by(|a, b| a.top.total_cmp(&b.top))
             .copied()
         else {
@@ -1149,7 +1185,7 @@ impl Dom {
         let springy = line == Some(floor);
         let v = self.vy;
         self.y = floor.top;
-        if springy {
+        if springy && !self.cord.pulled {
             self.twang((v * 0.035).clamp(4., 34.), self.x - floor.left);
         }
         if v > 250. && self.bounces < 20 {
@@ -1167,9 +1203,9 @@ impl Dom {
         self.enter(Mode::Lie);
         self.angle = (angle, 0., 0.);
         self.face(Eyes::Open, Mouth::Flat);
-        let near = self
-            .home
-            .is_some_and(|c| (self.x - c.0).abs() < 60. && (self.y - c.1).abs() < 3.);
+        let near = self.home.is_some_and(|c| {
+            (self.x - c.0).abs() < 60. && (self.y - self.sag(self.x) - c.1).abs() < 3.
+        });
         self.after(if near { 0.35 } else { 1.7 }, Do::Home);
     }
     fn breath(&self) -> f32 {
@@ -1795,6 +1831,43 @@ mod tests {
         assert!(!d.let_go(now));
         run(&mut d, &mut now, 8.);
         assert!(at_home(&d) && d.line().0 == 0.);
+    }
+
+    #[test]
+    fn it_follows_a_line_that_is_held_down_whatever_it_was_doing() {
+        for start in 0..5 {
+            let (mut d, mut now) = ready(Mood::Day);
+            match start {
+                // In the middle of a hop, thrown, lying where it fell, or on its way back.
+                0 => d.fall(0., -330., 0.),
+                1 => d.fall(30., -900., 400.),
+                2 => {
+                    d.fall(0., -330., 0.);
+                    while d.mode != Mode::Lie {
+                        run(&mut d, &mut now, 0.02);
+                    }
+                }
+                3 => {
+                    d.x -= 150.;
+                    d.go_home(Then::Rest);
+                }
+                _ => {}
+            }
+            // The pointer reports many times between two frames and never stops moving.
+            for frame in 0..300 {
+                for n in 0..8 {
+                    d.pull(now + f64::from(n) / 480., 300. + (frame % 2) as f32, 60.);
+                }
+                now += 1. / 60.;
+                d.step(now - 0.001);
+            }
+            let (line, sag) = (d.line().0, d.sag(d.x));
+            assert!(line > 40. && sag > 20., "{start}: {line} {sag}");
+            assert!((d.y - HOME.1 - sag).abs() < 0.5, "{start}: {:?}", d.mode);
+            assert!(d.let_go(now) && d.mode == Mode::Fall, "{start}");
+            run(&mut d, &mut now, 8.);
+            assert!(at_home(&d), "{start}: {} {}", d.x, d.y);
+        }
     }
 
     #[test]

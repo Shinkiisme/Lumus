@@ -204,7 +204,7 @@ const HELP: [Article; 20] = [
     Article {
         title: "Môn học và tài liệu",
         icon: "book",
-        body: "1. Mở Môn học rồi chọn môn. Đổi học kỳ bằng nút lọc trên thanh trên cùng.\n\n2. Bấm Tải về ở tài liệu bạn cần. Tệp đã tải mở được khi mất mạng.\n\n3. Hết buổi thì bấm Không còn buổi học. Lịch ẩn các buổi còn lại, Lumus vẫn nhắc thi và hạn nộp. Thi và nộp xong, môn tự thành Đã kết thúc. Môn không thi thì bấm Kết thúc hẳn.\n\nKhi có tài liệu hoặc liên kết mới, bạn nhận thông báo Tài liệu mới. Lumus kiểm tra khoảng 30 phút một lần. Lần đầu chỉ ghi nhận những gì đã có.",
+        body: "1. Mở Môn học rồi chọn môn. Năm học và học kỳ chọn ở đầu trang.\n\n2. Bấm Tải về ở tài liệu bạn cần. Tệp đã tải mở được khi mất mạng.\n\n3. Hết buổi thì bấm Không còn buổi học. Lịch ẩn các buổi còn lại, Lumus vẫn nhắc thi và hạn nộp. Thi và nộp xong, môn tự thành Đã kết thúc. Môn không thi thì bấm Kết thúc hẳn.\n\nKhi có tài liệu hoặc liên kết mới, bạn nhận thông báo Tài liệu mới. Lumus kiểm tra khoảng 30 phút một lần. Lần đầu chỉ ghi nhận những gì đã có.",
         action: "Mở Môn học",
         to: To::Tab(SUBJECTS),
     },

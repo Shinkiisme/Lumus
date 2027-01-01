@@ -871,7 +871,6 @@ pub(crate) mod mobile;
 
 #[derive(Debug, Clone)]
 pub(super) enum Action {
-    Options,
     Reload,
     Loaded(u64, bool, Result<Catalog>),
     Term(Option<Term>),
@@ -924,7 +923,6 @@ fn msg(a: Action) -> Msg {
 
 #[derive(Default)]
 pub(super) struct State {
-    pub(super) options: bool,
     term: Option<Term>,
     data: Catalog,
     merges: merge::MergeStore,
@@ -1379,7 +1377,6 @@ impl App {
             _ => {}
         }
         match a {
-            Options => self.subjects.options = !self.subjects.options,
             Reload if !self.subjects.downloading() => {
                 let term = self.subjects.term;
                 self.subjects.reset();
@@ -2091,28 +2088,28 @@ impl State {
                                     let copied =
                                         self.copied_email.as_deref() == Some(mail.as_str());
                                     row![
-                                        p.tip(
+                                        // Takes what the icon leaves, so a long address never squeezes it.
+                                        container(p.tip(
                                             p.text_action(
                                                 label(mail.clone(), 14, p.blue),
                                                 msg(Mail(mail.clone())),
                                             ),
                                             "Mở ứng dụng email",
-                                        ),
-                                        p.text_action(
-                                            label(
-                                                if copied {
-                                                    "Đã sao chép"
-                                                } else {
-                                                    "Sao chép"
-                                                },
-                                                13,
-                                                if copied { p.muted } else { p.blue },
+                                        ))
+                                        .width(if narrow || wide { Fill } else { iced::Shrink }),
+                                        p.tip(
+                                            p.small_square(
+                                                if copied { "tick" } else { "copy" },
+                                                msg(Copy(mail.clone())),
                                             ),
-                                            msg(Copy(mail.clone())),
+                                            if copied {
+                                                "Đã sao chép"
+                                            } else {
+                                                "Sao chép email"
+                                            },
                                         )
                                     ]
                                     .align_y(Center)
-                                    .spacing(4)
                                 });
                                 if narrow || wide {
                                     let mut col = column![
@@ -2818,7 +2815,7 @@ impl App {
             while tiles.peek().is_some() {
                 grid = grid.push(Row::with_children(tiles.by_ref().take(columns)).spacing(20));
             }
-            body.push(state.options.then_some(controls)).push(grid)
+            body.push(controls).push(grid)
         }
     }
 }

@@ -131,6 +131,10 @@ fn spec(name: &str) -> (&'static str, &'static str) {
         ),
         "minus" => ("minus", "M4 12a8 8 0 1 1 16 0a8 8 0 1 1-16 0M8 12h8"),
         "plus" => ("plus", "M11.7 5h.6v6.7H19v.6h-6.7V19h-.6v-6.7H5v-.6h6.7z"),
+        "copy" => (
+            "copy",
+            "M8 10a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2zM5 16a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2",
+        ),
         "tick" => ("tick", "M5 12.5 10 17.5 19 7"),
         "command" => (
             "command",

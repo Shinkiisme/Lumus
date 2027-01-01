@@ -92,6 +92,9 @@ fn layer_available() -> bool {
     queue.roundtrip(&mut probe).is_ok() && probe.0
 }
 
+// The widget draws its own round corners; Windows cuts them itself.
+const ROUND: bool = cfg!(target_os = "linux");
+
 pub(crate) fn run(login: bool) -> Result<()> {
     #[cfg(target_os = "linux")]
     platform::ensure_private_dirs();
@@ -157,7 +160,7 @@ pub(crate) fn run(login: bool) -> Result<()> {
         size: Size::new(width as f32, height as f32),
         decorations: false,
         resizable: false,
-        transparent: false,
+        transparent: ROUND,
         position: window::Position::Specific(Point::new(place.x as f32, place.y as f32)),
         level: window::Level::AlwaysOnBottom,
         #[cfg(target_os = "linux")]
@@ -394,7 +397,7 @@ impl Desktop {
     }
     fn style(&self, _: &Theme) -> iced::theme::Style {
         iced::theme::Style {
-            background_color: self.colors.paper,
+            background_color: if ROUND { CLEAR } else { self.colors.paper },
             text_color: self.colors.ink,
         }
     }
