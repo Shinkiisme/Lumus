@@ -1,5 +1,7 @@
 package io.lumus.android
 
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Box
@@ -89,9 +91,9 @@ private fun ActionMenu(actions: List<MenuAction>, open: Boolean, dismiss: () -> 
 
 /** A long press and the accessibility actions expose the same choices as the reader. */
 @Composable
-internal fun MenuRow(actions: List<MenuAction>, onClick: () -> Unit, content: @Composable () -> Unit) {
+internal fun MenuRow(actions: List<MenuAction>, onClick: () -> Unit, touch: MutableInteractionSource? = null, content: @Composable () -> Unit) {
     var open by remember { mutableStateOf(false) }
-    Box(Modifier.fillMaxWidth().rowGround().combinedClickable(onClick = onClick, onLongClickLabel = "Tuỳ chọn",
+    Box(Modifier.fillMaxWidth().rowGround().combinedClickable(touch, LocalIndication.current, onClick = onClick, onLongClickLabel = "Tuỳ chọn",
         onLongClick = { open = true }).semantics {
         customActions = actions.map { choice ->
             CustomAccessibilityAction(choice.label) { choice.run(); true }

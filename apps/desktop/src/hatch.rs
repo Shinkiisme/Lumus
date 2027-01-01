@@ -732,6 +732,7 @@ impl<'a> iced::advanced::Widget<Msg, Theme, iced::Renderer> for Focus<'a> {
                 return;
             }
         }
+        crate::icons::POINTED.set(cursor.is_over(layout.bounds()));
         self.content.as_widget().draw(
             &tree.children[0],
             renderer,
@@ -741,6 +742,7 @@ impl<'a> iced::advanced::Widget<Msg, Theme, iced::Renderer> for Focus<'a> {
             cursor,
             viewport,
         );
+        crate::icons::POINTED.set(false);
         if tree.state.downcast_ref::<Focused>().0 {
             let ring = if matches!(theme, Theme::Dark) {
                 DARK.blue

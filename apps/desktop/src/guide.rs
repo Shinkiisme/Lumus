@@ -211,7 +211,7 @@ const HELP: [Article; 20] = [
     Article {
         title: "Tin trường",
         icon: "news",
-        body: "Dành cho bạn ẩn tin của khoa, chương trình hay khoá khác. Chọn Tất cả để xem hết.\n\nBấm tiêu đề để đọc. Trong menu ⋯ của bài có Lưu tin, Nhắc tôi và Ẩn tin.\n\nKhi bạn chọn Nhắc tôi, Lumus tìm hạn trong tin và tệp PDF. So với bài gốc rồi bấm Thêm việc, vì bản quét có thể bị đọc sai.",
+        body: "Dành cho bạn ẩn tin của khoa, chương trình hay khoá khác. Chọn Tất cả để xem hết.\n\nSắp hết hạn giữ tối đa 3 việc cần làm trong 14 ngày. Sự kiện, việc làm và học bổng chỉ vào đây khi bạn lưu tin. Bấm × để ẩn.\n\nBấm tiêu đề để đọc. Trong menu ⋯ của bài có Lưu tin, Nhắc tôi và Ẩn tin.\n\nKhi bạn chọn Nhắc tôi, Lumus tìm hạn trong tin và tệp PDF. So với bài gốc rồi bấm Thêm việc, vì bản quét có thể bị đọc sai.",
         action: "Mở Tin trường",
         to: To::Tab(NEWS),
     },

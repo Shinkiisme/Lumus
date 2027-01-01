@@ -85,11 +85,23 @@ class NewsListTest {
     }
 
     @org.junit.Test
-    fun `a deadline shows within two weeks only`() {
+    fun `the nearest deadlines within two weeks stand on top`() {
         val today = java.time.LocalDate.of(2026, 12, 30)
-        org.junit.Assert.assertEquals(14L, listDays(today.plusDays(14), today))
-        org.junit.Assert.assertNull(listDays(today.plusDays(15), today))
-        org.junit.Assert.assertNull(listDays(today.minusDays(1), today))
+        val zero = java.time.ZoneId.systemDefault()
+        fun post(link: String, days: Long?, expired: Boolean = false, hidden: String? = null, duty: Boolean = true, saved: Boolean = false) = uniffi.lumus_core.NewsPost(
+            "", link, link, 0, "Học vụ", hidden, null, saved, false, link,
+            days?.let { uniffi.lumus_core.NewsDue(today.plusDays(it).atStartOfDay(zero).toEpochSecond(), "", expired, "") },
+            duty, "Hôm nay", false, null, false,
+        )
+        val posts = listOf(post("a", 14), post("b", 15), post("c", 2), post("d", 0, expired = true), post("e", 1, hidden = "Khóa khác"), post("f", null), post("g", 5), post("h", 9))
+        org.junit.Assert.assertEquals(listOf("c", "g", "h"), soonPosts(posts, emptyList(), today).map { it.link })
+        // An event is a choice: on top only once it was saved, or when its topic is open.
+        val events = listOf(post("i", 1, duty = false), post("j", 3, duty = false, saved = true))
+        org.junit.Assert.assertEquals(listOf("j"), soonPosts(events, emptyList(), today).map { it.link })
+        org.junit.Assert.assertEquals(listOf("i", "j"), soonPosts(events, emptyList(), today, all = true).map { it.link })
+        org.junit.Assert.assertEquals("còn 14 ngày", timeLeft(today.plusDays(14), false, today))
+        org.junit.Assert.assertEquals("hạn 14/1/2027", timeLeft(today.plusDays(15), false, today))
+        org.junit.Assert.assertEquals("đã hết hạn", timeLeft(today, true, today))
     }
 
     @org.junit.Test
@@ -121,14 +133,5 @@ class ScanWhenTest {
         org.junit.Assert.assertEquals("11:00, 06/01/2027", scanWhen("2027-01-06", "11:00"))
         org.junit.Assert.assertEquals("06/01/2027", scanWhen("2027-01-06", ""))
         org.junit.Assert.assertEquals("Chưa rõ ngày", scanWhen("", ""))
-    }
-
-    @Test
-    fun aLongArticleOpensWithWholeBlocks() {
-        fun line(n: Int) = uniffi.lumus_core.NewsBlock("a".repeat(n), false, emptyList(), emptyList())
-        val table = uniffi.lumus_core.NewsBlock("", false, listOf(listOf(uniffi.lumus_core.NewsCell("b".repeat(700), 1u, false))), listOf(50.toUShort()))
-        org.junit.Assert.assertEquals(2, openingBlocks(listOf(line(10), line(20))))
-        org.junit.Assert.assertEquals(2, openingBlocks(listOf(line(10), table, line(5))))
-        org.junit.Assert.assertEquals(0, openingBlocks(emptyList()))
     }
 }

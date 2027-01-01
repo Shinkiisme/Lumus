@@ -88,15 +88,18 @@ fun LumusScreen(model: LumusModel, launchedFromLink: Boolean = false, onClose: (
     var contentMounted by rememberSaveable { mutableStateOf(false) }
     val showSplash = !splashDismissed && !reduced
     val shouldMountContent = !showSplash || contentMounted
+    // Going back from one topic of school news shows all of them.
+    val oneTopic = ui.screen == Screen.Home && ui.tab == Tab.NEWS && ui.newsTopic != null
     val interceptBack = ui.portalPhase == PortalPhase.Login ||
         ((ui.screen == Screen.Home || ui.screen == Screen.Exams) && ui.query != null) ||
-        ui.canGoBack ||
+        ui.canGoBack || oneTopic ||
         (ui.sample && ui.screen == Screen.Home)
     BackHandler(enabled = interceptBack && !showSplash) {
         when {
             ui.portalPhase == PortalPhase.Login -> model.closePortal()
             (ui.screen == Screen.Home || ui.screen == Screen.Exams) && ui.query != null -> model.search(null)
             ui.canGoBack -> if (!model.goBack()) onClose()
+            oneTopic -> model.topicNews(null)
             ui.sample -> model.exitSample()
             else -> if (!model.goBack()) onClose()
         }

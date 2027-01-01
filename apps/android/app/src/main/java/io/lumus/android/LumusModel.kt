@@ -1522,6 +1522,12 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         }
     }
 
+    /** A post was opened: it no longer shows as new. */
+    fun opened(link: String) {
+        fun List<uniffi.lumus_core.NewsPost>.seen() = map { if (it.link == link) it.copy(unread = false) else it }
+        state.update { s -> s.copy(news = s.news?.let { it.copy(posts = it.posts.seen(), saved = it.saved.seen()) }) }
+        if (!sampling) viewModelScope.launch { io { uniffi.lumus_core.newsOpened(link) } }
+    }
     fun bookmark(link: String) = newsChange { newsBookmark(link) }
     fun ignore(link: String) = newsChange { newsIgnore(link) }
 
@@ -1908,7 +1914,8 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         }
         val registration = data.news.posts.first()
         fun feePost(title: String, days: Int) = registration.copy(
-            title = title, searchText = title, link = "sample-fees-$days", day = start - 86400L * days, topic = "Học phí",
+            title = title, headline = title.removePrefix("Thông báo ").replaceFirstChar(Char::uppercaseChar), searchText = title, link = "sample-fees-$days",
+            day = start - 86400L * days, topic = "Học phí & học bổng", due = null, group = if (days == 0) "Hôm nay" else "Tuần này",
         )
         val news = data.news.copy(posts = listOf(
             registration,

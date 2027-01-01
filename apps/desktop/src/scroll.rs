@@ -41,6 +41,7 @@ pub(super) struct Scroll<'a> {
     dark: bool,
     beside: f32,
     slack: f32,
+    parts: Vec<Id>,
 }
 pub(super) fn scroller<'a>(dark: bool, content: impl Into<El<'a>>) -> Scroll<'a> {
     Scroll {
@@ -50,6 +51,7 @@ pub(super) fn scroller<'a>(dark: bool, content: impl Into<El<'a>>) -> Scroll<'a>
         dark,
         beside: 12.,
         slack: 1.,
+        parts: vec![],
     }
 }
 impl<'a> Scroll<'a> {
@@ -61,6 +63,11 @@ impl<'a> Scroll<'a> {
     /// No thread while less than this is out of sight, such as only the margins.
     pub fn slack(mut self, slack: f32) -> Self {
         self.slack = slack;
+        self
+    }
+    /// Containers inside that the thread marks with a knot, such as the headings of a long post.
+    pub fn parts(mut self, parts: Vec<Id>) -> Self {
+        self.parts = parts;
         self
     }
     pub fn id(mut self, id: impl Into<Id>) -> Self {
@@ -87,6 +94,7 @@ impl<'a> From<Scroll<'a>> for El<'a> {
             dark: s.dark,
             beside: s.beside,
             slack: s.slack,
+            parts: s.parts,
         })
     }
 }
@@ -96,6 +104,34 @@ struct Thread<'a> {
     dark: bool,
     beside: f32,
     slack: f32,
+    parts: Vec<Id>,
+}
+
+/// Finds how far down the area each of these parts starts.
+struct Parts<'a> {
+    wanted: &'a [Id],
+    top: f32,
+    found: Vec<f32>,
+}
+impl Operation for Parts<'_> {
+    fn traverse(&mut self, visit: &mut dyn FnMut(&mut dyn Operation)) {
+        visit(self);
+    }
+    fn container(&mut self, id: Option<&Id>, bounds: Rectangle) {
+        if id.is_some_and(|id| self.wanted.contains(id)) {
+            self.found.push(bounds.y - self.top);
+        }
+    }
+    fn scrollable(
+        &mut self,
+        _: Option<&Id>,
+        _: Rectangle,
+        content: Rectangle,
+        _: Vector,
+        _: &mut dyn Target,
+    ) {
+        self.top = content.y;
+    }
 }
 
 /// Reads how far the area is scrolled, and moves it when told to. It does not look inside.
@@ -156,6 +192,9 @@ struct Bob {
     flap: f32,
     /// Đóm itself sits here.
     home: bool,
+    /// Where the parts of the page start on the thread, 0 to 1, and for how long a page that is.
+    knots: Vec<f32>,
+    room: f32,
 }
 impl Default for Bob {
     fn default() -> Self {
@@ -174,6 +213,8 @@ impl Default for Bob {
             dizzy: None,
             flap: 0.,
             home: false,
+            knots: vec![],
+            room: 0.,
         }
     }
 }
@@ -572,6 +613,24 @@ impl Widget<Msg, Theme, iced::Renderer> for Thread<'_> {
         let bob = tree.state.downcast_mut::<Bob>();
         if let Event::Window(iced::window::Event::RedrawRequested(at)) = event {
             let place = (now.offset, now.room);
+            if bob.room != now.room || self.parts.is_empty() != bob.knots.is_empty() {
+                let mut parts = Parts {
+                    wanted: &self.parts,
+                    top: 0.,
+                    found: vec![],
+                };
+                if now.room >= 1. && !self.parts.is_empty() {
+                    self.content.as_widget_mut().operate(
+                        &mut tree.children[0],
+                        layout,
+                        renderer,
+                        &mut parts,
+                    );
+                }
+                let found = parts.found.iter().map(|y| (y / now.room).min(1.));
+                (bob.knots, bob.room) = (found.collect(), now.room);
+                shell.request_redraw();
+            }
             bob.seat(rider && motion);
             if bob.step(*at, place, height, motion, AWAKE.load(Relaxed)) {
                 shell.request_redraw();
@@ -666,6 +725,30 @@ impl Widget<Msg, Theme, iced::Renderer> for Thread<'_> {
                     height = whole.height,
                 );
                 r.draw_svg(Svg::new(Handle::from_memory(path.into_bytes())), whole, area);
+            });
+        }
+        for at in &bob.knots {
+            let knot = END + track(height) * at;
+            let spot = Rectangle::new(Point::new(x - 4., top + knot - 4.), Size::new(8., 8.));
+            if (knot - y).abs() < 13. || !viewport.contains(spot.center()) {
+                continue;
+            }
+            // Those behind the handle are lit.
+            let color = match (knot < y, self.dark) {
+                (true, true) => color!(0xffd45c),
+                (true, false) => color!(0xffbe2e),
+                (false, true) => color!(0x6b7588),
+                (false, false) => color!(0x8c95a3),
+            };
+            renderer.with_layer(*viewport, |r| {
+                r.fill_quad(
+                    Quad {
+                        bounds: spot,
+                        border: border::rounded(4),
+                        ..Default::default()
+                    },
+                    color,
+                );
             });
         }
         // Only on the page itself: inside another scrolling part this is not where it shows.

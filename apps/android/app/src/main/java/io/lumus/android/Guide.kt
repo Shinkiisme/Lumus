@@ -56,7 +56,7 @@ private val TOPICS = listOf(
     ),
     Topic(
         "Tin trường",
-        "Tin từ HCMUS, CTSV, Khảo thí và khoa của bạn. Dành cho bạn ẩn tin của khoa, chương trình hay khoá khác.\n\nChạm tiêu đề để đọc tin, chọn Mở bài gốc để xem trên trang của trường. Nút ba chấm để Lưu tin, Nhắc tôi hoặc Không quan tâm. Hạn đọc từ PDF có thể sai, hãy đối chiếu bài gốc trước khi lưu.",
+        "Tin từ HCMUS, CTSV, Khảo thí và khoa của bạn. Dành cho bạn ẩn tin của khoa, chương trình hay khoá khác.\n\nSắp hết hạn giữ tối đa 3 việc cần làm trong 14 ngày. Sự kiện, việc làm và học bổng chỉ vào đây khi bạn lưu tin. Chạm × nếu không quan tâm.\n\nChạm tiêu đề để đọc tin, chọn Mở bài gốc để xem trên trang của trường. Nút ba chấm để Lưu tin, Nhắc tôi hoặc Không quan tâm. Hạn đọc từ PDF có thể sai, hãy đối chiếu bài gốc trước khi lưu.",
         "Mở Tin trường", tab(Tab.NEWS),
     ),
     Topic(

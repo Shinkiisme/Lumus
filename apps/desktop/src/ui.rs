@@ -2779,6 +2779,13 @@ impl App {
                     self.suggestion = Some(index.min(last).saturating_add_signed(step).min(last));
                 } else if self.split() && !self.overlaid() {
                     return self.move_selection(step);
+                } else if self.section == NEWS
+                    && self.page == Page::Agenda
+                    && self.width >= 900.
+                    && !self.overlaid()
+                    && !self.search_open
+                {
+                    return self.news_action(news::Action::Step(step));
                 }
                 return Task::none();
             }
@@ -3081,6 +3088,16 @@ impl App {
                 return Task::none();
             }
             Msg::Escape => {
+                // From one topic of school news back to all of them.
+                if self.section == NEWS
+                    && self.page == Page::Agenda
+                    && !self.search_open
+                    && !self.filter_open
+                    && self.query.is_empty()
+                    && self.news.topic.is_some()
+                {
+                    return self.news_action(news::Action::Topic(None));
+                }
                 self.search_open = false;
                 self.filter_open = false;
                 let clear = if self.query.is_empty() {
@@ -5027,8 +5044,9 @@ impl App {
             let left = container(left_col).width((width * 0.42).round() + 28.);
             let side = vertical_scroll(
                 p,
-                container(self.school_reader(p)).padding(iced::Padding::new(0.).top(24).bottom(48)),
+                container(self.school_reader(p)).padding(iced::Padding::new(0.).top(14).bottom(48)),
             )
+            .parts(self.news_parts())
             .id("school-reader")
             .width(Fill)
             .height(Fill);

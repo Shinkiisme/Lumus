@@ -153,11 +153,12 @@ fun DetailScreen(d: Deadline, ui: UiState, modifier: Modifier, model: LumusModel
 
 /** Text with its links live, selectable. */
 @Composable
-internal fun ArticleText(content: String, anchors: String?, style: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.bodyLarge) {
+internal fun ArticleText(content: String, anchors: String?, style: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.bodyLarge, mark: String? = null) {
     val context = LocalContext.current
     val color = MaterialTheme.colorScheme.primary
     val parts = remember(content, anchors) { uniffi.lumus_core.articleParts(content, anchors) }
-    val text = remember(parts, color, context) {
+    val light = threads.lit.copy(alpha = if (lumus.dark) .28f else .5f)
+    val text = remember(parts, color, context, mark, light) {
         val styles = TextLinkStyles(style = SpanStyle(color = color, textDecoration = TextDecoration.Underline))
         buildAnnotatedString {
             for (part in parts) {
@@ -167,6 +168,8 @@ internal fun ArticleText(content: String, anchors: String?, style: androidx.comp
                     append(part.text)
                 }
             }
+            val at = mark?.let { parts.joinToString("") { part -> part.text }.indexOf(it) } ?: -1
+            if (at >= 0) addStyle(SpanStyle(background = light), at, at + mark!!.length)
         }
     }
     SelectionContainer { Text(text, style = style) }

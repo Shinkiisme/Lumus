@@ -25,6 +25,26 @@ pub struct NewsPost {
     pub reason: Option<String>,
     pub saved: bool,
     pub ignored: bool,
+    // The title without "Thông báo về việc" and the like, for a row.
+    pub headline: String,
+    pub due: Option<NewsDue>,
+    // Most students it is for must act on it, unlike an event or a job.
+    pub duty: bool,
+    // "Hôm qua", "Tuần này"…
+    pub group: String,
+    pub unread: bool,
+    pub audience: Option<String>,
+    // The original has files to download.
+    pub attached: bool,
+}
+
+/// The next deadline a post names, or the last one once all have passed.
+#[derive(uniffi::Record)]
+pub struct NewsDue {
+    pub day: i64,
+    pub time: String,
+    pub expired: bool,
+    pub quote: String,
 }
 
 #[derive(uniffi::Record)]
@@ -42,7 +62,15 @@ pub struct NewsBook {
 }
 
 #[derive(Default)]
+struct Meta {
+    hidden: Option<&'static str>,
+    reason: Option<String>,
+    due: Option<read::Due>,
+}
+
+#[derive(Default)]
 struct MobileMetaSlot {
+    day: chrono::NaiveDate,
     studies: Studies,
     year: Option<i32>,
     posts_rev: u64,
@@ -50,7 +78,7 @@ struct MobileMetaSlot {
     first_link: String,
     last_link: String,
     first_title: String,
-    entries: Vec<(Option<&'static str>, Option<String>)>,
+    entries: Vec<Meta>,
 }
 
 impl MobileMetaSlot {
@@ -60,11 +88,13 @@ impl MobileMetaSlot {
         studies: &Studies,
         year: Option<i32>,
         posts_rev: u64,
-    ) -> &'a [(Option<&'static str>, Option<String>)] {
+        now: NaiveDateTime,
+    ) -> &'a [Meta] {
         let first_link = posts.first().map_or("", |p| p.link.as_str());
         let last_link = posts.last().map_or("", |p| p.link.as_str());
         let first_title = posts.first().map_or("", |p| p.title.as_str());
         let hit = self.posts_rev == posts_rev
+            && self.day == now.date()
             && self.studies == *studies
             && self.year == year
             && self.len == posts.len()
@@ -72,6 +102,7 @@ impl MobileMetaSlot {
             && self.last_link == last_link
             && self.first_title == first_title;
         if !hit {
+            self.day = now.date();
             self.studies = *studies;
             self.year = year;
             self.posts_rev = posts_rev;
@@ -81,12 +112,12 @@ impl MobileMetaSlot {
             self.first_title = first_title.to_owned();
             self.entries = posts
                 .iter()
-                .map(|post| {
-                    (
-                        post.hidden(studies, year),
-                        post.reason(studies, year)
-                            .or_else(|| sources::origin_label(&post.origin).map(str::to_owned)),
-                    )
+                .map(|post| Meta {
+                    hidden: post.hidden(studies, year),
+                    reason: post
+                        .reason(studies, year)
+                        .or_else(|| sources::origin_label(&post.origin).map(str::to_owned)),
+                    due: post.due(now),
                 })
                 .collect();
         }
@@ -219,7 +250,7 @@ fn fetch_cursor(
                 }
                 merge_preview_posts(&mut mobile.state.posts, fast_posts);
                 mobile.posts_rev = mobile.posts_rev.wrapping_add(1);
-                render_cached(mobile, &studies, query)
+                render_cached(mobile, &studies, query, Local::now().naive_local())
             };
             cb.on_preview(book);
         })
@@ -246,13 +277,14 @@ pub fn cached_news(query: String) -> NewsBook {
 fn view(query: &str) -> NewsBook {
     let mut news = guard();
     let mobile = news.as_mut().unwrap();
-    render_cached(mobile, &Studies::saved(), query)
+    render_cached(mobile, &Studies::saved(), query, Local::now().naive_local())
 }
 
 /// The desktop preview's posts as of `today`; reads and writes nothing.
 pub(crate) fn sample(today: chrono::NaiveDate) -> NewsBook {
     let mut mobile = MobileNews::from_state(State::samples(today));
-    render_cached(&mut mobile, &Studies::default(), "")
+    let now = today.and_time(Local::now().time());
+    render_cached(&mut mobile, &Studies::default(), "", now)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -264,9 +296,12 @@ fn render_list(
     posts_rev: u64,
     saved: &std::collections::BTreeSet<&str>,
     ignored_set: &std::collections::BTreeSet<String>,
+    opened: &[String],
     query: &str,
+    now: NaiveDateTime,
 ) -> Vec<NewsPost> {
-    let meta = meta_slot.meta_for(posts, studies, year, posts_rev);
+    let meta = meta_slot.meta_for(posts, studies, year, posts_rev, now);
+    let day = |day: chrono::NaiveDate| unix(day.and_time(chrono::NaiveTime::MIN));
     let mut rows: Vec<(usize, &Post)> = posts
         .iter()
         .enumerate()
@@ -278,27 +313,44 @@ fn render_list(
     rows.into_iter()
         .map(|(idx, post)| {
             let ignored = ignored_set.contains(&post.link);
-            let (cached_hidden, cached_reason) = &meta[idx];
+            let meta = &meta[idx];
             NewsPost {
                 search_text: post.chat_text(),
                 title: post.title.clone(),
                 link: post.link.clone(),
-                day: unix(post.date.and_time(chrono::NaiveTime::MIN)),
+                day: day(post.date),
                 topic: post.topic.into(),
                 hidden: if ignored {
                     Some("Không quan tâm".into())
                 } else {
-                    cached_hidden.map(str::to_owned)
+                    meta.hidden.map(str::to_owned)
                 },
-                reason: cached_reason.clone(),
+                reason: meta.reason.clone(),
                 saved: saved.contains(post.link.as_str()),
                 ignored,
+                headline: read::headline(&post.title),
+                due: meta.due.as_ref().map(|due| NewsDue {
+                    day: day(due.day),
+                    time: due.time.clone(),
+                    expired: due.expired,
+                    quote: due.quote.clone(),
+                }),
+                duty: post.duty(),
+                group: read::period(post.date, now.date()).into(),
+                unread: meta.hidden.is_none() && !ignored && post.unread(opened, now.date()),
+                audience: post.audience(),
+                attached: !post.files.trim().is_empty(),
             }
         })
         .collect()
 }
 
-fn render_cached(mobile: &mut MobileNews, studies: &Studies, query: &str) -> NewsBook {
+fn render_cached(
+    mobile: &mut MobileNews,
+    studies: &Studies,
+    query: &str,
+    now: NaiveDateTime,
+) -> NewsBook {
     let query = words(query);
     let state = &mobile.state;
     let saved: std::collections::BTreeSet<&str> =
@@ -311,7 +363,9 @@ fn render_cached(mobile: &mut MobileNews, studies: &Studies, query: &str) -> New
         mobile.posts_rev,
         &saved,
         &state.ignored,
+        &state.read,
         &query,
+        now,
     );
     let saved_posts = render_list(
         &state.saved,
@@ -321,9 +375,11 @@ fn render_cached(mobile: &mut MobileNews, studies: &Studies, query: &str) -> New
         mobile.posts_rev,
         &saved,
         &state.ignored,
+        &state.read,
         &query,
+        now,
     );
-    let early = too_early(state.year, Local::now().date_naive());
+    let early = too_early(state.year, now.date());
     NewsBook {
         posts,
         saved: saved_posts,
@@ -452,6 +508,16 @@ pub fn news_ignore(link: String) -> std::result::Result<(), LumusError> {
     Ok(())
 }
 
+/// Notes that a post was opened, so it no longer shows as new.
+#[uniffi::export]
+pub fn news_opened(link: String) {
+    let mut news = guard();
+    let state = &mut news.as_mut().unwrap().state;
+    if read::open(&mut state.read, &link) {
+        read::save_opened(&state.read);
+    }
+}
+
 /// The intake year read from the student number, for ranking a post's attachments.
 pub(crate) fn year() -> Option<i32> {
     guard().as_ref().and_then(|s| s.state.year)
@@ -462,6 +528,10 @@ pub(crate) fn year() -> Option<i32> {
 pub struct NewsBlock {
     pub text: String,
     pub item: bool,
+    // The name of a part of the article.
+    pub head: bool,
+    // The words in it that give the deadline.
+    pub mark: Option<String>,
     pub rows: Vec<Vec<NewsCell>>,
     // Of each column, together wider than the screen when words need it.
     pub widths: Vec<u16>,
@@ -486,18 +556,27 @@ pub fn news_article(link: String, room: f32) -> Vec<NewsBlock> {
     let Some(post) = posts.find(|p| p.link == link) else {
         return vec![];
     };
-    post.blocks()
+    let blocks = post.blocks();
+    let due = post.due(Local::now().naive_local());
+    let cited = due.and_then(|due| Post::cited(&blocks, &due));
+    let cited = cited.map(|(i, words)| (i, words.to_owned()));
+    blocks
         .into_iter()
-        .map(|block| match block {
-            Block::Line { text, item } => NewsBlock {
+        .enumerate()
+        .map(|(i, block)| match block {
+            Block::Line { text, item, head } => NewsBlock {
                 text: text.into(),
                 item,
+                head,
+                mark: cited.as_ref().filter(|c| c.0 == i).map(|c| c.1.clone()),
                 rows: vec![],
                 widths: vec![],
             },
             Block::Table { rows } => NewsBlock {
                 text: String::new(),
                 item: false,
+                head: false,
+                mark: None,
                 widths: column_widths(&rows, room),
                 rows: rows
                     .into_iter()
@@ -594,18 +673,19 @@ mod tests {
         )];
         let mut slot = MobileMetaSlot::default();
         let studies = Studies::default();
-        let first = slot.meta_for(&posts, &studies, Some(2024), 1);
+        let now = "2026-12-18T08:00:00".parse().unwrap();
+        let first = slot.meta_for(&posts, &studies, Some(2024), 1, now);
         assert_eq!(first.len(), 1);
-        assert_eq!(first[0].1.as_deref(), Some("Đúng khóa 2024"));
+        assert_eq!(first[0].reason.as_deref(), Some("Đúng khóa 2024"));
 
-        let second = slot.meta_for(&posts, &studies, Some(2024), 1);
+        let second = slot.meta_for(&posts, &studies, Some(2024), 1, now);
         assert_eq!(second.len(), 1);
 
-        let after_rev = slot.meta_for(&posts, &studies, Some(2024), 2);
+        let after_rev = slot.meta_for(&posts, &studies, Some(2024), 2, now);
         assert_eq!(after_rev.len(), 1);
         assert_eq!(slot.posts_rev, 2);
 
-        let after_year = slot.meta_for(&posts, &studies, Some(2025), 2);
-        assert_eq!(after_year[0].0, Some("Khóa khác"));
+        let after_year = slot.meta_for(&posts, &studies, Some(2025), 2, now);
+        assert_eq!(after_year[0].hidden, Some("Khóa khác"));
     }
 }

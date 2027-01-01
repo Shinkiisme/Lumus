@@ -1,5 +1,6 @@
 package io.lumus.android
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.focus.onFocusChanged
@@ -156,9 +157,9 @@ fun FadingColumn(
     verticalArrangement: Arrangement.Vertical = Arrangement.Top,
     contentPadding: PaddingValues = pagePadding(),
     color: Color = MaterialTheme.colorScheme.background,
+    state: ScrollState = rememberScrollState(),
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val state = rememberScrollState()
     ScrollFadeBox(state, modifier, color) {
         ReadableContent(contentPadding) { padding ->
             Column(Modifier.fillMaxWidth().verticalScroll(state).padding(padding),

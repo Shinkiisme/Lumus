@@ -262,6 +262,12 @@ pub struct Drawing {
     handle: Handle,
     side: f32,
     color: Option<Color>,
+    awake: Option<Handle>,
+}
+
+thread_local! {
+    /// Whether the row or button being drawn is under the pointer, for the drawings inside it.
+    pub static POINTED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 pub fn drawing(handle: Handle, side: f32, color: Option<Color>) -> Drawing {
@@ -269,6 +275,14 @@ pub fn drawing(handle: Handle, side: f32, color: Option<Color>) -> Drawing {
         handle,
         side,
         color,
+        awake: None,
+    }
+}
+impl Drawing {
+    /// What to show instead while its row or button is under the pointer.
+    pub fn awake(mut self, handle: Handle) -> Self {
+        self.awake = Some(handle);
+        self
     }
 }
 
@@ -290,7 +304,8 @@ impl<M, Theme> Widget<M, Theme, iced::Renderer> for Drawing {
         _: &Rectangle,
     ) {
         let bounds = on_pixels(layout.bounds());
-        let mut svg = Svg::new(self.handle.clone());
+        let awake = self.awake.as_ref().filter(|_| POINTED.get());
+        let mut svg = Svg::new(awake.unwrap_or(&self.handle).clone());
         if let Some(color) = self.color {
             svg = svg.color(Color { a: 1., ..color }).opacity(color.a);
         }

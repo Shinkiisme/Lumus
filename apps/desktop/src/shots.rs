@@ -55,6 +55,7 @@ const SCENES: &[&str] = &[
     "done",
     "news",
     "news-dark",
+    "news-topic",
     "subjects",
     "subjects-dark",
     "subjects-exam",
@@ -438,10 +439,19 @@ impl App {
                 send(self, Msg::Section(ASSIGNMENTS));
                 send(self, Msg::FilterMenu);
             }
-            "news" | "news-open" | "news-table" | "news-reminder" => {
+            "news" | "news-topic" | "news-open" | "news-table" | "news-reminder" => {
                 self.news = news::State::design_posts(self.now.date());
+                // Real posts, from a copy of news.json.
+                if let Some(path) = std::env::var_os("LUMUS_SHOT_NEWS") {
+                    self.news.keep(&std::fs::read(path).unwrap());
+                }
                 send(self, Msg::Section(NEWS));
-                if name != "news" {
+                if name == "news-topic" {
+                    send(
+                        self,
+                        Msg::News(news::Action::Topic(Some("Rèn luyện & hành chính"))),
+                    );
+                } else if name != "news" {
                     send(
                         self,
                         Msg::News(news::Action::Read(Some(

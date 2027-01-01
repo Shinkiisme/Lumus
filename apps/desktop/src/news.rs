@@ -7,8 +7,13 @@ pub(super) mod pdf;
 pub(crate) fn academic_pdf(url: &str) -> bool {
     pdf::target(url).is_some()
 }
+#[path = "news_read.rs"]
+pub(super) mod read;
 #[path = "news_sources.rs"]
 mod sources;
+#[cfg(not(lumus_mobile))]
+#[path = "news_strip.rs"]
+mod strip;
 use crate::{ADVANCED, ENGLISH, STANDARD, TALENT};
 #[cfg(not(lumus_mobile))]
 use iced::widget::column;
@@ -20,11 +25,6 @@ const SAVED_LIMIT: usize = 30;
 const NEWS_PAGE_SIZE: usize = 20;
 const AUTO_FILL_MAX_BATCHES: u32 = 5;
 const LIST_WIDTH: f32 = 1000.;
-#[cfg(not(lumus_mobile))]
-const SOON_DAYS: i64 = 14;
-// A long article opens with about this many characters.
-#[cfg(not(lumus_mobile))]
-const OPENING: usize = 900;
 const NETWORK: &str = "Không tải được tin trường. Kiểm tra mạng rồi thử lại.";
 const INVALID: &str = "Không đọc được tin trường lúc này. Thử lại sau.";
 const TOPICS: [&str; 6] = [
@@ -149,7 +149,14 @@ fn words(text: &str) -> String {
 
 fn topic(text: &str) -> &'static str {
     let has = |keys: &[&str]| keys.iter().any(|k| text.contains(k));
-    if has(&["hoc bong", "hbkk", "hoc phi", "tin dung", "scholarship"]) {
+    if has(&[
+        "hoc bong",
+        "hbkk",
+        "hoc phi",
+        "tin dung",
+        "vay von",
+        "scholarship",
+    ]) {
         TOPICS[1]
     } else if has(&[
         "tot nghiep",
@@ -223,6 +230,9 @@ fn topic(text: &str) -> &'static str {
         "chuong trinh",
         "khai mac",
         "de xuat",
+        "ky niem",
+        "hoi thi",
+        "dat giai",
     ]) {
         TOPICS[4]
     } else {
@@ -377,6 +387,10 @@ fn snapshot_posts(posts: &[Post], cursor: &sources::FeedCursor) -> Vec<Post> {
 }
 
 fn save_snapshot(posts: &[Post], cursor: &sources::FeedCursor) {
+    // The desktop's tests run beside the real app and must not replace the posts it keeps.
+    if cfg!(all(test, not(lumus_mobile))) {
+        return;
+    }
     let snapshot = snapshot_posts(posts, cursor);
     if fs::create_dir_all(platform::data_dir()).is_err()
         || reminders::save(&cache_path(), &pack(&snapshot)).is_err()
@@ -499,8 +513,14 @@ pub(super) fn detect_with_status(sites: Vec<Site>) -> Result<(Option<i32>, bool)
 }
 
 pub(crate) enum Block<'a> {
-    Line { text: &'a str, item: bool },
-    Table { rows: Vec<Vec<Cell>> },
+    Line {
+        text: &'a str,
+        item: bool,
+        head: bool,
+    },
+    Table {
+        rows: Vec<Vec<Cell>>,
+    },
 }
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Cell {
@@ -582,26 +602,6 @@ impl Post {
         self.source.split_whitespace().collect::<Vec<_>>().join(" ")
     }
 
-    // The next deadline the post names: its day, what it is, and how long is left.
-    #[cfg(not(lumus_mobile))]
-    fn event(&self, now: NaiveDateTime) -> Option<(NaiveDate, String, String)> {
-        let hint = personal::deadlines(&self.title, &self.text(), now)
-            .into_iter()
-            .find(|h| !h.expired)?;
-        let date = NaiveDate::parse_from_str(&hint.date, "%d/%m/%Y").ok()?;
-        let name = if hint.time.is_empty() {
-            "Hạn chót".into()
-        } else {
-            format!("Hạn lúc {}", hint.time)
-        };
-        let when = match (date - now.date()).num_days() {
-            0 => "hôm nay".into(),
-            1 => "ngày mai".into(),
-            days => format!("còn {days} ngày"),
-        };
-        Some((date, name, when))
-    }
-
     fn evidence(&self) -> (String, bool, i64) {
         (
             self.text(),
@@ -638,13 +638,16 @@ impl Post {
             } else if !line.trim().is_empty()
                 && !(out.is_empty() && self.words.contains(&words(line)))
             {
+                let line = line.trim_end();
+                let dash = read::bullet(line.trim_start());
                 out.push(Block::Line {
-                    text: line.trim(),
-                    item: line.starts_with('\t'),
+                    text: dash.unwrap_or(line.trim_start()),
+                    item: dash.is_some() || line.starts_with('\t'),
+                    head: false,
                 });
             }
         }
-        out
+        read::headings(out)
     }
     // Whether the post, or one sentence of it, is for this student whatever they left unsaid
     // about their faculty, programme and intake.
@@ -797,6 +800,50 @@ fn spans(line: &str, p: Colors) -> Vec<widget::text::Span<'_, String>> {
     out
 }
 
+// The words that name the deadline, with a light behind them.
+#[cfg(not(lumus_mobile))]
+fn marked<'a>(
+    spans: Vec<widget::text::Span<'a, String>>,
+    mark: Option<&str>,
+    p: Colors,
+) -> Vec<widget::text::Span<'a, String>> {
+    let Some(mark) = mark else {
+        return spans;
+    };
+    let mut out = Vec::new();
+    let mut found = false;
+    for span in spans {
+        let at = span
+            .text
+            .find(mark)
+            .filter(|_| !found && span.link.is_none());
+        let Some(at) = at else {
+            out.push(span);
+            continue;
+        };
+        found = true;
+        let light = color!(0xffd45c).scale_alpha(if p.dark() { 0.28 } else { 0.55 });
+        for (text, lit) in [
+            (&span.text[..at], false),
+            (mark, true),
+            (&span.text[at + mark.len()..], false),
+        ] {
+            let mut piece = span.clone();
+            piece.text = text.to_owned().into();
+            out.push(if lit {
+                piece.background(light).border(border::rounded(4))
+            } else {
+                piece
+            });
+        }
+    }
+    out
+}
+#[cfg(not(lumus_mobile))]
+fn part(n: usize) -> widget::Id {
+    widget::Id::from(format!("news-part-{n}"))
+}
+
 #[cfg(not(lumus_mobile))]
 fn rich(spans: Vec<widget::text::Span<'_, String>>, size: f32) -> El<'_> {
     widget::rich_text(spans)
@@ -883,7 +930,10 @@ pub(super) enum Action {
     #[cfg(not(lumus_mobile))]
     Menu,
     #[cfg(not(lumus_mobile))]
-    Whole,
+    Cited,
+    // To the post above or below, in the list beside the open one.
+    #[cfg(not(lumus_mobile))]
+    Step(isize),
     #[cfg(not(lumus_mobile))]
     Filters,
     Refresh,
@@ -929,7 +979,7 @@ pub(super) enum Action {
 }
 
 #[cfg(not(lumus_mobile))]
-const ESTIMATED_ROW_H: f32 = 88.0;
+const ESTIMATED_ROW_H: f32 = 72.0;
 #[cfg(not(lumus_mobile))]
 const OVERSCAN_PX: f32 = 560.0;
 #[cfg(not(lumus_mobile))]
@@ -939,8 +989,7 @@ const DEFAULT_HEADER_H: f32 = 160.0;
 #[derive(Clone)]
 struct CachedMeta {
     hidden: Option<&'static str>,
-    // How long is left, once a deadline is close enough to plan for.
-    soon: Option<String>,
+    due: Option<read::Due>,
 }
 
 #[cfg(not(lumus_mobile))]
@@ -1029,10 +1078,24 @@ fn compute_window<F: FnMut(usize) -> f32>(
 
 #[cfg(not(lumus_mobile))]
 struct NewsPage<'a> {
-    posts: Vec<(&'a Post, Option<&'static str>, Option<String>)>,
+    posts: Vec<(&'a Post, Option<&'static str>, Option<read::Due>)>,
+    // So many at the start are there because they are due soon.
+    pinned: usize,
     total: usize,
     featured: Option<usize>,
     room_for_more: bool,
+}
+
+#[cfg(not(lumus_mobile))]
+impl NewsPage<'_> {
+    // The post shown beside the list: the chosen one, or the first meant for the student.
+    fn open(&self, state: &State) -> usize {
+        let chosen = state.selection.as_ref();
+        chosen
+            .and_then(|link| self.posts.iter().position(|p| &p.0.link == link))
+            .or(self.featured)
+            .unwrap_or_default()
+    }
 }
 
 #[derive(Default)]
@@ -1041,8 +1104,8 @@ pub(super) struct State {
     pub(super) selection: Option<String>,
     #[cfg(not(lumus_mobile))]
     pub(super) menu: bool,
-    // The whole of a long article is shown.
-    whole: bool,
+    // The posts opened before.
+    read: Vec<String>,
     #[cfg(not(lumus_mobile))]
     pub(super) filters: bool,
     pub(super) posts: Vec<Post>,
@@ -1076,7 +1139,7 @@ pub(super) struct State {
     saved_only: bool,
     saved: Vec<Post>,
     ignored: std::collections::BTreeSet<String>,
-    topic: Option<&'static str>,
+    pub(super) topic: Option<&'static str>,
     pub(super) year: Option<i32>,
     generation: u64,
     detecting: bool,
@@ -1084,6 +1147,11 @@ pub(super) struct State {
 }
 
 impl State {
+    /// Posts from the last three weeks may still have a deadline ahead, and not all are here yet.
+    fn shallow(&self, today: NaiveDate) -> bool {
+        let oldest = self.posts.iter().map(|p| p.date).min();
+        oldest.is_some_and(|day| (today - day).num_days() < 21)
+    }
     pub(super) fn new(preview: bool) -> Self {
         if preview {
             return Self::default();
@@ -1093,9 +1161,14 @@ impl State {
         Self {
             saved,
             ignored: ignored(),
+            read: read::opened(),
             shown_limit: NEWS_PAGE_SIZE,
             ..Self::default()
         }
+    }
+    #[cfg(all(debug_assertions, not(lumus_mobile)))]
+    pub(super) fn keep(&mut self, kept: &[u8]) {
+        self.posts = unpack(kept);
     }
     #[cfg(all(debug_assertions, not(lumus_mobile)))]
     pub(super) fn design_posts(today: NaiveDate) -> Self {
@@ -1266,10 +1339,7 @@ impl State {
             .iter()
             .map(|post| CachedMeta {
                 hidden: post.hidden(studies, self.year),
-                soon: post
-                    .event(now)
-                    .filter(|(day, ..)| (*day - now.date()).num_days() <= SOON_DAYS)
-                    .map(|(_, _, when)| when),
+                due: post.due(now),
             })
             .collect();
         {
@@ -1344,7 +1414,7 @@ impl App {
         } else {
             self.detect_intake()
         };
-        // A sparse topic may need older cursor batches. Typing a search should never scan the archive.
+        // A sparse topic may need older cursor batches, and so may a deadline posted weeks ago. Typing a search should never scan the archive.
         let state = &self.news;
         if !state.saved_only
             && state.batches > 0
@@ -1353,7 +1423,7 @@ impl App {
             && !state.end
             && state.error.is_none()
             && self.query.trim().is_empty()
-            && self.news_rows().room_for_more
+            && (self.news_rows().room_for_more || state.shallow(self.now.date()))
         {
             return Task::batch([intake, self.news_action(Action::FetchMore)]);
         }
@@ -1412,9 +1482,14 @@ impl App {
                 return Task::none();
             }
             Action::Read(link) => {
+                if let Some(link) = &link
+                    && read::open(&mut state.read, link)
+                    && !self.preview
+                {
+                    read::save_opened(&state.read);
+                }
                 state.selection = link;
                 state.menu = false;
-                state.whole = false;
                 return widget::operation::scroll_to(
                     if self.width >= 900. {
                         "school-reader"
@@ -1428,9 +1503,18 @@ impl App {
                 state.menu = !state.menu;
                 return Task::none();
             }
-            Action::Whole => {
-                state.whole = true;
-                return Task::none();
+            Action::Cited => return keys::reveal("news-cited"),
+            Action::Step(by) => {
+                let page = self.news_rows();
+                let next = page
+                    .open(&self.news)
+                    .checked_add_signed(by)
+                    .and_then(|i| page.posts.get(i));
+                let Some(link) = next.map(|row| row.0.link.clone()) else {
+                    return Task::none();
+                };
+                let read = self.news_action(Action::Read(Some(link)));
+                return read.chain(keys::reveal("news-open"));
             }
             Action::Filters => {
                 state.filters = !state.filters;
@@ -1801,6 +1885,35 @@ impl App {
             rows.sort_by_key(|(_, p, _)| std::cmp::Reverse(p.relevance(&query)));
         }
         let total = rows.len();
+        let mut pinned = 0;
+        if query.is_empty() && !state.saved_only {
+            let today = self.now.date();
+            let tasks = self.tasks_from_news();
+            let cares = |post: &Post| {
+                state.topic.is_some()
+                    || post.duty()
+                    || state.saved.iter().any(|p| p.link == post.link)
+                    || tasks.iter().any(|t| t.3 == post.link)
+            };
+            let mut soon: Vec<_> = rows
+                .iter()
+                .enumerate()
+                .filter(|(_, (_, post, why))| why.is_none() && cares(post))
+                .filter_map(|(at, (idx, ..))| Some((meta[*idx].due.as_ref()?, at)))
+                .filter(|(due, _)| !due.expired && (due.day - today).num_days() <= read::SOON_DAYS)
+                .map(|(due, at)| (due.day, at))
+                .collect();
+            soon.sort_unstable();
+            soon.truncate(read::PINNED);
+            pinned = soon.len();
+            let mut first: Vec<_> = soon.iter().map(|&(_, at)| rows[at]).collect();
+            first.extend(
+                (0..total)
+                    .filter(|at| !soon.iter().any(|s| s.1 == *at))
+                    .map(|at| rows[at]),
+            );
+            rows = first;
+        }
         let featured = rows.iter().position(|(_, _, reason)| reason.is_none());
         let min_rows = ((self.height - 200.).max(200.) / 84.).ceil().max(4.) as usize;
         let limit = state.shown_limit.max(NEWS_PAGE_SIZE).max(min_rows);
@@ -1808,10 +1921,11 @@ impl App {
         rows.truncate(shown);
         let posts = rows
             .into_iter()
-            .map(|(idx, post, why)| (post, why, meta[idx].soon.clone()))
+            .map(|(idx, post, why)| (post, why, meta[idx].due.clone()))
             .collect();
         NewsPage {
             posts,
+            pinned,
             total,
             featured,
             room_for_more: shown == total && total < min_rows,
@@ -1844,17 +1958,60 @@ impl App {
         format!("{origin}, {date}")
     }
 
+    // A day on a small calendar leaf.
+    fn leaf(p: Colors, day: NaiveDate, on: bool) -> El<'static> {
+        let (ink, paper) = if on {
+            (p.blue, p.tint)
+        } else {
+            (p.muted, p.soft)
+        };
+        container(
+            column![
+                sized(format!("Tháng {}", day.month()), 10., ink).font(MEDIUM),
+                sized(day.day().to_string(), 20., ink)
+                    .font(BOLD)
+                    .line_height(text::LineHeight::Relative(1.1))
+            ]
+            .align_x(Center),
+        )
+        .center_x(52)
+        .center_y(48)
+        .style(move |_| panel(paper, 13))
+        .into()
+    }
+    fn time_left(&self, due: &read::Due) -> String {
+        match (due.day - self.now.date()).num_days() {
+            _ if due.expired => "đã hết hạn".into(),
+            0 => "hạn hôm nay".into(),
+            1 => "hạn ngày mai".into(),
+            n if n <= read::SOON_DAYS => format!("còn {n} ngày"),
+            _ if due.day.year() == self.now.year() => {
+                format!("hạn {}/{}", due.day.day(), due.day.month())
+            }
+            _ => due.day.format("hạn %-d/%-m/%Y").to_string(),
+        }
+    }
+
+    /// The parts of the open post its thread marks, by the id of their heading.
+    pub(super) fn news_parts(&self) -> Vec<widget::Id> {
+        let page = self.news_rows();
+        let Some((post, ..)) = page.posts.get(page.open(&self.news)) else {
+            return vec![];
+        };
+        let heads = post.blocks();
+        let heads = heads
+            .iter()
+            .filter(|b| matches!(b, Block::Line { head: true, .. }));
+        (0..heads.count()).map(part).collect()
+    }
+
     pub(super) fn school_reader(&self, p: Colors) -> El<'_> {
         let state = &self.news;
         let page = self.news_rows();
-        let Some(&(post, _, _)) = page
-            .posts
-            .iter()
-            .find(|(post, _, _)| state.selection.as_ref() == Some(&post.link))
-            .or_else(|| page.posts.first())
-        else {
+        let Some((post, _, due)) = page.posts.get(page.open(state)) else {
             return space().into();
         };
+        let post = *post;
         let mut body = Column::new().width(Fill);
         if self.width < 900. {
             body = body.push(p.text_action(
@@ -1862,25 +2019,45 @@ impl App {
                 Msg::News(Action::Read(None)),
             ));
         }
-        let menu = Msg::News(Action::Menu);
+        let saved = state.saved.iter().any(|s| s.link == post.link);
+        let tool = |name, hint, on: bool, action| {
+            let shape = container(icon(name, 18, if on { p.blue } else { p.ink })).center(34);
+            let button = p
+                .btn(shape, Msg::News(action), if on { p.tint } else { CLEAR })
+                .padding(0);
+            p.tip(button, hint)
+        };
         body = body
-            .push(row![
-                sized(
-                    &post.title,
-                    match post.title.chars().count() {
-                        ..=60 => 28.,
-                        61..=110 => 24.,
-                        _ => 21.,
-                    },
-                    p.ink
-                )
-                .font(BOLD)
-                .width(Fill)
-                .line_height(text::LineHeight::Relative(1.24)),
-                hatch::focusable(p, p.small_square("more", menu.clone()), menu, 15.)
-            ])
-            .push(space().height(6))
-            .push(sized(self.post_meta(post), 15.5, p.muted));
+            .push(
+                row![
+                    strip::picture(post.topic, 56., true, false),
+                    column![
+                        sized(
+                            &post.title,
+                            match post.title.chars().count() {
+                                ..=60 => 25.,
+                                61..=110 => 22.,
+                                _ => 20.,
+                            },
+                            p.ink
+                        )
+                        .font(BOLD)
+                        .line_height(text::LineHeight::Relative(1.27)),
+                        sized(self.post_meta(post), 15., p.muted)
+                    ]
+                    .spacing(4)
+                    .width(Fill),
+                    tool(
+                        "bookmark",
+                        if saved { "Bỏ lưu" } else { "Lưu tin" },
+                        saved,
+                        Action::Bookmark(post.link.clone())
+                    ),
+                    tool("more", "Thêm", state.menu, Action::Menu)
+                ]
+                .spacing(4),
+            )
+            .push(space().height(16));
         let missed = ResultInfo::new(
             Place::Missed,
             &post.link,
@@ -1890,14 +2067,9 @@ impl App {
         .public(&post.link);
         if state.menu {
             let hidden = state.ignored.contains(&post.link);
-            let saved = state.saved.iter().any(|s| s.link == post.link);
             let act = |title, action| p.text_action(label(title, 14, p.blue), Msg::News(action));
             body = body.push(
                 row![
-                    act(
-                        if saved { "Bỏ lưu" } else { "Lưu tin" },
-                        Action::Bookmark(post.link.clone())
-                    ),
                     act("Nhắc tôi", Action::Remind(post.link.clone())),
                     (!state.saved_only).then(|| act(
                         if hidden { "Hiện lại" } else { "Ẩn tin" },
@@ -1911,72 +2083,100 @@ impl App {
         if state.menu || self.reports.visible(&missed) {
             body = body.push(self.reports.view(p, missed));
         }
-        if let Some((date, name, when)) = post.event(self.now) {
-            let day = container(
-                column![
-                    label(format!("Tháng {}", date.month()), 12, p.blue),
-                    label(date.day().to_string(), 26, p.blue).font(BOLD)
-                ]
-                .align_x(Center),
-            )
-            .center(64)
-            .style(move |_| panel(p.tint, 15));
-            let remind = Msg::News(Action::Remind(post.link.clone()));
-            body = body.push(space().height(22)).push(
-                row![
-                    day,
-                    column![
-                        sized(name, 17.5, p.ink).font(BOLD),
-                        label(when, 15, p.muted)
-                    ]
-                    .width(Fill),
-                    hatch::focusable(
-                        p,
-                        p.rounded_btn(
-                            container(label("Nhắc tôi", 15, p.on_blue).font(BOLD)).center_y(42),
-                            remind.clone(),
-                            p.blue,
-                            21
-                        )
-                        .padding([0, 18]),
-                        remind,
-                        21.
-                    )
-                ]
-                .spacing(16)
-                .align_y(Center),
-            );
-        }
-        body = body.push(space().height(12));
-        let mut read = 0;
-        let mut rest = 0;
-        for block in post.blocks() {
-            if read > OPENING && !state.whole {
-                rest += 1;
-                continue;
+        let blocks = post.blocks();
+        let cited = due.as_ref().and_then(|d| Post::cited(&blocks, d));
+        if let Some(due) = due {
+            let mut left = read::capital(&self.time_left(due));
+            if !due.time.is_empty() {
+                left = format!("{left}, lúc {}", due.time);
             }
-            body = match block {
-                Block::Line { text, item } => {
-                    read += text.chars().count();
-                    body.push(space().height(if item { 5 } else { 11 })).push(
-                        row![
-                            item.then(|| sized("•", 16., p.muted).width(18)),
-                            rich(spans(text, p), 16.)
-                        ]
-                        .width(Fill),
+            let note = if cited.is_some() {
+                "Xem câu ghi hạn".into()
+            } else {
+                today::shorten(&due.quote, 90)
+            };
+            let card = row![
+                Self::leaf(p, due.day, !due.expired),
+                column![
+                    sized(left, 16., p.ink).font(BOLD),
+                    sized(note, 14., if cited.is_some() { p.blue } else { p.muted })
+                ]
+                .width(Fill)
+            ]
+            .spacing(13)
+            .align_y(Center);
+            let card: El = match cited {
+                Some(_) => p
+                    .rounded_btn(card, Msg::News(Action::Cited), CLEAR, 16)
+                    .width(Fill)
+                    .padding([8, 10])
+                    .into(),
+                None => container(card).padding([8, 10]).width(Fill).into(),
+            };
+            let remind = Msg::News(Action::Remind(post.link.clone()));
+            let remind = (!due.expired).then(|| {
+                hatch::focusable(
+                    p,
+                    p.rounded_btn(
+                        container(label("Nhắc tôi", 15, p.on_blue).font(BOLD)).center_y(42),
+                        remind.clone(),
+                        p.blue,
+                        15,
                     )
+                    .padding([0, 18]),
+                    remind,
+                    15.,
+                )
+            });
+            body = body
+                .push(
+                    container(row![card, remind].spacing(8).align_y(Center))
+                        .padding(padding::right(10))
+                        .style(move |_| panel(p.soft, 18)),
+                )
+                .push(space().height(16));
+        }
+        if let Some(who) = post.audience() {
+            body = body
+                .push(sized("Dành cho", 14., p.muted))
+                .push(sized(who, 16., p.ink))
+                .push(space().height(6));
+        }
+        let mut heads = 0;
+        for (i, block) in blocks.into_iter().enumerate() {
+            body = match block {
+                Block::Line {
+                    text, head: true, ..
+                } => {
+                    let name = sized(text, 17.5, p.ink).font(BOLD);
+                    heads += 1;
+                    body.push(space().height(22))
+                        .push(container(name).id(part(heads - 1)))
                 }
-                Block::Table { rows } => {
-                    read += rows.iter().flatten().map(|c| c.text.len()).sum::<usize>();
-                    body.push(space().height(14)).push(table(p, &rows))
+                Block::Line { text, item, .. } => {
+                    let mark = cited.filter(|c| c.0 == i).map(|c| c.1);
+                    let words = row![
+                        item.then(|| sized("•", 16., p.ink3).width(18)),
+                        rich(marked(spans(text, p), mark, p), 16.)
+                    ]
+                    .width(Fill);
+                    let gap = space().height(if item { 5 } else { 10 });
+                    body.push(gap).push(match mark {
+                        Some(_) => container(words).id("news-cited"),
+                        None => container(words),
+                    })
                 }
+                Block::Table { rows } => body.push(space().height(14)).push(table(p, &rows)),
             };
         }
-        if rest > 0 {
-            let all = Msg::News(Action::Whole);
-            body = body.push(space().height(12)).push(
-                row![p.text_action(label("Đọc tiếp", 15, p.blue).font(BOLD), all)]
-                    .padding(padding::left(-10.)),
+        if !post.files.trim().is_empty() {
+            body = body.push(space().height(18)).push(
+                row![
+                    icon("file", 18, p.muted),
+                    sized("Bài gốc có tệp đính kèm", 15., p.muted)
+                ]
+                .spacing(9)
+                .align_y(Center),
             );
         }
         let open = Msg::Open(post.link.clone());
@@ -1985,26 +2185,29 @@ impl App {
                 label("Mở bài gốc", 15, p.ink).font(BOLD),
                 open.clone(),
                 p.soft,
-                21,
+                15,
             )
-            .padding([10, 18])
+            .padding([12, 18])
             .on_press_maybe((!self.preview).then_some(open.clone()));
         let original: El = if self.preview {
             p.tip(button, "Dữ liệu mẫu")
         } else {
-            hatch::focusable(p, button, open, 21.)
+            hatch::focusable(p, button, open, 15.)
         };
-        body.push(space().height(26)).push(original).into()
+        body.push(space().height(18)).push(original).into()
     }
     pub(super) fn news_list(&self, colors: Colors, t: f32) -> Column<'_, Msg> {
         let p = colors.entrance(stage(t, 0));
         let state = &self.news;
+        let page = self.news_rows();
+        let opened = page.open(state);
         let NewsPage {
             posts,
+            pinned,
             total,
-            featured,
             room_for_more,
-        } = self.news_rows();
+            ..
+        } = page;
         let shown = posts.len();
         if self.width < 900. && state.selection.is_some() && !posts.is_empty() {
             return column![self.school_reader(p)];
@@ -2092,35 +2295,48 @@ impl App {
         ]
         .align_y(Center)
         .spacing(8);
-        let mut topics = row![filter(
-            "Mọi chủ đề",
-            state.topic.is_none(),
-            Action::Topic(None)
-        )]
-        .spacing(4);
         // Graduation news means nothing before the final year, so its topic is not offered.
         let early = !state.all && !state.saved_only && too_early(state.year, self.now.date());
-        for topic in TOPICS {
-            if early && topic == TOPICS[2] {
-                continue;
-            }
-            topics = topics.push(filter(
-                topic,
-                state.topic == Some(topic),
-                Action::Topic(Some(topic)),
-            ));
+        let topics: Vec<_> = TOPICS
+            .into_iter()
+            .filter(|t| !(early && *t == TOPICS[2]))
+            .collect();
+        let objects = Row::with_children(topics.iter().map(|&topic| {
+            let on = state.topic == Some(topic);
+            let msg = Msg::News(Action::Topic((!on).then_some(topic)));
+            let name = sized(
+                topic.replace(" & ", ",\n"),
+                12.5,
+                if on { p.blue } else { p.muted },
+            )
+            .font(if on { BOLD } else { MEDIUM })
+            .line_height(text::LineHeight::Relative(1.2))
+            .align_x(Center);
+            let cell = column![strip::picture(topic, 32., on, false), name]
+                .spacing(1)
+                .align_x(Center)
+                .width(Fill);
+            let button = p.rounded_btn(cell, msg.clone(), CLEAR, 14).padding([2, 0]);
+            hatch::focusable(p, button.width(Fill).height(80), msg, 14.)
+        }));
+        let objects = strip::strip(objects, topics, state.topic, p.dark());
+        let mut header_col = column![objects].width(Fill).spacing(6);
+        if let Some(topic) = state.topic {
+            header_col = header_col.push(
+                row![
+                    sized(topic.replace(" & ", " và "), 20., p.ink)
+                        .font(BOLD)
+                        .width(Fill),
+                    p.text_action(
+                        label("Xem tất cả", 14, p.blue).font(BOLD),
+                        Msg::News(Action::Topic(None))
+                    )
+                ]
+                .align_y(Center),
+            );
         }
-        let mut header_col = Column::new().width(Fill).spacing(8);
-        if state.filters
-            || state.topic.is_some()
-            || state.saved_only
-            || state.all
-            || posts.is_empty()
-        {
-            header_col = header_col
-                .push(title)
-                .push(audience)
-                .push(topics.wrap().vertical_spacing(4));
+        if state.filters || state.saved_only || state.all || posts.is_empty() {
+            header_col = header_col.push(audience).push(title);
         }
         if let Some(error) = state.preference_error {
             let amber = self.amber().scale_alpha(p.ink.a);
@@ -2249,44 +2465,52 @@ impl App {
             );
             let mut rendered_rows: Vec<El<'_>> =
                 Vec::with_capacity(win.end.saturating_sub(win.start));
-            for (i, (post, reason, soon)) in posts.iter().enumerate().take(win.end).skip(win.start)
-            {
+            let today = self.now.date();
+            let grouped = self.query.trim().is_empty() && !state.saved_only;
+            let heading = |i: usize| match i {
+                _ if !grouped => None,
+                _ if i < pinned => Some("Sắp hết hạn"),
+                _ => Some(read::period(posts[i].0.date, today)),
+            };
+            for (i, (post, reason, due)) in posts.iter().enumerate().take(win.end).skip(win.start) {
                 let alpha = self.row_alpha(t, i);
                 let p = colors.fade(alpha);
-                let selected = self.width >= 900.;
-                let active = selected
-                    && state
-                        .selection
-                        .as_ref()
-                        .and_then(|link| posts.iter().position(|p| &p.0.link == link))
-                        .or(featured)
-                        .unwrap_or_default()
-                        == i;
-                let width = if selected {
-                    self.width * 0.42
-                } else {
-                    self.width
+                let active = self.width >= 900. && opened == i;
+                let new = reason.is_none() && post.unread(&state.read, today);
+                let side: El = match due {
+                    Some(due) if i < pinned => Self::leaf(p, due.day, true),
+                    _ => strip::picture(post.topic, 37., false, new),
                 };
+                let near = due.as_ref().filter(|d| !d.expired);
+                let topic = state
+                    .topic
+                    .is_none()
+                    .then(|| post.topic.replace(" & ", ", "));
+                let about = [topic, reason.map(str::to_lowercase)];
+                let mut about = about.into_iter().flatten().collect::<Vec<_>>().join(", ");
+                if due.is_some() && !about.is_empty() {
+                    about.push_str(", ");
+                }
                 let mut content = column![
-                    // Two lines at most; the reader has the whole title.
+                    // Three lines at most; the reader has the whole title.
                     sized(
-                        today::shorten(&post.title, (width / 4.6) as usize),
-                        16.,
+                        today::shorten(&read::headline(&post.title), 130),
+                        15.5,
                         if reason.is_some() { p.muted } else { p.ink }
                     )
-                    .font(BOLD)
+                    .font(if new { BOLD } else { FONT })
                     .line_height(text::LineHeight::Relative(1.32)),
-                    row![
-                        sized(self.post_meta(post), 14.5, p.muted).width(Fill),
-                        match (reason, soon) {
-                            (Some(why), _) => Some(sized(*why, 14.5, p.muted)),
-                            (_, Some(when)) => Some(sized(when.clone(), 14.5, p.blue).font(BOLD)),
-                            _ => None,
-                        }
-                    ]
-                    .spacing(5)
+                    (!about.is_empty() || due.is_some()).then(|| row![
+                        sized(about, 13.5, p.muted),
+                        due.as_ref().map(|d| sized(
+                            self.time_left(d),
+                            13.5,
+                            if near.is_some() { p.blue } else { p.muted }
+                        )
+                        .font(if near.is_some() { BOLD } else { FONT }))
+                    ])
                 ]
-                .spacing(2)
+                .spacing(1)
                 .width(Fill);
                 if state.failed_link.as_ref() == Some(&post.link) {
                     content = content.push(label(
@@ -2298,14 +2522,40 @@ impl App {
                 let msg = Msg::News(Action::Read(Some(post.link.clone())));
                 let entry = p
                     .rounded_btn(
-                        content,
+                        row![
+                            container(side).center_x(52),
+                            content,
+                            if i < pinned {
+                                let drop = Msg::News(Action::Ignore(post.link.clone()));
+                                let cross = container(icon("close", 13, p.muted)).center(32);
+                                p.tip(p.btn(cross, drop, CLEAR).padding(0), "Ẩn tin")
+                            } else {
+                                sized(
+                                    format!("{}/{}", post.date.day(), post.date.month()),
+                                    13.5,
+                                    p.muted,
+                                )
+                                .into()
+                            }
+                        ]
+                        .spacing(12)
+                        .align_y(Center),
                         msg.clone(),
                         if active { p.soft } else { CLEAR },
-                        15,
+                        16,
                     )
                     .width(Fill)
-                    .padding(row_padding(11., 14., alpha));
-                let slot = hatch::focusable(p, entry, msg, 15.);
+                    .padding(row_padding(7., 10., alpha));
+                let mut entry = container(hatch::focusable(p, entry, msg, 16.));
+                if active {
+                    entry = entry.id("news-open");
+                }
+                let name = heading(i).filter(|name| i == 0 || heading(i - 1) != Some(*name));
+                let slot = column![
+                    name.map(|name| container(sized(name, 14., p.muted).font(BOLD))
+                        .padding(padding::top(if i == 0 { 2 } else { 14 }).bottom(3))),
+                    entry
+                ];
                 let link_show = post.link.clone();
                 let link_resize = post.link.clone();
                 let measured = widget::sensor(slot)
@@ -2396,7 +2646,7 @@ fn wanted(
     if post.topic == TOPICS[1] {
         let has = |k: &str| post.tags.contains(k);
         return (p.has(Scholarship) && (has("hoc bong") || has("hbkk") || has("scholarship")))
-            || (p.has(Fees) && (has("hoc phi") || has("tin dung")));
+            || (p.has(Fees) && (has("hoc phi") || has("tin dung") || has("vay von")));
     }
     p.has(match post.topic {
         t if t == TOPICS[0] => Academic,
@@ -3243,6 +3493,15 @@ mod tests {
         for post in &mut app.news.posts[..4] {
             post.topic = TOPICS[0];
         }
+        // Posts reach back far enough only once one is three weeks old.
+        let today = app.now.date();
+        for post in &mut app.news.posts {
+            post.date = today;
+        }
+        app.news.posts[29].date = today - chrono::Days::new(20);
+        assert!(app.news.shallow(today));
+        app.news.posts[29].date = today - chrono::Days::new(21);
+        assert!(!app.news.shallow(today));
         app.news.fresh = app.news.posts.len();
         app.preview = false;
         app.width = 1000.;
@@ -3753,6 +4012,43 @@ mod tests {
         assert_eq!(last.0.as_deref(), Some("\"e32\""));
         assert_eq!(last.2, "body-32");
         sources::clear_http_cache();
+    }
+
+    #[test]
+    fn only_duties_and_chosen_posts_stand_on_top() {
+        let mut app = App::new(true).0;
+        let day = app.now.date() + chrono::Days::new(3);
+        let post = |title: &str, topic: &'static str| Post {
+            title: title.into(),
+            source: format!("Hạn đăng ký đến hết ngày {}.", day.format("%d/%m/%Y")),
+            link: format!("https://hcmus.edu.vn/{}", words(title).replace(' ', "-")),
+            date: app.now.date(),
+            topic,
+            ..parse(SAMPLE).unwrap().remove(0)
+        };
+        app.news.posts = vec![
+            post("Hội thảo Singapore", TOPICS[4]),
+            post("Nộp học phí học kỳ 2", TOPICS[1]),
+            post("Học bổng doanh nghiệp", TOPICS[1]),
+        ];
+        app.news.posts_rev += 1;
+        let top = |app: &App| {
+            let page = app.news_rows();
+            let on_top = page.posts.iter().take(page.pinned);
+            on_top.map(|p| p.0.title.clone()).collect::<Vec<_>>()
+        };
+        assert_eq!(top(&app), ["Nộp học phí học kỳ 2"]);
+        app.news.saved = vec![app.news.posts[0].clone()];
+        assert_eq!(top(&app), ["Hội thảo Singapore", "Nộp học phí học kỳ 2"]);
+        app.news.saved.clear();
+        app.news.topic = Some(TOPICS[1]);
+        assert_eq!(top(&app), ["Nộp học phí học kỳ 2", "Học bổng doanh nghiệp"]);
+        app.section = NEWS;
+        let _ = app.update(Msg::Escape);
+        assert_eq!(app.news.topic, None);
+        let fees = app.news.posts[1].link.clone();
+        let _ = app.news_action(Action::Ignore(fees));
+        assert!(top(&app).is_empty());
     }
 
     #[test]

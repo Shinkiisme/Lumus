@@ -325,26 +325,35 @@ fun LightSteps(steps: List<String>, chosen: Int?, note: (Int) -> String?, pick: 
  * A thread along the bottom of a row of [count] equal cells, hanging down under the one at [index] where
  * the light is. The [knots] are cells with something in them.
  */
-internal fun Modifier.lightUnder(index: Int, count: Int, knots: (Int) -> Boolean = { false }): Modifier = composed {
+internal fun Modifier.lightUnder(index: Int, count: Int, drag: Float? = null, knots: (Int) -> Boolean = { false }): Modifier = composed {
     val reduced = LocalReducedMotion.current
     val at = remember { Animatable(index.coerceAtLeast(0).toFloat()) }
-    LaunchedEffect(index, reduced) { if (index >= 0) at.animateTo(index.toFloat(), calm(reduced, spring(.64f, 260f))) }
+    val down = remember { Animatable(if (index >= 0) 1f else 0f) }
+    val on = index >= 0 || drag != null
+    LaunchedEffect(index, drag, reduced) {
+        val to = drag ?: index.toFloat()
+        // From nowhere it comes down where it is wanted instead of flying in.
+        if (on && down.targetValue == 0f) at.snapTo(to)
+        launch { down.animateTo(if (on) 1f else 0f, calm(reduced, spring(.6f, 300f))) }
+        if (on) at.animateTo(to, calm(reduced, spring(.64f, if (drag != null) 900f else 260f)))
+    }
     val ink = threads
     drawWithContent {
         drawContent()
         val cell = size.width / count
         val y = size.height - 12.dp.toPx()
         val x = (at.value + .5f) * cell
-        val low = Offset(x, y + if (index >= 0) 5.dp.toPx() else 0f)
+        val low = Offset(x, y + (if (drag != null) 9 else 5).dp.toPx() * down.value)
         val wide = 34.dp.toPx()
         val start = 6.dp.toPx()
         drawLine(ink.thread, Offset(start, y), Offset((x - wide).coerceAtLeast(start), y), 2.dp.toPx(), StrokeCap.Round)
         drawLine(ink.thread, Offset((x + wide).coerceAtMost(size.width - start), y), Offset(size.width - start, y), 2.dp.toPx(), StrokeCap.Round)
         thread(Offset((x - wide).coerceAtLeast(start), y), low, Offset((x + wide).coerceAtMost(size.width - start), y), ink.thread, 2.dp.toPx())
         for (i in 0 until count) if (knots(i) && abs(at.value - i) > .35f) drawCircle(ink.edge, 3.dp.toPx(), Offset((i + .5f) * cell, y))
-        if (index >= 0) {
+        if (down.value > .02f) {
+            val lit = down.value.coerceIn(0f, 1f)
             trail(Offset(x - (at.velocity * 5).coerceIn(-34f, 34f).dp.toPx(), low.y - 1.dp.toPx()), low.copy(y = low.y - 1.dp.toPx()), 4.dp.toPx(), ink)
-            bead(low.copy(y = low.y - 1.dp.toPx()), 6.dp.toPx(), 1f, ink)
+            bead(low.copy(y = low.y - 1.dp.toPx()), 6.dp.toPx() * lit, 1f, ink)
         }
     }
 }
