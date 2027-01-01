@@ -520,12 +520,10 @@ impl App {
             }))
             .into();
         }
-        let had = self.lessons_on(today).iter().any(|l| !l.off) || !self.exams_on(today).is_empty();
-        let headline = if had {
-            "Hôm nay hết tiết rồi"
-        } else {
-            "Hôm nay không có tiết"
-        };
+        let headline = day_over(
+            self.lessons_on(today).iter().any(|l| !l.off),
+            !self.exams_on(today).is_empty(),
+        );
         let mut words = column![
             sized(headline, 22., p.ink)
                 .font(BOLD)
@@ -541,7 +539,7 @@ impl App {
             _ => format!("{} tháng {}", day.day(), day.month()),
         };
         words = words.push(sized(
-            format!("Tiết kế tiếp là {} {name}", hm(b.start)),
+            coming_up(b.kind == Kind::Exam, &hm(b.start), &name),
             16.,
             p.muted,
         ));
@@ -1458,9 +1456,36 @@ pub(super) fn lesson_key(day: NaiveDate, l: &adjust::Lesson<'_>) -> String {
     format!("l:{day}:{}:{}:{}:{}", l.start, l.kind, l.group, l.name)
 }
 
+fn day_over(lessons: bool, exams: bool) -> &'static str {
+    match (lessons, exams) {
+        (true, _) => "Hôm nay hết tiết rồi",
+        (_, true) => "Hôm nay thi xong rồi",
+        _ => "Hôm nay không có tiết",
+    }
+}
+
+fn coming_up(exam: bool, time: &str, day: &str) -> String {
+    if exam {
+        format!("Kế tiếp là ca thi lúc {time} {day}")
+    } else {
+        format!("Tiết kế tiếp là {time} {day}")
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_exam_is_not_called_a_lesson() {
+        assert_eq!(
+            coming_up(true, "09:55", "12 tháng 1"),
+            "Kế tiếp là ca thi lúc 09:55 12 tháng 1"
+        );
+        assert!(coming_up(false, "07:30", "ngày mai").starts_with("Tiết"));
+        assert_eq!(day_over(false, true), "Hôm nay thi xong rồi");
+        assert_eq!(day_over(true, true), "Hôm nay hết tiết rồi");
+    }
 
     fn item(id: u64, due: &str, status: Status) -> Item {
         Item {

@@ -216,14 +216,13 @@ fun TodayTab(
 
             if (lead == null && timetable && !loading) item(key = "no-class") {
                 Column(Modifier.padding(horizontal = Edge)) {
-                    val had = allLessons(today).isNotEmpty() || examsOn(today).isNotEmpty()
                     Text(
-                        wide(if (had) "Hôm nay hết tiết rồi" else "Hôm nay không có tiết", -0.028f, 0.09f),
+                        wide(dayOver(allLessons(today).isNotEmpty(), examsOn(today).isNotEmpty()), -0.028f, 0.09f),
                         Modifier.semantics { heading() }, style = lumusStyle(22f, 1.45f, -0.028f, FontWeight.SemiBold),
                     )
                     next?.let {
                         Text(
-                            "Tiết kế tiếp là ${clockText(it.start)} ${dayWords(dayOf(it.start), today)}",
+                            comingUp(it.exam != null, clockText(it.start), dayWords(dayOf(it.start), today)),
                             style = MaterialTheme.typography.bodyMedium, color = lumus.ink2,
                         )
                     }
@@ -244,7 +243,14 @@ fun TodayTab(
                 item(key = "next") {
                     val date = dayOf(block.start)
                     Column(Modifier.padding(horizontal = Edge)) {
-                        TimeMarker(if (date == tomorrow) "Ngày mai" else weekday(date), 0f)
+                        TimeMarker(
+                            when {
+                                date == tomorrow -> "Ngày mai"
+                                date < today.plusDays(7) -> weekday(date)
+                                else -> "${date.dayOfMonth} tháng ${date.monthValue}"
+                            },
+                            0f,
+                        )
                         Spacer(Modifier.height(10.dp))
                         Big(block, running = false)
                     }
@@ -712,3 +718,12 @@ private fun LazyListScope.completed(
         }
     }
 }
+
+internal fun dayOver(lessons: Boolean, exams: Boolean) = when {
+    lessons -> "Hôm nay hết tiết rồi"
+    exams -> "Hôm nay thi xong rồi"
+    else -> "Hôm nay không có tiết"
+}
+
+internal fun comingUp(exam: Boolean, time: String, day: String) =
+    if (exam) "Kế tiếp là ca thi lúc $time $day" else "Tiết kế tiếp là $time $day"

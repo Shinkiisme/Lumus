@@ -26,6 +26,7 @@ const SCENES: &[&str] = &[
     "today-five-dark",
     "today-free",
     "today-free-dark",
+    "today-exam",
     "today-done",
     "today-done-dark",
     "today-change",
@@ -268,7 +269,7 @@ impl App {
             "today-running" => (12, 28, 13, 50),
             "today-early" => (12, 28, 7, 10),
             "today-five" => (12, 28, 11, 40),
-            "today-free" => (1, 1, 12, 20),
+            "today-free" | "today-exam" => (1, 1, 12, 20),
             "today-night" => (12, 28, 22, 30),
             "news" | "inbox" | "materials" | "deadline-report" => (12, 28, 12, 40),
             _ => (12, 28, 12, 20),
@@ -306,6 +307,11 @@ impl App {
                     class.end = time(to);
                     self.portal.classes.push(class);
                 }
+            }
+            "today-exam" => {
+                self.portal.classes.clear();
+                let at = (day + chrono::Days::new(11)).and_hms_opt(9, 55, 0).unwrap();
+                self.exams = exams::State::sample("Cơ sở trí tuệ nhân tạo", at, "");
             }
             "today-change" => {
                 self.portal.classes[0].room = "cs2:E105".into();

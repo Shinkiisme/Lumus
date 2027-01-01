@@ -201,4 +201,12 @@ class DayTest {
         assertFalse(onTwoCampuses(listOf(at("E1 (LT)"), at("E2 (LT)"), at("Trực tuyến"))))
         assertTrue(onTwoCampuses(listOf(at("E1 (LT)"), at("I92 (NVC)"))))
     }
+
+    @Test
+    fun anExamIsNotCalledALesson() {
+        assertEquals("Kế tiếp là ca thi lúc 09:55 12 tháng 1", comingUp(true, "09:55", "12 tháng 1"))
+        assertEquals("Tiết kế tiếp là 07:30 ngày mai", comingUp(false, "07:30", "ngày mai"))
+        assertEquals("Hôm nay thi xong rồi", dayOver(lessons = false, exams = true))
+        assertEquals("Hôm nay hết tiết rồi", dayOver(lessons = true, exams = true))
+    }
 }
