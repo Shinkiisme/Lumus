@@ -125,6 +125,10 @@ fn subject_palette_from<'a>(names: impl IntoIterator<Item = &'a str>) -> BTreeMa
         .collect();
     subject_palette_keys(keys)
 }
+// How many lines of a day show above its hours; a count of the rest takes as much room as one.
+fn lane_lines(total: usize) -> usize {
+    if total > 3 { 2 } else { total }
+}
 // An abbreviation on one line: smaller down to 9px, then cut; never a letter per line.
 fn fit(words: &str, width: f32) -> (String, u32) {
     // About how wide a bold capital is, per point of size.
@@ -1028,6 +1032,7 @@ impl App {
         let day_google: Vec<Vec<_>> = days.iter().map(|&d| self.google_on(d)).collect();
         let has_lane =
             day_due.iter().any(|d| !d.is_empty()) || day_google.iter().any(|g| !g.is_empty());
+        let all = self.planner_due_expanded;
         let mut head = Row::new().push(space().width(gutter_w));
         let mut lane = Row::new().push(space().width(gutter_w));
         for (n, &day) in days.iter().enumerate() {
@@ -1060,18 +1065,46 @@ impl App {
                 .width(Fill),
             );
             let mut chips = Column::new().spacing(2).width(Fill).padding([0, 3]);
-            if self.planner_due_expanded {
-                for &e in google {
-                    chips = chips.push(self.google_chip_compact(p, e));
-                }
-                for &i in due {
-                    chips = chips.push(self.due_chip(p, i, compact));
-                }
+            // What is left to hand in comes first, so a short day hides only the rest.
+            let done = |i: &&&Item| i.status == Status::Submitted;
+            let open = due.iter().filter(|i| !done(i));
+            let lines: Vec<El<'_>> = open
+                .map(|&i| self.due_chip(p, i, compact))
+                .chain(google.iter().map(|&e| self.google_chip_compact(p, e)))
+                .chain(
+                    due.iter()
+                        .filter(done)
+                        .map(|&i| self.due_chip(p, i, compact)),
+                )
+                .collect();
+            let (total, shown) = (lines.len(), lane_lines(lines.len()));
+            chips = chips.extend(lines.into_iter().take(if all { total } else { shown }));
+            if total > shown {
+                let words = if all {
+                    "Thu gọn".to_owned()
+                } else {
+                    format!("+{} nữa", total - shown)
+                };
+                chips = chips.push(
+                    p.btn(
+                        label(words, 12, p.blue).font(BOLD),
+                        Msg::PlannerToggleDue,
+                        CLEAR,
+                    )
+                    .padding([2, 4]),
+                );
             }
             lane = lane.push(chips);
         }
-        let lane_section = (has_lane && self.planner_due_expanded)
-            .then(|| container(vertical_scroll(p, lane).width(Fill)).max_height(180.));
+        let lane_section: Option<El<'_>> = has_lane.then(|| {
+            if all {
+                container(vertical_scroll(p, lane).width(Fill))
+                    .max_height(180.)
+                    .into()
+            } else {
+                lane.into()
+            }
+        });
         // The hours share whatever height is left, so the week fits without scrolling
         // until an hour would be too thin to read.
         let grid = widget::responsive(move |size| {
@@ -1135,23 +1168,7 @@ impl App {
         });
         let mut col = column![head];
         if let Some(lane) = lane_section {
-            col = col.push(lane);
-        }
-        // Keep deadlines and Google events reachable without taking space from the lessons.
-        if has_lane {
-            let toggle = p.text_action(
-                label(
-                    if self.planner_due_expanded {
-                        "Thu gọn"
-                    } else {
-                        "Hạn nộp và sự kiện"
-                    },
-                    14,
-                    p.blue,
-                ),
-                Msg::PlannerToggleDue,
-            );
-            return col.push(grid).push(toggle).into();
+            col = col.push(container(lane).padding(padding::top(6)));
         }
         col.push(grid).into()
     }
@@ -1415,6 +1432,7 @@ mod tests {
     }
     #[test]
     fn an_abbreviation_stays_on_one_line() {
+        assert_eq!([0, 2, 3, 4, 9].map(lane_lines), [0, 2, 3, 2, 2]);
         assert_eq!(fit("LT", 8.), ("LT".into(), 9));
         assert_eq!(fit("CSDL", 100.), ("CSDL".into(), 12));
         assert_eq!(fit("CTDLGT", 40.), ("CTDLGT".into(), 9));
