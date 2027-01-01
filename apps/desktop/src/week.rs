@@ -187,6 +187,16 @@ struct Draft {
     name: String,
     date: String,
     time: String,
+    month: Option<NaiveDate>,
+}
+impl Draft {
+    fn selected(&self) -> Option<NaiveDate> {
+        date_input::selected(&self.date, exams::DATE)
+    }
+
+    fn track_month(&mut self, today: NaiveDate) {
+        self.month = Some(date_input::picker_month(self.selected(), today));
+    }
 }
 struct Desktop {
     place: Placement,
@@ -215,7 +225,11 @@ mod actions {
         Quit,
         Shift(i64),
         Eye,
+        HoverAdd(bool),
         Add,
+        Calendar(Option<chrono::NaiveDate>),
+        Pick(chrono::NaiveDate),
+        Escape,
         Cancel,
         Save,
         Name(String),
@@ -231,6 +245,17 @@ mod actions {
     }
 }
 use actions::Action;
+
+#[cfg(target_os = "linux")]
+fn keyboard_mode(enabled: bool) -> Task<Action> {
+    use iced_layershell::reexport::KeyboardInteractivity;
+    Task::done(Action::KeyboardInteractivityChange(if enabled {
+        KeyboardInteractivity::OnDemand
+    } else {
+        KeyboardInteractivity::None
+    }))
+}
+
 fn modified(path: &PathBuf) -> Option<SystemTime> {
     fs::metadata(path).and_then(|m| m.modified()).ok()
 }
@@ -378,12 +403,13 @@ impl Desktop {
             Subscription::run_with(self.stop_stamp, changes),
             event::listen_with(|e, _, _| match e {
                 iced::Event::Window(window::Event::Moved(p)) => Some(Action::Position(p)),
+                iced::Event::Window(window::Event::Unfocused) => Some(Action::Calendar(None)),
                 iced::Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) => {
                     Some(Action::Drop)
                 }
                 iced::Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. }) => {
                     match key.as_ref() {
-                        keyboard::Key::Named(keyboard::key::Named::Escape) => Some(Action::Cancel),
+                        keyboard::Key::Named(keyboard::key::Named::Escape) => Some(Action::Escape),
                         keyboard::Key::Named(keyboard::key::Named::Tab) => {
                             Some(Action::Tab(modifiers.shift()))
                         }
@@ -433,15 +459,43 @@ impl Desktop {
                 self.error = self.place.save().err();
                 self.reload();
             }
+            Action::HoverAdd(over) => {
+                // On-demand focus is decided on pointer press, before the button fires.
+                #[cfg(target_os = "linux")]
+                if self.layer && self.draft.is_none() {
+                    return keyboard_mode(over);
+                }
+                #[cfg(not(target_os = "linux"))]
+                let _ = over;
+            }
             Action::Add => {
                 self.error = None;
                 self.draft = Some(Draft {
                     name: String::new(),
                     date: Local::now().format("%d/%m/%Y").to_string(),
                     time: "23:59".into(),
+                    month: None,
                 });
             }
-            Action::Cancel => {
+            Action::Calendar(month) => {
+                if let Some(d) = &mut self.draft {
+                    d.month = month;
+                    if month.is_some() {
+                        return widget::operation::focus("week-date");
+                    }
+                }
+            }
+            Action::Pick(day) => {
+                if let Some(d) = &mut self.draft {
+                    d.date = date_input::with_day(&d.date, exams::DATE, day);
+                    d.month = None;
+                    return widget::operation::focus("week-time");
+                }
+            }
+            Action::Escape if self.draft.as_ref().is_some_and(|d| d.month.is_some()) => {
+                return self.update(Action::Calendar(None));
+            }
+            Action::Escape | Action::Cancel => {
                 self.error = None;
                 self.draft = None;
             }
@@ -452,7 +506,10 @@ impl Desktop {
             }
             Action::Date(s) => {
                 if let Some(d) = &mut self.draft {
-                    d.date = s
+                    d.date = s;
+                    if d.month.is_some() {
+                        d.track_month(self.now.date());
+                    }
                 }
             }
             Action::Time(s) => {
@@ -530,14 +587,9 @@ impl Desktop {
             };
             #[cfg(target_os = "linux")]
             if self.layer {
-                use iced_layershell::reexport::KeyboardInteractivity;
                 return Task::batch([
                     Task::done(Action::SizeChange((width, height))),
-                    Task::done(Action::KeyboardInteractivityChange(if opened {
-                        KeyboardInteractivity::OnDemand
-                    } else {
-                        KeyboardInteractivity::None
-                    })),
+                    keyboard_mode(opened),
                     focus,
                 ]);
             }
@@ -568,4 +620,32 @@ fn only_an_executable_replacement_changes_identity() {
     fs::set_permissions(&staging, fs::Permissions::from_mode(0o700)).unwrap();
     fs::rename(&staging, &program).unwrap();
     assert_ne!(executable_id(&program).unwrap(), id);
+}
+
+#[cfg(test)]
+#[test]
+fn the_picker_tracks_typed_dates_and_dismisses_before_the_draft() {
+    let place = Placement {
+        hidden: false,
+        x: 0,
+        y: 0,
+    };
+    let mut desktop = Desktop::new(place, false, None);
+    let _ = desktop.update(Action::Add);
+    let _ = desktop.update(Action::Name("Ôn thi".into()));
+    let _ = desktop.update(Action::Calendar(Some(first(desktop.now.date()))));
+    let _ = desktop.update(Action::Date("08/05/2027".into()));
+    let day = NaiveDate::from_ymd_opt(2027, 5, 20).unwrap();
+    assert_eq!(desktop.draft.as_ref().unwrap().month, Some(first(day)));
+    let _ = desktop.update(Action::Escape);
+    assert!(desktop.draft.as_ref().unwrap().month.is_none());
+    let _ = desktop.update(Action::Calendar(Some(first(day))));
+    let _ = desktop.update(Action::Pick(day));
+    let draft = desktop.draft.as_ref().unwrap();
+    assert!(draft.month.is_none());
+    assert_eq!(draft.name, "Ôn thi");
+    assert_eq!(draft.time, "23:59");
+    assert_eq!(draft.date, "20/05/2027");
+    let _ = desktop.update(Action::Escape);
+    assert!(desktop.draft.is_none());
 }

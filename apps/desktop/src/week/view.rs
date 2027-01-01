@@ -153,12 +153,45 @@ impl Desktop {
         if let Some(d) = &self.draft {
             body = body.push(space().height(14)).push(self.editor(d));
         }
-        container(body)
+        let base = container(body)
             .padding(padding::top(16).left(23).right(23))
             .width(Fill)
             .height(Fill)
-            .style(card)
-            .into()
+            .style(card);
+        let mut layers = stack![base];
+        if let Some(d) = &self.draft
+            && let Some(month) = d.month
+        {
+            let grid = App::month_grid(
+                self.now.date(),
+                p,
+                month,
+                d.selected(),
+                DateField::Personal,
+                Msg::PlannerDay,
+            )
+            .map(|message| match message {
+                Msg::PlannerDay(day) => Action::Pick(day),
+                Msg::DatePicker(next) => Action::Calendar(next.map(|(_, month)| month)),
+                _ => Action::Calendar(None),
+            });
+            let popup = container(grid)
+                .width(344)
+                .padding(5)
+                .style(move |_| container::Style {
+                    border: border::rounded(16).width(1).color(p.ink.scale_alpha(0.22)),
+                    ..panel(p.paper, 16)
+                });
+            layers = layers
+                .push(mouse_area(space().width(Fill).height(Fill)).on_press(Action::Calendar(None)))
+                .push(
+                    container(widget::opaque(popup))
+                        .align_right(Fill)
+                        .align_bottom(Fill)
+                        .padding(padding::bottom(72).right(23)),
+                );
+        }
+        layers.into()
     }
 
     fn day(&self, w: &Week, i: usize, blocks: &[Block]) -> Face<'static> {
@@ -410,9 +443,13 @@ impl Desktop {
                 CLEAR,
             ))
             .push(if self.draft.is_some() {
-                action("close", "Đóng", Action::Cancel, p.tint)
+                action("close", "Đóng", Action::Cancel, p.tint).into()
             } else {
-                action("plus", "Thêm hạn", Action::Add, p.tint)
+                Face::from(
+                    mouse_area(action("plus", "Thêm hạn", Action::Add, p.tint))
+                        .on_enter(Action::HoverAdd(true))
+                        .on_exit(Action::HoverAdd(false)),
+                )
             })
             .into()
     }
@@ -428,6 +465,11 @@ impl Desktop {
         let field = |s: &str, layout, width| {
             date_input(
                 text_input("", s)
+                    .id(if layout == exams::DATE {
+                        "week-date"
+                    } else {
+                        "week-time"
+                    })
                     .size(15)
                     .width(width)
                     .padding(9)
@@ -451,6 +493,15 @@ impl Desktop {
         row![
             name,
             field(&d.date, exams::DATE, 126),
+            control(
+                p,
+                centered_icon("today", 18, p.blue, 32.),
+                Action::Calendar(Some(date_input::picker_month(
+                    d.selected(),
+                    self.now.date()
+                ))),
+                CLEAR
+            ),
             field(&d.time, exams::TIME, 80),
             control(
                 p,
