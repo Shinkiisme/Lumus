@@ -7196,6 +7196,11 @@ mod tests {
     use super::*;
     #[test]
     fn a_long_name_is_cut_at_a_word_and_marked() {
+        // The widths below are those of the app's own font, which no build machine has.
+        iced::advanced::graphics::text::font_system()
+            .write()
+            .unwrap()
+            .load_font(include_bytes!("../assets/LumusSans-SemiBold.ttf")[..].into());
         let name = "Phát triển phần mềm cho thiết bị di động";
         let cut = |w, h| cut_to(name, 19., 1.26, BOLD, Size::new(w, h));
         assert_eq!(cut(190., 72.), name);
