@@ -171,7 +171,8 @@ pub(super) fn heading<'a>(p: Colors, words: String, end: Option<El<'a>>) -> El<'
 // The round blue plus of a list of work; `today` starts the new task on today's date.
 pub(super) fn add_button(p: Colors, today: bool) -> El<'static> {
     let msg = Msg::Personal(personal::Action::New(today));
-    let face = control(centered_icon("plus", 19, p.on_blue, 34.))
+    let plus = controls::lively("plus", 19, p.on_blue, 34., false, (0., 0.));
+    let face = control(plus)
         .padding(0)
         .on_press(msg.clone())
         .style(move |_, status| button::Style {
@@ -185,6 +186,8 @@ pub(super) fn add_button(p: Colors, today: bool) -> El<'static> {
             border: border::rounded(17),
             ..Default::default()
         });
+    let (live, alpha) = (true, p.ink.a);
+    let face = controls::with(face, controls::Wings { live, alpha });
     hatch::focusable(p, p.tip(face, "Thêm việc"), msg, 17.)
 }
 
@@ -635,7 +638,7 @@ impl App {
         .spacing(8)
         .align_y(Center)
         .height(Fill);
-        control(content)
+        let row = control(content)
             .width(Fill)
             .height(height)
             .padding(iced::Padding::new(0.).left(4).right(12))
@@ -644,14 +647,21 @@ impl App {
                 background: if selected {
                     Some(p.soft.into())
                 } else {
-                    matches!(status, button::Status::Hovered | button::Status::Pressed)
-                        .then(|| p.soft.scale_alpha(0.6).into())
+                    (matches!(status, button::Status::Hovered | button::Status::Pressed)
+                        && !controls::flowing())
+                    .then(|| p.soft.scale_alpha(0.6).into())
                 },
                 text_color: p.ink,
                 border: border::rounded(15),
                 ..Default::default()
-            })
-            .into()
+            });
+        controls::row_of_flow(row)
+    }
+
+    // A list of work, with one ground that flows to the row under the pointer.
+    pub(super) fn work_list<'a>(&self, p: Colors, rows: Column<'a, Msg>) -> El<'a> {
+        let (color, radius) = (p.soft.scale_alpha(0.6), 15.);
+        controls::with(rows, controls::Flow { color, radius })
     }
 
     pub(super) fn circle_course(&self, i: &Item) -> Option<usize> {
@@ -1047,7 +1057,7 @@ impl App {
             !ranh,
             each,
         );
-        let mut columns: Vec<El<'_>> = vec![first.into(), second.into()];
+        let mut columns = vec![self.work_list(p, first), self.work_list(p, second)];
         if count == 3 {
             let after = today + chrono::Days::new(2);
             let title = format!(
@@ -1056,10 +1066,9 @@ impl App {
                 after.day(),
                 after.month()
             );
-            columns.push(
-                self.later_day(p, Column::new().width(each + 24.), after, title, true, each)
-                    .into(),
-            );
+            let third =
+                self.later_day(p, Column::new().width(each + 24.), after, title, true, each);
+            columns.push(self.work_list(p, third));
         }
         if count == 1 {
             let mut columns = columns.into_iter();

@@ -29,16 +29,11 @@ impl App {
             .padding([0, if slim { 13 } else { 17 }])
             .on_press(msg.clone())
             .style(move |_, status| button::Style {
-                background: if on {
-                    Some(p.nang.into())
-                } else {
-                    matches!(status, button::Status::Hovered | button::Status::Pressed)
-                        .then(|| p.nang.scale_alpha(0.5).into())
-                },
+                background: (!on
+                    && matches!(status, button::Status::Hovered | button::Status::Pressed))
+                .then(|| p.nang.scale_alpha(0.5).into()),
                 text_color: p.ink,
-                border: border::rounded(18)
-                    .width(if on { 1. } else { 0. })
-                    .color(p.line),
+                border: border::rounded(18),
                 ..Default::default()
             });
         let key = format!(
@@ -62,7 +57,7 @@ impl App {
         msg: Msg,
         hint: &'static str,
     ) -> El<'static> {
-        let face = button(centered_icon(symbol, 20, p.ink, 40.))
+        let face = button(controls::lively(symbol, 20, p.ink, 40., on, (0., 0.)))
             .padding(0)
             .on_press(msg.clone())
             .style(move |_, status| button::Style {
@@ -95,7 +90,7 @@ impl App {
         let face = p
             .rounded_btn(
                 row![
-                    icon("assistant", 20, p.blue),
+                    controls::lively("assistant", 20, p.blue, 20., on, (11., 50.)),
                     sized("Hỏi", 14.5, p.blue).font(BOLD)
                 ]
                 .spacing(6)
@@ -121,7 +116,20 @@ impl App {
             for (n, &(section, _, name)) in SECTIONS.iter().enumerate() {
                 places = places.push(self.place(p, section, name, n));
             }
-            let pill = container(places)
+            let slide = controls::Slide {
+                at: SECTIONS
+                    .iter()
+                    .position(|s| s.0 == self.section)
+                    .filter(|_| self.page == Page::Agenda),
+                fill: p.nang,
+                edge: p.line,
+                feelers: Some(if p.dark() {
+                    color!(0x7fa2ff)
+                } else {
+                    color!(0x2f62e6)
+                }),
+            };
+            let pill = container(controls::with(places, slide))
                 .padding(4)
                 .style(move |_| panel(p.soft, 22));
             if self.guide.step == 5 {
@@ -287,7 +295,7 @@ impl App {
             self.mic_button(p, voice_ui::Field::Search, 28.)
         };
         stack![
-            input,
+            controls::field(input, &self.query, 0., 0.),
             container(icon("search", 15, p.muted))
                 .padding(padding::left(10))
                 .center_y(Fill),
@@ -368,7 +376,8 @@ impl App {
             panel(p.bar, 18).border(border::rounded(18).width(1).color(p.rule.scale_alpha(0.5)))
         });
         let place = container(opaque(panel_of))
-            .padding(padding::top(BAR - 12.).left((self.pill_centre() - pill / 2.).max(8.)));
+            // Đóm stands on the field, so there is room for it under the bar.
+            .padding(padding::top(BAR + 12.).left((self.pill_centre() - pill / 2.).max(8.)));
         // A click beside the panel dismisses it; the bar stays clickable.
         let outside = container(opaque(
             mouse_area(space().width(Fill).height(Fill)).on_press(Msg::DismissSuggestions),
@@ -404,6 +413,9 @@ mod tests {
             let _ = app.update(Msg::DismissSuggestions);
             assert!(!app.search_open);
         }
+        let _ = app.update(Msg::Settings);
+        let _ = app.update(Msg::Focus);
+        assert!(app.search_open && app.page == Page::Agenda);
         app.width = 899.;
         assert!(app.narrow());
         app.width = 900.;

@@ -59,6 +59,7 @@ const SCENES: &[&str] = &[
     "subjects",
     "subjects-dark",
     "subjects-exam",
+    "subjects-loading",
     "subject",
     "subject-rest",
     "subjects-rest",
@@ -624,6 +625,10 @@ impl App {
                 send(self, Msg::Pick(Picker::Faculty));
             }
             "subjects" | "subjects-exam" => send(self, Msg::Section(SUBJECTS)),
+            "subjects-loading" => {
+                send(self, Msg::Section(SUBJECTS));
+                self.subjects.loading = true;
+            }
             "subjects-rest" => {
                 send(self, Msg::Section(SUBJECTS));
                 self.end_all();

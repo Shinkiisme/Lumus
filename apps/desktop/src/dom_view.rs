@@ -3,12 +3,12 @@
 use super::*;
 use crate::dom::{self, Dom, Mood, Perch, Pose, Wish};
 use iced::advanced::{
-    Clipboard, Layout, Renderer as _, Shell, Widget, layout, renderer,
+    Clipboard, Layout, Renderer as _, Shell, Widget, layout, overlay, renderer,
     svg::{Renderer as _, Svg},
     text::{self as glyphs, Paragraph as _, Renderer as _},
-    widget::{Tree, tree},
+    widget::{Id, Operation, Tree, operation::Scrollable, tree},
 };
-use iced::{Event, Point, Rectangle, mouse, touch};
+use iced::{Event, Point, Rectangle, Vector, mouse, touch};
 use std::{
     cell::{Cell, RefCell},
     sync::atomic::Ordering::Relaxed,
@@ -40,6 +40,8 @@ thread_local! {
     static RIDER: Cell<Option<Rider>> = const { Cell::new(None) };
     // The last press anywhere: a ticked circle is right under it.
     static PRESS: Cell<Option<(f32, f32)>> = const { Cell::new(None) };
+    // Where the last circle it ate was.
+    static EATEN: Cell<Option<(f32, f32)>> = const { Cell::new(None) };
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -172,10 +174,16 @@ pub(super) fn fed(dom: &RefCell<Dom>, eaten: bool, last: bool) {
     let (now, at) = (clock(Instant::now()), PRESS.take());
     let mut dom = dom.borrow_mut();
     if eaten {
+        EATEN.set(at);
         dom.eat(now, at, last);
     } else {
         dom.spit(now, at);
     }
+}
+
+// The next circle given back goes to where it was eaten, not under the mouse.
+pub(super) fn back_to_row() {
+    PRESS.set(EATEN.take());
 }
 
 pub(super) struct Layer<'a> {
@@ -197,7 +205,7 @@ struct State {
     // The page was rebuilt or moved: one more frame tells whether that set it moving.
     fresh: bool,
     held: Held,
-    picture: RefCell<Option<(Pose, bool, svg::Handle)>>,
+    picture: Picture,
 }
 #[derive(Default, Clone, Copy, PartialEq)]
 enum Held {
@@ -468,77 +476,291 @@ impl Widget<Msg, Theme, iced::Renderer> for Layer<'_> {
                 self.food.0,
             );
         }
-        let (x, y) = (pose.x - SIDE / 2., pose.y - SIDE * 0.75);
-        let bounds =
-            crate::icons::on_pixels(Rectangle::new(Point::new(x, y), Size::new(SIDE, SIDE)));
-        let state = tree.state.downcast_ref::<State>();
-        let mut picture = state.picture.borrow_mut();
-        if !matches!(&*picture, Some((p, dark, _)) if *p == pose && *dark == self.dark) {
-            let drawn = pose.svg(SIDE, self.dark, (x - bounds.x, y - bounds.y));
-            let handle = svg::Handle::from_memory(drawn.into_bytes());
-            *picture = Some((pose, self.dark, handle));
+        // Above everything while it is busy; see `Watch`.
+        if !dom.away() {
+            let picture = &tree.state.downcast_ref::<State>().picture;
+            let rides = dom.rides(self.page * 2 + 1).is_some();
+            firefly(renderer, &dom, pose, picture, self.dark, area, rides);
         }
-        // On a thread the page draws it, as the handle.
-        if let (Some((_, _, handle)), None) = (&*picture, dom.rides(self.page * 2 + 1)) {
-            // Not `area`: on the graphics card iced 0.14 can merge a layer as large as the window
-            // into an empty one below it, which cuts this off at the edge of the page.
-            renderer.with_layer(bounds, |r| {
-                r.draw_svg(Svg::new(handle.clone()), bounds, area);
-            });
+    }
+}
+
+// Draws it with what it says. `rides`: the page already drew it, as the handle of its thread.
+fn firefly(
+    renderer: &mut iced::Renderer,
+    dom: &Dom,
+    pose: Pose,
+    picture: &Picture,
+    dark: bool,
+    area: Rectangle,
+    rides: bool,
+) {
+    let (x, y) = (pose.x - SIDE / 2., pose.y - SIDE * 0.75);
+    let bounds = crate::icons::on_pixels(Rectangle::new(Point::new(x, y), Size::new(SIDE, SIDE)));
+    let mut picture = picture.borrow_mut();
+    if !matches!(&*picture, Some((p, was, _)) if *p == pose && *was == dark) {
+        let drawn = pose.svg(SIDE, dark, (x - bounds.x, y - bounds.y));
+        let handle = svg::Handle::from_memory(drawn.into_bytes());
+        *picture = Some((pose, dark, handle));
+    }
+    // On a thread the page draws it, as the handle.
+    if let (Some((_, _, handle)), false) = (&*picture, rides) {
+        // Not `area`: on the graphics card iced 0.14 can merge a layer as large as the window
+        // into an empty one below it, which cuts this off at the edge of the page.
+        renderer.with_layer(bounds, |r| {
+            r.draw_svg(Svg::new(handle.clone()), bounds, area);
+        });
+    }
+    let words = pose.says.or(pose.asleep.then_some("z z"));
+    let Some(words) = words else {
+        return;
+    };
+    let bubble = pose.says.is_some();
+    let text = glyphs::Text {
+        content: words,
+        bounds: Size::new(area.width, 40.),
+        size: iced::Pixels(if bubble { 15. } else { 14. }),
+        line_height: glyphs::LineHeight::Relative(1.45),
+        font: BOLD,
+        align_x: glyphs::Alignment::Left,
+        align_y: iced::alignment::Vertical::Top,
+        shaping: glyphs::Shaping::Advanced,
+        wrapping: glyphs::Wrapping::None,
+    };
+    let size = <iced::Renderer as glyphs::Renderer>::Paragraph::with_text(text).min_bounds();
+    let p = if dark { DARK } else { LIGHT };
+    renderer.with_layer(area, |r| {
+        if !bubble {
+            let at = Point::new(pose.x + 18., pose.y - 64.);
+            return r.fill_text(text.with_content(words.to_owned()), at, p.muted, area);
         }
-        let words = pose.says.or(pose.asleep.then_some("z z"));
-        let Some(words) = words else {
+        let (w, h) = (size.width + 24., size.height + 9.);
+        let (x, y, left) = dom.bubble(w, h);
+        let mut corners = border::radius(14.);
+        if y > pose.y {
+            corners = corners.top_left(4.);
+        } else if left {
+            corners = corners.bottom_right(4.);
+        } else {
+            corners = corners.bottom_left(4.);
+        }
+        let (paper, ink) = if dark {
+            (color!(0x40361a), color!(0xffe9a6))
+        } else {
+            (color!(0xfff0bd), color!(0x4a3600))
+        };
+        r.fill_quad(
+            renderer::Quad {
+                bounds: Rectangle::new(Point::new(x, y), Size::new(w, h)),
+                border: border::rounded(corners),
+                ..Default::default()
+            },
+            paper,
+        );
+        r.fill_text(
+            text.with_content(words.to_owned()),
+            Point::new(x + 12., y + 4.),
+            ink,
+            area,
+        );
+    });
+}
+type Picture = RefCell<Option<(Pose, bool, svg::Handle)>>;
+
+// Around the page with everything on top of it: finds the field being typed in, or what is
+// loading, sends Đóm there and draws it over the panel it is in.
+pub(super) struct Watch<'a> {
+    pub(super) content: El<'a>,
+    pub(super) dom: &'a RefCell<Dom>,
+    pub(super) dark: bool,
+}
+
+// A place for Đóm, which the controls report in their own coordinates.
+#[derive(Clone, Copy, Debug)]
+pub(super) enum Place {
+    // The caret and the top edge of the field around it.
+    Field(f32, f32),
+    Loading(Rectangle),
+}
+#[derive(Default)]
+struct Places {
+    // How far the lists around what is looked at are scrolled, and what can be seen of them.
+    moved: Vector,
+    seen: Option<Rectangle>,
+    next: Option<(Vector, Rectangle)>,
+    found: Option<dom::Errand>,
+}
+impl Operation for Places {
+    fn traverse(&mut self, visit: &mut dyn FnMut(&mut dyn Operation)) {
+        let before = (self.moved, self.seen);
+        if let Some((moved, seen)) = self.next.take() {
+            (self.moved, self.seen) = (moved, Some(seen));
+        }
+        visit(self);
+        (self.moved, self.seen) = before;
+    }
+    fn scrollable(
+        &mut self,
+        _: Option<&Id>,
+        bounds: Rectangle,
+        _: Rectangle,
+        translation: Vector,
+        _: &mut dyn Scrollable,
+    ) {
+        self.next = Some((self.moved + translation, bounds - self.moved));
+    }
+    fn custom(&mut self, _: Option<&Id>, _: Rectangle, state: &mut dyn std::any::Any) {
+        let Some(place) = state.downcast_ref::<Place>() else {
             return;
         };
-        let bubble = pose.says.is_some();
-        let text = glyphs::Text {
-            content: words,
-            bounds: Size::new(area.width, 40.),
-            size: iced::Pixels(if bubble { 15. } else { 14. }),
-            line_height: glyphs::LineHeight::Relative(1.45),
-            font: BOLD,
-            align_x: glyphs::Alignment::Left,
-            align_y: iced::alignment::Vertical::Top,
-            shaping: glyphs::Shaping::Advanced,
-            wrapping: glyphs::Wrapping::None,
+        let shown = |at: Point| {
+            let at = at - self.moved;
+            self.seen
+                .is_none_or(|s| s.expand(6.).contains(at))
+                .then_some(at)
         };
-        let size = <iced::Renderer as glyphs::Renderer>::Paragraph::with_text(text).min_bounds();
-        let p = if self.dark { DARK } else { LIGHT };
-        renderer.with_layer(area, |r| {
-            if !bubble {
-                let at = Point::new(pose.x + 18., pose.y - 64.);
-                return r.fill_text(text.with_content(words.to_owned()), at, p.muted, area);
+        self.found = match *place {
+            Place::Field(x, y) => shown(Point::new(x, y)).map(|p| dom::Errand::Stand(p.x, p.y)),
+            // Being typed in comes first.
+            Place::Loading(_) if self.found.is_some() => return,
+            Place::Loading(b) => shown(b.center()).map(|p| {
+                let far = (b.width / 2. + 8., b.height / 2. + 4.);
+                dom::Errand::Circle(p.x, p.y, far)
+            }),
+        }
+        .or(self.found);
+    }
+}
+
+impl Widget<Msg, Theme, iced::Renderer> for Watch<'_> {
+    fn tag(&self) -> tree::Tag {
+        tree::Tag::of::<Picture>()
+    }
+    fn state(&self) -> tree::State {
+        tree::State::new(Picture::default())
+    }
+    fn children(&self) -> Vec<Tree> {
+        vec![Tree::new(&self.content)]
+    }
+    fn diff(&self, tree: &mut Tree) {
+        tree.diff_children(std::slice::from_ref(&self.content));
+    }
+    fn size(&self) -> Size<iced::Length> {
+        self.content.as_widget().size()
+    }
+    fn layout(
+        &mut self,
+        tree: &mut Tree,
+        renderer: &iced::Renderer,
+        limits: &layout::Limits,
+    ) -> layout::Node {
+        self.content
+            .as_widget_mut()
+            .layout(&mut tree.children[0], renderer, limits)
+    }
+    fn operate(
+        &mut self,
+        tree: &mut Tree,
+        layout: Layout<'_>,
+        renderer: &iced::Renderer,
+        operation: &mut dyn Operation,
+    ) {
+        self.content
+            .as_widget_mut()
+            .operate(&mut tree.children[0], layout, renderer, operation);
+    }
+    fn update(
+        &mut self,
+        tree: &mut Tree,
+        event: &Event,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &iced::Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Msg>,
+        viewport: &Rectangle,
+    ) {
+        self.content.as_widget_mut().update(
+            &mut tree.children[0],
+            event,
+            layout,
+            cursor,
+            renderer,
+            clipboard,
+            shell,
+            viewport,
+        );
+        if let Event::Window(window::Event::RedrawRequested(at)) = event
+            && self.dom.borrow().on()
+        {
+            let mut places = Places::default();
+            if scroll::MOVES.load(Relaxed) {
+                self.operate(tree, layout, renderer, &mut places);
             }
-            let (w, h) = (size.width + 24., size.height + 9.);
-            let (x, y, left) = dom.bubble(w, h);
-            let mut corners = border::radius(14.);
-            if y > pose.y {
-                corners = corners.top_left(4.);
-            } else if left {
-                corners = corners.bottom_right(4.);
-            } else {
-                corners = corners.bottom_left(4.);
+            let mut dom = self.dom.borrow_mut();
+            dom.errand(clock(*at), places.found);
+            if dom.wait() == Some(0.) {
+                shell.request_redraw();
             }
-            let (paper, ink) = if self.dark {
-                (color!(0x40361a), color!(0xffe9a6))
-            } else {
-                (color!(0xfff0bd), color!(0x4a3600))
-            };
-            r.fill_quad(
-                renderer::Quad {
-                    bounds: Rectangle::new(Point::new(x, y), Size::new(w, h)),
-                    border: border::rounded(corners),
-                    ..Default::default()
-                },
-                paper,
-            );
-            r.fill_text(
-                text.with_content(words.to_owned()),
-                Point::new(x + 12., y + 4.),
-                ink,
-                area,
-            );
-        });
+        }
+    }
+    fn mouse_interaction(
+        &self,
+        tree: &Tree,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+        renderer: &iced::Renderer,
+    ) -> mouse::Interaction {
+        self.content.as_widget().mouse_interaction(
+            &tree.children[0],
+            layout,
+            cursor,
+            viewport,
+            renderer,
+        )
+    }
+    fn draw(
+        &self,
+        tree: &Tree,
+        renderer: &mut iced::Renderer,
+        theme: &Theme,
+        style: &renderer::Style,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+    ) {
+        self.content.as_widget().draw(
+            &tree.children[0],
+            renderer,
+            theme,
+            style,
+            layout,
+            cursor,
+            viewport,
+        );
+        let dom = self.dom.borrow();
+        if dom.away() {
+            let picture = tree.state.downcast_ref::<Picture>();
+            let area = layout.bounds();
+            firefly(renderer, &dom, dom.pose(), picture, self.dark, area, false);
+        }
+    }
+    fn overlay<'b>(
+        &'b mut self,
+        tree: &'b mut Tree,
+        layout: Layout<'b>,
+        renderer: &iced::Renderer,
+        viewport: &Rectangle,
+        translation: Vector,
+    ) -> Option<overlay::Element<'b, Msg, Theme, iced::Renderer>> {
+        self.content.as_widget_mut().overlay(
+            &mut tree.children[0],
+            layout,
+            renderer,
+            viewport,
+            translation,
+        )
     }
 }
 
@@ -576,6 +798,16 @@ impl App {
             return;
         };
         self.food = hatch::tick_colors(if self.dark { DARK } else { LIGHT }, self.circle_course(i));
+        let undo = if i.site == agenda::PERSONAL {
+            Msg::FinishTask(i.id, false)
+        } else {
+            Msg::Complete(i.completion_key(), false)
+        };
+        self.just_done = done.then(|| JustDone {
+            name: i.title.clone(),
+            undo,
+            at: Instant::now(),
+        });
         fed(&self.dom, done, !self.work_left());
     }
 

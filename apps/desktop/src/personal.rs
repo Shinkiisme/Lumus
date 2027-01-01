@@ -712,7 +712,11 @@ impl App {
                             .into()
                     }
                     Some(layout) => date_input(input, value, layout, on_input),
-                    None => input.on_input(on_input).into(),
+                    None => {
+                        // Đóm stands beside the name, whose letters are about this wide.
+                        let beside = 7. * name.chars().count() as f32 + 18.;
+                        controls::field(input.on_input(on_input), value, 0., beside)
+                    }
                 }
             ]
             .spacing(6)
@@ -1055,10 +1059,7 @@ impl App {
         container(content.padding(padding::right(10)))
             .width(Fill)
             .padding(if self.height < 540. { 18 } else { 24 })
-            .style(move |_| {
-                panel(p.paper.scale_alpha(p.ink.a), 16)
-                    .border(border::rounded(16).color(p.line).width(1))
-            })
+            .style(move |_| panel(p.raised_panel(), 16).border(p.panel_edge(16)))
             .into()
     }
 }

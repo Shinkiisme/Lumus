@@ -1568,13 +1568,18 @@ impl App {
                 }
                 panel_content = panel_content.push(
                     row![
-                        text_input(hint, &st.question)
-                            .id("ask-lumus")
-                            .on_input(|q| msg(Action::Question(q)))
-                            .on_submit(msg(Action::Ask))
-                            .size(15)
-                            .padding([9, 12])
-                            .style(p.nested_input_style(false)),
+                        controls::field(
+                            text_input(hint, &st.question)
+                                .id("ask-lumus")
+                                .on_input(|q| msg(Action::Question(q)))
+                                .on_submit(msg(Action::Ask))
+                                .size(15)
+                                .padding([9, 12])
+                                .style(p.nested_input_style(false)),
+                            &st.question,
+                            0.,
+                            0.,
+                        ),
                         self.mic_button(p, voice_ui::Field::Ask, 36.),
                         p.btn(
                             label("Gửi", 14, if send { p.blue } else { p.muted }),
@@ -1669,13 +1674,16 @@ impl App {
                             msg(Action::Date(day.format("%d/%m/%Y").to_string()))
                         });
                     body = body
-                        .push(
+                        .push(controls::field(
                             text_input("Mã hoặc tên môn (nếu có)", &st.course)
                                 .size(14)
                                 .padding([9, 12])
                                 .style(p.nested_input_style(false))
                                 .on_input(|s| msg(Action::Course(s))),
-                        )
+                            &st.course,
+                            0.,
+                            0.,
+                        ))
                         .push(label(
                             "Ngày đăng giúp xác định “mai” và “tuần sau”.",
                             13,

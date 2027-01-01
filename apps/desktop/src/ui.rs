@@ -16,6 +16,8 @@ macro_rules! cmd {
 mod accounts;
 #[path = "adjust.rs"]
 mod adjust;
+#[path = "controls.rs"]
+mod controls;
 #[path = "date_input.rs"]
 mod date_input;
 use date_input::{DateField, date_input};
@@ -154,7 +156,6 @@ enum Overlay {
 #[derive(Clone, Debug)]
 enum Msg {
     DatePicker(Option<(DateField, NaiveDate)>),
-    Picked(Box<Msg>),
     Insight(intelligence_ui::Action),
     Edit(edit_ui::Action),
     // Ctrl+K.
@@ -279,6 +280,10 @@ enum Msg {
     Source(&'static str),
     Filter(Status),
     Complete(String, bool),
+    // Undoes the last tick from its message.
+    TakeBack,
+    // A message that shows for a few seconds may be over.
+    Brief,
     FinishTask(u64, bool),
     ShowDone,
     Tick,
@@ -494,6 +499,8 @@ struct App {
     undo: Option<(u32, edits::Undo)>,
     edits: u32,
     toast: Option<u32>,
+    // The work just ticked, which Hoàn tác gives back.
+    just_done: Option<JustDone>,
     accounts: Option<accounts::Panel>,
     page: Page,
     // Return here when Settings closes via Escape or the gear.
@@ -845,6 +852,11 @@ pub fn run(preview: bool, open: Option<String>) -> Result<()> {
                     Subscription::none()
                 },
                 iced::time::every(interval).map(|_| Msg::Tick),
+                if app.just_done.is_some() || app.subjects.fresh.is_some() {
+                    iced::time::every(Duration::from_millis(250)).map(|_| Msg::Brief)
+                } else {
+                    Subscription::none()
+                },
                 #[cfg(debug_assertions)]
                 if app.shots.is_some() {
                     iced::time::every(Duration::from_millis(350)).map(|_| Msg::Shot(None))
@@ -966,6 +978,15 @@ fn shortcut(key: &str, modifiers: keyboard::Modifiers) -> Option<Msg> {
     }
 }
 
+// How long a tick can be taken back from its message, and how long a page says it is fresh.
+const JUST_DONE: Duration = Duration::from_secs(5);
+const FRESH: Duration = Duration::from_millis(2500);
+struct JustDone {
+    name: String,
+    undo: Msg,
+    at: Instant,
+}
+
 fn appear(at: Instant, millis: u64, easing: Easing) -> Animation<bool> {
     if !motion_allowed() {
         return Animation::new(true);
@@ -1048,34 +1069,7 @@ fn mix(a: Color, b: Color, k: f32) -> Color {
 }
 // The track and knob of an on/off control, `k` running from 0 (off) to 1 (on).
 fn toggle(p: Colors, k: f32) -> El<'static> {
-    let dark = p.dark();
-    let off_track = if dark {
-        mix(p.sky, p.rule, 0.35)
-    } else {
-        mix(p.line, p.rule, 0.55)
-    };
-    let off_edge = if dark {
-        p.rule
-    } else {
-        mix(p.rule, p.muted, 0.45)
-    };
-    let off_knob = if dark {
-        mix(p.muted, p.ink, 0.35)
-    } else {
-        mix(p.muted, p.ink, 0.15)
-    };
-    let edge = mix(off_edge, p.blue, k).scale_alpha(p.ink.a);
-    let track = mix(off_track, p.blue, k).scale_alpha(p.ink.a);
-    let knob = container(space())
-        .width(16)
-        .height(16)
-        .style(move |_| panel(mix(off_knob, p.paper, k), 8));
-    container(knob)
-        .width(36)
-        .height(20)
-        .padding(padding::left(2. + 16. * k).top(2))
-        .style(move |_| panel(track, 10).border(border::rounded(10).width(1).color(edge)))
-        .into()
+    controls::switch(p, k, controls::Knob::Plain)
 }
 fn switch(on: bool) -> Animation<bool> {
     Animation::new(on)
@@ -1202,6 +1196,7 @@ impl App {
             undo: None,
             edits: 0,
             toast: None,
+            just_done: None,
             accounts: None,
             guide,
             first_run,
@@ -1787,6 +1782,7 @@ impl App {
         }
         if matches!(msg, Msg::Section(_) | Msg::Settings | Msg::Inbox) {
             self.toast = None;
+            self.just_done = None;
         }
         if self.editor.is_some() {
             match msg {
@@ -2004,10 +2000,6 @@ impl App {
                     };
                 }
             }
-            Msg::Picked(input) => {
-                self.date_picker = None;
-                return self.update(*input);
-            }
             Msg::Tab(shift) => return keys::advance(shift),
             Msg::Edit(action) => return self.edit_action(action),
             Msg::AskLumus => return self.ask_lumus(),
@@ -2090,6 +2082,16 @@ impl App {
                 return top();
             }
             Msg::ShowDone => self.show_done = !self.show_done,
+            Msg::TakeBack => {
+                if let Some(done) = self.just_done.take() {
+                    dom_view::back_to_row();
+                    return self.update(done.undo);
+                }
+            }
+            Msg::Brief => {
+                self.just_done.take_if(|d| d.at.elapsed() >= JUST_DONE);
+                self.subjects.fresh.take_if(|at| at.elapsed() >= FRESH);
+            }
             Msg::FinishTask(id, done) => {
                 let changed = self.items.iter().any(|i| {
                     i.key() == (agenda::PERSONAL, id) && (i.status == Status::Submitted) != done
@@ -3109,13 +3111,14 @@ impl App {
             }
             Msg::Focus => {
                 intelligence_ui::warm_up();
-                self.search_open = true;
-                let focus = widget::operation::focus("search");
-                return if self.page == Page::Settings {
-                    Task::batch([self.update(Msg::Settings), focus])
+                let leave = if self.page == Page::Settings {
+                    self.update(Msg::Settings)
                 } else {
-                    focus
+                    Task::none()
                 };
+                // Leaving the settings closes the search, so it opens last.
+                self.search_open = true;
+                return Task::batch([leave, widget::operation::focus("search")]);
             }
             Msg::ToggleWeek => {
                 if self.preview {
@@ -3925,64 +3928,42 @@ const SETTINGS_TABS: [&str; 5] = ["Học tập", "Đồng bộ", "Chung", "Cập
 // Choices in one pill, the chosen one raised. Each segment has the same width, so choosing moves
 // nothing.
 fn segmented(p: Colors, width: u32, choices: Vec<(String, bool, Msg)>) -> El<'static> {
-    segmented_sized(p, width, 13, choices)
+    let words = |(name, on, msg): (String, bool, Msg)| {
+        let ink = if on { p.ink } else { p.muted };
+        let words = label(name, 13, ink).font(if on { BOLD } else { FONT });
+        (words.into(), on, msg)
+    };
+    segments(p, width, choices.into_iter().map(words).collect())
 }
-// A smaller switch fits a header line: shorter segments, smaller words.
-fn segmented_sized(
-    p: Colors,
-    width: u32,
-    size: u32,
-    choices: Vec<(String, bool, Msg)>,
-) -> El<'static> {
-    let small = size < 13;
-    let dark = p.dark();
-
-    let active_bg = (if dark { color!(0x353945) } else { p.paper }).scale_alpha(p.ink.a);
-    let active_edge = p.line;
-    let mut track = Row::new().spacing(2);
-    for (name, on, msg) in choices {
-        let words =
-            label(name, size, if on { p.ink } else { p.muted }).font(if on { BOLD } else { FONT });
-        let r = if small { 12 } else { 18 };
-        let mut c = p;
-        c.hover = c.hover.scale_alpha(0.55);
-        track = track.push(
-            c.rounded_btn(
-                container(words).center_x(width),
-                msg.clone(),
-                if on { active_bg } else { CLEAR },
-                r,
-            )
-            .style(move |_, s| {
-                let hovered = matches!(s, button::Status::Hovered | button::Status::Pressed);
-                button::Style {
-                    background: Some(
-                        if on {
-                            active_bg
-                        } else if s == button::Status::Pressed {
-                            p.tint
-                        } else if hovered {
-                            c.hover
-                        } else {
-                            CLEAR
-                        }
-                        .into(),
-                    ),
-                    text_color: p.ink,
-                    border: if on {
-                        border::rounded(r).width(1).color(active_edge)
-                    } else {
-                        border::rounded(r)
-                    },
-                    ..Default::default()
-                }
+// The same with anything drawn on the choices.
+fn segments(p: Colors, width: u32, choices: Vec<(El<'static>, bool, Msg)>) -> El<'static> {
+    let at = choices.iter().position(|c| c.1);
+    let hover = p.hover.scale_alpha(0.55);
+    let track = Row::with_children(choices.into_iter().map(|(face, on, msg)| {
+        control(container(face).center_x(width))
+            .padding([6, 0])
+            .on_press_maybe((!on).then_some(msg))
+            .style(move |_, s| button::Style {
+                background: match s {
+                    button::Status::Pressed if !on => Some(p.tint.into()),
+                    button::Status::Hovered if !on => Some(hover.into()),
+                    _ => None,
+                },
+                text_color: p.ink,
+                border: border::rounded(18),
+                ..Default::default()
             })
-            .padding([if small { 4 } else { 6 }, 0])
-            .on_press_maybe((!on).then_some(msg)),
-        );
-    }
-    container(track)
-        .padding(if small { 2 } else { 3 })
+            .into()
+    }))
+    .spacing(2);
+    let slide = controls::Slide {
+        at,
+        fill: p.raised(),
+        edge: p.line,
+        feelers: None,
+    };
+    container(controls::with(track, slide))
+        .padding(3)
         .style(move |_| panel(p.soft, 20))
         .into()
 }
@@ -4196,6 +4177,32 @@ fn gap() -> widget::Space {
 impl Colors {
     fn dark(self) -> bool {
         self.paper.r < 0.5
+    }
+    // The ground and edge of what lies over the page: in the dark a shadow does not show, so it
+    // is lighter than the page.
+    fn raised_panel(self) -> Color {
+        if self.dark() {
+            color!(0x181d27).scale_alpha(self.ink.a)
+        } else {
+            self.paper
+        }
+    }
+    fn panel_edge(self, radius: u32) -> iced::Border {
+        let edge = if self.dark() {
+            color!(0x313949).scale_alpha(self.ink.a)
+        } else {
+            self.line
+        };
+        border::rounded(radius).width(1).color(edge)
+    }
+    // The chosen one of a row of choices.
+    fn raised(self) -> Color {
+        let fill = if self.dark() {
+            color!(0x353945)
+        } else {
+            self.paper
+        };
+        fill.scale_alpha(self.ink.a)
     }
     fn entrance(self, t: f32) -> Self {
         let mut p = self.fade(t);
@@ -4520,7 +4527,26 @@ impl Colors {
         .into()
     }
     fn settings_btn<'a>(self, content: impl Into<El<'a>>, msg: Msg) -> Control<'a> {
+        let (over, down) = self.under_mouse(CLEAR);
         self.rounded_btn(content, msg, CLEAR, 12)
+            .style(move |_, s| button::Style {
+                background: match s {
+                    button::Status::Pressed => Some(down.into()),
+                    button::Status::Hovered if !controls::flowing() => Some(over.into()),
+                    _ => None,
+                },
+                text_color: match s {
+                    button::Status::Disabled => self.muted,
+                    _ => self.ink,
+                },
+                border: border::rounded(12),
+                ..Default::default()
+            })
+    }
+    // Rows with one ground between them, which follows the pointer from one to the next.
+    fn flow<'a>(self, rows: impl Into<El<'a>>) -> El<'a> {
+        let (color, radius) = (self.hover, 12.);
+        controls::with(rows, controls::Flow { color, radius })
     }
     // One line of Settings: what it is, how it is set, then an arrow or a switch.
     fn setting_line(
@@ -4597,13 +4623,20 @@ impl Colors {
             .gap(4)
             .into()
     }
-    fn small_square(self, name: &str, msg: Msg) -> El<'static> {
-        self.btn(container(icon(name, 16, self.ink)).center(30), msg, CLEAR)
+    fn small_square(self, name: &'static str, msg: Msg) -> El<'static> {
+        self.btn(self.moving(name, 16, 30.), msg, CLEAR)
             .padding(0)
             .into()
     }
-    fn square(self, name: &str, msg: Msg) -> El<'static> {
-        self.btn(container(icon(name, 20, self.ink)).center(40), msg, CLEAR)
+    // An arrow leans the way it goes, the other icons stay still.
+    fn moving(self, name: &'static str, size: u32, side: f32) -> El<'static> {
+        if matches!(name, "left" | "right") {
+            return controls::lively(name, size, self.ink, side, false, (0., 0.));
+        }
+        container(icon(name, size, self.ink)).center(side).into()
+    }
+    fn square(self, name: &'static str, msg: Msg) -> El<'static> {
+        self.btn(self.moving(name, 20, 40.), msg, CLEAR)
             .padding(0)
             .into()
     }
@@ -4952,7 +4985,7 @@ impl App {
             ]
             .width(Fill)
         } else {
-            self.due_list(p, t)
+            column![self.work_list(p, self.due_list(p, t))].width(Fill)
         };
 
         let scroll = |content, id| {
@@ -5101,14 +5134,18 @@ impl App {
                 base = base.id("behind-panel");
             }
             let layers = stack![base, self.firefly(p)];
-            match overlay {
+            let layers = match overlay {
                 Some(above) => layers.push(above),
                 None => match self.toast_view(p) {
                     Some(toast) => layers.push(toast),
                     None => layers,
                 },
-            }
-            .into()
+            };
+            Element::new(dom_view::Watch {
+                content: layers.into(),
+                dom: &self.dom,
+                dark: p.dark(),
+            })
         };
         let t = self.popup.interpolate(0., 1., self.frame);
         // Separate the two layers of text, even in preview without a blurred image.
@@ -5934,8 +5971,9 @@ impl App {
                 msg,
             )
         };
-        let switch = |symbol, name, on: bool, msg: Msg| {
-            let track = toggle(p, if on { 1. } else { 0. });
+        use controls::Knob;
+        let switch = |symbol, name, on: bool, knob, msg: Msg| {
+            let track = controls::switch(p, if on { 1. } else { 0. }, knob);
             p.setting(
                 p.setting_line(symbol, name, (String::new(), p.muted), Some(track), height),
                 msg,
@@ -5951,20 +5989,29 @@ impl App {
             ));
         }
         let studies = self.guided(p, 1, column![title("Học tập"), p.settings_group(choices)]);
-        let size = segmented_sized(
+        let size = segments(
             p,
-            48,
-            13,
+            38,
             TextScale::ALL
                 .into_iter()
-                .map(|s| (s.percent().into(), self.text_scale == s, Msg::TextScale(s)))
+                .zip([12, 15, 18, 21])
+                .map(|(s, size)| {
+                    let on = self.text_scale == s;
+                    // All of them stand on one line.
+                    let face = container(
+                        label("A", size, if on { p.ink } else { p.muted })
+                            .font(if on { BOLD } else { FONT })
+                            .line_height(text::LineHeight::Absolute(20.into())),
+                    );
+                    (face.into(), on, Msg::TextScale(s))
+                })
                 .collect(),
         );
         // A small window cannot fit the chosen size; say what it uses instead.
         let fitted = if self.display_scale < self.text_scale.factor() {
             format!("Đang dùng {:.0}%", self.display_scale * 100.)
         } else {
-            String::new()
+            self.text_scale.percent().into()
         };
         let general = column![
             title("Chung"),
@@ -5978,10 +6025,17 @@ impl App {
                 "today",
                 "Lịch trên màn hình nền",
                 self.desktop_week,
+                Knob::Plain,
                 Msg::ToggleWeek
             )),
-            switch("moon", "Nền tối", self.dark, Msg::Toggle),
-            switch("dom", "Đóm", self.dom.borrow().on(), Msg::ToggleDom),
+            switch("moon", "Nền tối", self.dark, Knob::Sun, Msg::Toggle),
+            switch(
+                "dom",
+                "Đóm",
+                self.dom.borrow().on(),
+                Knob::Dom,
+                Msg::ToggleDom
+            ),
             p.setting_line(
                 "type",
                 "Cỡ chữ",
@@ -6019,8 +6073,8 @@ impl App {
             .padding([0, 14]);
         let (sync, update) = (self.sync_card(p), self.update_setting(p));
         if whole {
-            let left = column![studies, sync].spacing(12).width(Fill);
-            let right = column![general, update].spacing(12).width(Fill);
+            let left = p.flow(column![studies, sync].spacing(12).width(Fill));
+            let right = p.flow(column![general, update].spacing(12).width(Fill));
             let more = other.into_iter().map(|(symbol, name, msg)| {
                 let line = row![icon(symbol, 18, p.ink), label(name, 15, p.ink).font(MEDIUM)]
                     .spacing(9)
@@ -6036,7 +6090,7 @@ impl App {
                 head,
                 error,
                 row![left, right].spacing(48),
-                Row::with_children(more).spacing(12),
+                p.flow(Row::with_children(more).spacing(12)),
                 self.about(p)
             ]
             .spacing(12)
@@ -6070,7 +6124,7 @@ impl App {
             head,
             tabs.wrap().vertical_spacing(4),
             error,
-            group,
+            p.flow(group),
             (open == SETTINGS_TABS.len() - 1).then(|| self.about(p))
         ]
         .spacing(10)
@@ -7115,10 +7169,7 @@ impl App {
         container(view)
             .width(Fill)
             .padding(if short { 18 } else { 24 })
-            .style(move |_| {
-                panel(p.paper.scale_alpha(p.ink.a), 16)
-                    .border(border::rounded(16).color(p.line).width(1))
-            })
+            .style(move |_| panel(p.raised_panel(), 16).border(p.panel_edge(16)))
             .into()
     }
     // The same detail as beside the list, for a window too narrow to hold both.
@@ -7132,10 +7183,7 @@ impl App {
         ])
         .width(Fill)
         .padding(20)
-        .style(move |_| {
-            panel(p.paper.scale_alpha(p.ink.a), 22)
-                .border(border::rounded(22).color(p.line).width(1))
-        })
+        .style(move |_| panel(p.raised_panel(), 22).border(p.panel_edge(22)))
         .into()
     }
     fn tip_close(&self, p: Colors) -> El<'static> {

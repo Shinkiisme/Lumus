@@ -477,13 +477,19 @@ impl App {
                                 } else {
                                     &prefs.task_hours
                                 };
-                                times = times.push(chip_with(
-                                    sub,
-                                    title,
-                                    chosen.contains(&h),
-                                    Hour(exam, h),
-                                ));
+                                let on = chosen.contains(&h);
+                                let ink = if on { sub.blue } else { sub.muted };
+                                let face = row![
+                                    controls::clock(sub, h * 60, on),
+                                    label(title, 14, ink).font(if on { BOLD } else { FONT })
+                                ]
+                                .spacing(7)
+                                .align_y(Center);
+                                let msg = Msg::Alerts(Hour(exam, h));
+                                let ground = if on { sub.tint } else { CLEAR };
+                                times = times.push(sub.btn(face, msg, ground).padding([7, 10]));
                             }
+                            let times = times.wrap().vertical_spacing(4);
                             body = body.push(inset(times.into())).push(inset(
                                 label(
                                     "Mốc 1 giờ (deadline) và 2 giờ (lịch thi) vẫn có thể báo trong Giờ yên lặng nếu bật cảnh báo khẩn.",
@@ -517,14 +523,16 @@ impl App {
                                 )
                                 .into(),
                             ))
-                            .push(inset(
+                            .push(inset(controls::field(
                                 text_input("Học bổng, TOEIC, đăng ký học phần", &prefs.keywords)
                                     .size(14)
                                     .padding([9, 12])
                                     .style(sub.nested_input_style(false))
-                                    .on_input(|s| Msg::Alerts(Keywords(s)))
-                                    .into(),
-                            ));
+                                    .on_input(|s| Msg::Alerts(Keywords(s))),
+                                &prefs.keywords,
+                                0.,
+                                380.,
+                            )));
                     }
                     Lessons => {
                         body = body

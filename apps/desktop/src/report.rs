@@ -232,13 +232,16 @@ impl Reports {
         .padding([6, 0]);
         if d.choice == "other" {
             let id = key.clone();
-            body = body.push(
+            body = body.push(controls::field(
                 text_input("Bạn muốn nói thêm gì?", &d.note)
                     .on_input(move |note| Msg::Report(id.clone(), Action::Note(note)))
                     .padding(8)
                     .size(14)
                     .style(p.input_style(false)),
-            );
+                &d.note,
+                0.,
+                0.,
+            ));
         }
         let mut buttons = Row::new().spacing(12).align_y(Center);
         if !d.choice.is_empty() {

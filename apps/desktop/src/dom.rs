@@ -69,6 +69,22 @@ pub struct Perch {
     pub right: f32,
     pub top: f32,
 }
+/// Something to do away from home for as long as it lasts.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Errand {
+    /// Stand on a text field, above its caret.
+    Stand(f32, f32),
+    /// Fly around something that is loading: its middle and how far to stay from it.
+    Circle(f32, f32, (f32, f32)),
+}
+impl Errand {
+    fn start(self) -> (f32, f32) {
+        match self {
+            Self::Stand(x, y) => (x, y),
+            Self::Circle(x, y, far) => (x + far.0, y + MIDDLE),
+        }
+    }
+}
 /// What the app has to do when the student lets go of it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Wish {
@@ -115,6 +131,8 @@ enum Mode {
     Hide,
     /// On the thread of a scrolling page, where the page draws it.
     Ride,
+    /// Away from home, see `Errand`.
+    Away,
     Gone,
 }
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -142,6 +160,7 @@ enum Then {
     Eat,
     Ride,
     Edge,
+    Errand,
     Leave,
 }
 #[derive(Clone, Copy, Debug)]
@@ -190,6 +209,9 @@ pub struct Dom {
     page: u64,
     size: (f32, f32),
     home: Option<(f32, f32)>,
+    errand: Option<Errand>,
+    // When it got there.
+    there: f64,
     // Whether home is a thread: as the app says, and as the last scene had it.
     thread: (bool, bool),
     line: Option<Perch>,
@@ -245,6 +267,8 @@ impl Dom {
             page: 0,
             size: (0., 0.),
             home: None,
+            errand: None,
+            there: 0.,
             thread: (false, false),
             line: None,
             perches: vec![],
@@ -329,9 +353,10 @@ impl Dom {
             return self.go_home(Then::Rest);
         }
         if moved || other || before.is_some() != home.is_some() {
-            if !matches!(self.mode, Mode::Held | Mode::Fall | Mode::Hide | Mode::Fly)
+            if !self.away()
+                && !matches!(self.mode, Mode::Held | Mode::Fall | Mode::Hide | Mode::Fly)
                 || (self.mode == Mode::Hide && before.is_none())
-                || (self.mode == Mode::Fly && self.meals.is_empty())
+                || (self.mode == Mode::Fly && self.meals.is_empty() && !self.away())
             {
                 self.go_home(Then::Rest);
             }
@@ -342,6 +367,7 @@ impl Dom {
             if (dx, dy) != (0., 0.) {
                 match self.mode {
                     Mode::Held | Mode::Hide => {}
+                    _ if self.away() => {}
                     Mode::Fly | Mode::Eat | Mode::Fall => {
                         if let Some(f) = &mut self.flight {
                             f.to = (f.to.0 + dx, f.to.1 + dy);
@@ -363,6 +389,37 @@ impl Dom {
         {
             self.stand();
         }
+    }
+    /// What it has to do now, or that there is nothing left to do.
+    pub fn errand(&mut self, now: f64, to: Option<Errand>) {
+        self.now = self.now.max(now);
+        let before = std::mem::replace(&mut self.errand, to);
+        if !self.on() || before == to {
+            return;
+        }
+        let Some(errand) = to else {
+            if self.away() {
+                self.go_home(Then::Rest);
+            }
+            return;
+        };
+        self.touched = self.now;
+        match (self.mode, &mut self.flight, errand) {
+            (Mode::Fly, Some(f), _) if f.then == Then::Errand => f.to = errand.start(),
+            // Along the same field it walks.
+            (Mode::Away, _, Errand::Stand(x, y))
+                if matches!(before, Some(Errand::Stand(..)))
+                    && (self.y - y).abs() < 4.
+                    && (self.x - x).abs() < 160. => {}
+            (Mode::Away, _, Errand::Circle(..)) if matches!(before, Some(Errand::Circle(..))) => {}
+            (Mode::Held | Mode::Breath | Mode::Fall | Mode::Eat, ..) => {}
+            _ if self.meals.is_empty() => self.go_home(Then::Rest),
+            _ => {}
+        }
+    }
+    /// Whether it is on an errand or on its way there; then it is drawn above everything.
+    pub fn away(&self) -> bool {
+        self.mode == Mode::Away || self.flight.is_some_and(|f| f.then == Then::Errand)
     }
     /// Whether the home of the next scene is the thread of a scrolling page.
     pub fn on_thread(&mut self, thread: bool) {
@@ -463,7 +520,10 @@ impl Dom {
 
     /// Whether a press here is meant for it. It lets clicks through while it moves by itself.
     pub fn hit(&self, x: f32, y: f32, slop: f32) -> bool {
-        if matches!(self.mode, Mode::Gone | Mode::Fly | Mode::Eat | Mode::Ride) {
+        if matches!(
+            self.mode,
+            Mode::Gone | Mode::Fly | Mode::Eat | Mode::Ride | Mode::Away
+        ) {
             return false;
         }
         let (nx, ny) = self.nose();
@@ -561,7 +621,7 @@ impl Dom {
     }
     fn poke(&mut self) {
         match self.mode {
-            Mode::Gone | Mode::Ride => {}
+            Mode::Gone | Mode::Ride | Mode::Away => {}
             Mode::Hide if self.home.is_some() => {
                 self.say("hehe", 1.5);
                 self.go_home(Then::Rest);
@@ -792,7 +852,16 @@ impl Dom {
         }
     }
     fn go_home(&mut self, then: Then) {
-        let riding = self.mode == Mode::Ride || self.flight.is_some_and(|f| f.then == Then::Ride);
+        if let Some(errand) = self.errand.filter(|_| !self.still) {
+            self.fly(errand.start(), Mouth::Flat, Then::Errand);
+            if self.mode == Mode::Fly {
+                self.grow.1 = SMALL;
+            }
+            return;
+        }
+        let riding = self.away()
+            || self.mode == Mode::Ride
+            || self.flight.is_some_and(|f| f.then == Then::Ride);
         match self.home {
             Some(home) if self.thread.1 => {
                 self.fly(home, Mouth::Flat, Then::Ride);
@@ -869,6 +938,15 @@ impl Dom {
                     let blink = self.between(4., 9.);
                     self.after(blink, Do::Blink);
                 }
+            }
+            Then::Errand => {
+                self.enter(Mode::Away);
+                self.there = self.now;
+                (self.angle.1, self.squash.1, self.pivot.1) = (0., 1., 0.);
+                self.grow.1 = SMALL;
+                self.face(Eyes::Open, Mouth::Flat);
+                let blink = self.between(3., 6.);
+                self.after(blink, Do::Blink);
             }
             Then::Edge => {
                 self.enter(Mode::Hide);
@@ -1173,6 +1251,21 @@ impl Dom {
                     self.y = line.top + self.sag(self.x);
                 }
             }
+            Mode::Away => match self.errand {
+                Some(Errand::Stand(x, y)) => {
+                    let left = x - self.x;
+                    self.x = glide(self.x, x, 13., dt, 0.4);
+                    self.y = y;
+                    // It leans into its steps.
+                    self.angle.1 = (left * 0.9).clamp(-14., 14.);
+                }
+                Some(Errand::Circle(x, y, far)) => {
+                    let (sin, cos) = ((self.now - self.there) as f32 * 4.2).sin_cos();
+                    (self.x, self.y) = (x + far.0 * cos, y + MIDDLE + far.1 * sin);
+                    self.angle.1 = -sin * 16.;
+                }
+                None => {}
+            },
             Mode::Eat | Mode::Ride | Mode::Gone => {}
         }
         self.cord.under = self.sag(self.x);
@@ -1321,7 +1414,13 @@ impl Dom {
             || self.pivot.0 != self.pivot.1
             || (self.look.0 - gaze.0).abs() > NEAR
             || (self.look.1 - gaze.1).abs() > NEAR
-            || (self.mode == Mode::Hide && self.x != self.hide_x);
+            || (self.mode == Mode::Hide && self.x != self.hide_x)
+            || self.mode == Mode::Away
+                && match self.errand {
+                    Some(Errand::Stand(x, _)) => self.x != x,
+                    Some(Errand::Circle(..)) => true,
+                    None => false,
+                };
         if busy {
             return Some(0.);
         }
@@ -1351,7 +1450,7 @@ impl Dom {
         let flap = matches!(
             self.mode,
             Mode::Fly | Mode::Eat | Mode::Fall | Mode::Held | Mode::Run
-        );
+        ) || self.mode == Mode::Away && matches!(self.errand, Some(Errand::Circle(..)));
         let kick = if self.mode == Mode::Held {
             (beat * 20.).sin() * 24.
         } else if self.mode == Mode::Run || self.walk.is_some() {
@@ -2009,6 +2108,39 @@ mod tests {
         page(&mut d, now, 1, Mood::Day);
         run(&mut d, &mut now, 2.5);
         assert!(at_home(&d) && d.mode == Mode::Stand && d.grow.0 == 1.);
+    }
+
+    #[test]
+    fn it_stands_on_a_field_circles_what_loads_and_goes_home() {
+        let (mut d, mut now) = ready(Mood::Day);
+        d.errand(now, Some(Errand::Stand(600., 300.)));
+        assert!(d.away() && !at_home(&d) || d.mode == Mode::Fly);
+        run(&mut d, &mut now, 2.);
+        assert_eq!((d.mode, d.x, d.y), (Mode::Away, 600., 300.));
+        // Clicks belong to the field, and a still caret needs no frames.
+        assert!(!d.hit(600., 290., 0.) && d.step(now + 0.02).unwrap() > 0.1);
+        d.errand(now, Some(Errand::Stand(640., 300.)));
+        run(&mut d, &mut now, 1.);
+        assert_eq!((d.mode, d.x), (Mode::Away, 640.));
+        // The page scrolls behind it and another one opens: it stays.
+        page(&mut d, now, 2, Mood::Day);
+        assert_eq!((d.mode, d.x), (Mode::Away, 640.));
+        // It eats in between and comes back.
+        d.eat(now, Some((100., 400.)), false);
+        run(&mut d, &mut now, 4.);
+        assert_eq!((d.mode, d.x), (Mode::Away, 640.));
+        d.errand(now, Some(Errand::Circle(200., 200., (60., 20.))));
+        run(&mut d, &mut now, 3.);
+        assert!(d.mode == Mode::Away && (d.x - 200.).abs() <= 60.1);
+        assert_eq!(d.step(now + 0.02), Some(0.));
+        d.errand(now, None);
+        run(&mut d, &mut now, 3.);
+        assert!(at_home(&d) && d.mode == Mode::Stand && !d.away());
+        // Put away in the middle of it, it leaves.
+        d.errand(now, Some(Errand::Stand(600., 300.)));
+        d.set_on(now, false);
+        run(&mut d, &mut now, 4.);
+        assert_eq!(d.mode, Mode::Gone);
     }
 
     #[test]

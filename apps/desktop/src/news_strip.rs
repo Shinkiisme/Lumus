@@ -1,6 +1,7 @@
 //! The topics of the school news: a row of small drawn things on a thread. The light hangs under
 //! the chosen one and can be dragged to another.
 use super::*;
+use controls::spring;
 use iced::advanced::{
     Clipboard, Layout, Renderer as _, Shell, Widget, layout, mouse, overlay, renderer,
     svg::{Handle, Renderer as _, Svg},
@@ -63,16 +64,6 @@ struct Light {
     down: (f32, f32),
     drag: Option<f32>,
     last: Option<Instant>,
-}
-/// One step of a spring towards `to`, with the wanted stiffness and brake.
-fn spring((at, speed): (f32, f32), to: f32, (k, c): (f32, f32), dt: f32) -> (f32, f32) {
-    let speed = speed + (k * (to - at) - c * speed) * dt;
-    let at = at + speed * dt;
-    if (to - at).abs() < 0.002 && speed.abs() < 0.02 {
-        (to, 0.)
-    } else {
-        (at, speed)
-    }
 }
 impl Light {
     /// One frame. True while something still moves.

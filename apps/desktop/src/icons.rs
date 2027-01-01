@@ -343,18 +343,26 @@ pub fn pixels(side: f32) -> f32 {
     (side * f32::from_bits(SCALE.load(Relaxed))).round().max(1.)
 }
 
-// Rotate inside the SVG so software rendering repaints the same bounds each frame.
-pub fn rotated_icon(name: &str, size: u32, color: Color, degrees: f32) -> Drawing {
+const SMALL: u32 = 14;
+// The line an icon is drawn with and how wide it is, out of 24.
+pub fn strokes(name: &str, size: u32) -> (&'static str, f32) {
     let (key, path) = spec(name);
     // Short diagonals look ragged at 1.8 on a scaled screen, and small icons thin out below 1px.
-    let small = size <= 14;
     let width = if matches!(key, "left" | "right") {
         2.2
-    } else if small {
+    } else if size <= SMALL {
         2.1
     } else {
         1.8
     };
+    (path, width)
+}
+
+// Rotate inside the SVG so software rendering repaints the same bounds each frame.
+pub fn rotated_icon(name: &str, size: u32, color: Color, degrees: f32) -> Drawing {
+    let (key, path) = spec(name);
+    let small = size <= SMALL;
+    let width = strokes(name, size).1;
     // Callers rotate by whole degrees, so a spinner reuses a dozen handles instead of new ones.
     let degrees = degrees.round();
     let handle = CACHE

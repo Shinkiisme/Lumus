@@ -672,20 +672,33 @@ impl App {
             0.
         };
         let room = self.width - 2. * self.gutter() - side;
-        let views = segmented_sized(
+        let view = |name: &'static str, on: bool, month: bool| {
+            let drawn = if on { p.blue } else { p.muted };
+            row![
+                controls::pieces(month, on, drawn),
+                label(name, 15, if on { p.ink } else { p.muted }).font(if on {
+                    BOLD
+                } else {
+                    FONT
+                })
+            ]
+            .spacing(8)
+            .align_y(Center)
+            .into()
+        };
+        let views = segments(
             p,
-            74,
-            15,
+            98,
             vec![
-                ("Tuần".into(), week, Msg::CalendarView(true)),
-                ("Tháng".into(), !week, Msg::CalendarView(false)),
+                (view("Tuần", week, false), week, Msg::CalendarView(true)),
+                (view("Tháng", !week, true), !week, Msg::CalendarView(false)),
             ],
         );
         let today_btn =
             away.then(|| p.text_action(label("Hôm nay", 14, p.blue), Msg::PlannerToday));
         let prev = p.tip(
             p.rounded_btn(
-                centered_icon("left", 18, p.ink, 40.),
+                controls::lively("left", 18, p.ink, 40., false, (0., 0.)),
                 Msg::Shift(-1),
                 p.hover,
                 20,
@@ -699,7 +712,7 @@ impl App {
         );
         let next = p.tip(
             p.rounded_btn(
-                centered_icon("right", 18, p.ink, 40.),
+                controls::lively("right", 18, p.ink, 40., false, (0., 0.)),
                 Msg::Shift(1),
                 p.hover,
                 20,

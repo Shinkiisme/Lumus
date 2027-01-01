@@ -158,7 +158,8 @@ impl App {
         let list = scroll_with_fade(
             p.paper,
             32.,
-            container(self.due_list(p, t)).padding(iced::Padding::ZERO.top(16.).bottom(32.)),
+            container(self.work_list(p, self.due_list(p, t)))
+                .padding(iced::Padding::ZERO.top(16.).bottom(32.)),
         )
         .id("book")
         .width(Fill)
@@ -413,7 +414,8 @@ impl App {
             .padding(6)
             .width(WIDTH)
             .style(move |_| {
-                panel(p.bar, 14).border(border::rounded(14).width(1).color(p.rule.scale_alpha(0.5)))
+                panel(p.raised_panel(), 14)
+                    .border(border::rounded(14).width(1).color(p.rule.scale_alpha(0.5)))
             });
         Some(
             stack![
@@ -432,20 +434,29 @@ impl App {
             .iter()
             .filter(|i| self.day.is_none_or(|d| i.due.date() == d) && self.matches(i, &query))
             .collect();
-        let choice = |words: &'static str, count: Option<usize>, on: bool, msg: Msg| {
-            p.btn(
-                row![
-                    container(on.then(|| icon("tick", 14, p.blue))).width(14),
-                    label(words, 14, p.ink).width(Fill),
-                    count.map(|n| label(n.to_string(), 13, p.muted))
-                ]
-                .spacing(8)
-                .align_y(Center),
-                msg,
-                CLEAR,
+        let choice = |words: &'static str, kept: &[&Item], on: bool, msg: Msg| {
+            // One circle for each course, the soonest first.
+            let mut circles = Vec::new();
+            for i in kept {
+                let circle = hatch::tick_colors(p, self.circle_course(i));
+                if circles.len() < 5 && !circles.contains(&circle) {
+                    circles.push(circle);
+                }
+            }
+            controls::row_of_flow(
+                p.settings_btn(
+                    row![
+                        container(on.then(|| icon("tick", 14, p.blue))).width(14),
+                        label(words, 14, p.ink).width(Fill),
+                        (!kept.is_empty()).then(|| controls::fan(circles, 200.))
+                    ]
+                    .spacing(8)
+                    .align_y(Center),
+                    msg,
+                )
+                .padding([8, 8])
+                .width(Fill),
             )
-            .padding([6, 8])
-            .width(Fill)
         };
         let mut list = Column::new();
         for status in [
@@ -454,15 +465,17 @@ impl App {
             Status::Submitted,
             Status::Unknown,
         ] {
-            let count = found
+            let mut kept: Vec<&Item> = found
                 .iter()
+                .copied()
                 .filter(|i| self.display_status(i) == status)
-                .count();
+                .collect();
+            kept.sort_by_key(|i| i.due);
             let on = self.filter == Some(status);
-            if count > 0 || on {
+            if !kept.is_empty() || on {
                 list = list.push(choice(
                     self.status_name(status),
-                    Some(count),
+                    &kept,
                     on,
                     Msg::Filter(status),
                 ));
@@ -473,7 +486,7 @@ impl App {
             .push(container(line(p.line)).padding([4, 0]))
             .push(choice(
                 "Nhóm theo môn",
-                None,
+                &[],
                 by_course,
                 Msg::Group(if by_course {
                     Group::Date
@@ -481,7 +494,7 @@ impl App {
                     Group::Course
                 }),
             ));
-        list.into()
+        p.flow(list)
     }
 
     // The course block at the head of a piece of work: course, title, and when it is due.

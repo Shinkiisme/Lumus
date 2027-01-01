@@ -921,35 +921,64 @@ pub(super) fn primary(
     p: Colors,
     name: impl Into<std::borrow::Cow<'static, str>>,
     action: Msg,
-) -> Control<'static> {
+) -> Primary {
     let external = matches!(action, Msg::Open(_));
-    p.btn(
-        row![
-            label(name, 14, p.paper).font(BOLD),
-            external.then(|| icon("open", 15, p.paper))
-        ]
-        .spacing(10)
-        .align_y(Center),
-        action,
-        p.blue,
-    )
-    .padding([10, 16])
-    .style(move |_, status| button::Style {
-        background: Some(
-            mix(
-                p.blue,
-                p.ink,
-                match status {
-                    button::Status::Pressed => 0.25,
-                    button::Status::Hovered => 0.13,
-                    _ => 0.,
-                },
-            )
-            .into(),
-        ),
-        border: border::rounded(18),
-        ..Default::default()
-    })
+    let button = p
+        .btn(
+            row![
+                label(name, 14, p.paper).font(BOLD),
+                external.then(|| icon("open", 15, p.paper))
+            ]
+            .spacing(10)
+            .align_y(Center),
+            action,
+            p.blue,
+        )
+        .padding([10, 16])
+        .style(move |_, status| button::Style {
+            background: Some(
+                mix(
+                    p.blue,
+                    p.ink,
+                    match status {
+                        button::Status::Pressed => 0.25,
+                        button::Status::Hovered => 0.13,
+                        _ => 0.,
+                    },
+                )
+                .into(),
+            ),
+            border: border::rounded(18),
+            ..Default::default()
+        });
+    Primary {
+        button,
+        live: true,
+        alpha: p.ink.a,
+    }
+}
+// A blue button, which spreads its wings while it can be pressed.
+pub(super) struct Primary {
+    button: Control<'static>,
+    live: bool,
+    alpha: f32,
+}
+impl Primary {
+    pub(super) fn padding(mut self, padding: impl Into<iced::Padding>) -> Self {
+        self.button = self.button.padding(padding);
+        self
+    }
+    pub(super) fn on_press_maybe(mut self, msg: Option<Msg>) -> Self {
+        self.live = msg.is_some();
+        self.button = self.button.on_press_maybe(msg);
+        self
+    }
+}
+impl From<Primary> for El<'static> {
+    fn from(b: Primary) -> Self {
+        let (live, alpha) = (b.live, b.alpha);
+        controls::with(b.button, controls::Wings { live, alpha })
+    }
 }
 
 pub(super) fn when_ready(
@@ -957,25 +986,25 @@ pub(super) fn when_ready(
     action: &'static str,
     ready: bool,
     on_press: Action,
-) -> Control<'static> {
+) -> Primary {
     when(p, action, ready, msg(on_press))
 }
-pub(super) fn when(
-    p: Colors,
-    action: &'static str,
-    ready: bool,
-    on_press: Msg,
-) -> Control<'static> {
+pub(super) fn when(p: Colors, action: &'static str, ready: bool, on_press: Msg) -> Primary {
     if ready {
         primary(p, action, on_press)
     } else {
-        control(label(action, 14, p.muted).font(BOLD))
+        let button = control(label(action, 14, p.muted).font(BOLD))
             .padding([10, 16])
             .style(move |_, _| button::Style {
                 background: Some(p.sky.into()),
                 border: border::rounded(18),
                 ..Default::default()
-            })
+            });
+        Primary {
+            button,
+            live: false,
+            alpha: p.ink.a,
+        }
     }
 }
 
@@ -1471,13 +1500,16 @@ impl Flow {
                             if !query.is_empty() {
                                 matches.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
                             }
-                            card = card.push(
+                            card = card.push(controls::field(
                                 text_input("Gõ MSSV hoặc họ tên…", &self.fitnhom_query)
                                     .on_input(|q| msg(Action::FitNhomQuery(q)))
                                     .size(14)
                                     .padding([9, 12])
                                     .style(p.nested_input_style(false)),
-                            );
+                                &self.fitnhom_query,
+                                0.,
+                                0.,
+                            ));
                             let mut list = column![].spacing(6);
                             if matches.is_empty() {
                                 list = list.push(label(

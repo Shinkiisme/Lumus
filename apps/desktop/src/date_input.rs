@@ -86,11 +86,8 @@ impl App {
                 .is_none()
                 .then(|| (field, picker_month(chosen, self.now.date()))),
         );
-        let grid = month.map(|(_, month)| {
-            Self::month_grid(self.now.date(), p, month, chosen, field, |day| {
-                Msg::Picked(Box::new(pick(day)))
-            })
-        });
+        let grid = month
+            .map(|(_, month)| Self::month_grid(self.now.date(), p, month, chosen, field, &pick));
         (calendar_button(p, Some(toggle)), grid)
     }
 
@@ -183,6 +180,27 @@ impl App {
         grid = grid.push(names);
         let start = month - chrono::Days::new(month.weekday().num_days_from_monday().into());
         let mut days = start.iter_days();
+        let last = shift_month(month, 1) - chrono::Days::new(1);
+        let weeks = (last - start).num_days() as usize / 7 + 1;
+        // Where a day is in the grid, when it is there.
+        let cell = |day: NaiveDate| {
+            usize::try_from((day - start).num_days())
+                .ok()
+                .filter(|n| *n < weeks * 7)
+        };
+        let band = chosen.filter(|day| *day > today).and_then(|day| {
+            let end = start + chrono::Days::new(weeks as u64 * 7 - 1);
+            cell(today.max(start)).zip(cell(day.min(end)))
+        });
+        let warm = color!(0xffcf3f);
+        let behind = controls::Days {
+            band: band.filter(|(from, to)| from <= to),
+            chosen: chosen.and_then(cell),
+            today: cell(today).filter(|_| chosen != Some(today)),
+            warm: mix(p.paper, warm, if p.dark() { 0.3 } else { 0.42 }).scale_alpha(p.ink.a),
+            mark: p.blue,
+            above: 2,
+        };
         while let Some(monday) = days.next() {
             if monday >= shift_month(month, 1) {
                 break;
@@ -194,26 +212,38 @@ impl App {
                     p.on_blue
                 } else if day.month() != month.month() {
                     p.muted
-                } else if day == today {
-                    p.blue
                 } else {
                     p.ink
                 };
-                week = week.push(
-                    p.btn(
+                let mut cell = p
+                    .btn(
                         label(day.day().to_string(), 13, color)
+                            .font(if on || day == today { BOLD } else { FONT })
                             .width(Fill)
                             .align_x(Center),
                         pick(day),
-                        if on { p.blue } else { CLEAR },
+                        CLEAR,
                     )
-                    .padding([3, 0])
-                    .width(Fill),
-                );
+                    .padding([4, 0])
+                    .width(Fill);
+                if on {
+                    // Its blue ground lies below, and a hover ground would cover it.
+                    cell = cell.style(|_, _| button::Style::default());
+                }
+                week = week.push(cell);
             }
             grid = grid.push(week);
         }
-        container(grid)
+        let left = chosen.map(|day| {
+            let words = match (day - today).num_days() {
+                0 => "Hôm nay".to_owned(),
+                1 => "Ngày mai".to_owned(),
+                n if n < 0 => "Ngày đã qua".to_owned(),
+                n => format!("Còn {n} ngày"),
+            };
+            container(label(words, 13, p.muted)).center_x(Fill)
+        });
+        container(column![controls::with(grid, behind), left].spacing(4))
             .id("date-grid")
             .padding(8)
             .width(Fill)
@@ -231,7 +261,7 @@ fn shift_month(month: NaiveDate, step: i32) -> NaiveDate {
     }
 }
 
-type InputState = State<<iced::Renderer as iced::advanced::text::Renderer>::Paragraph>;
+pub(super) type InputState = State<<iced::Renderer as iced::advanced::text::Renderer>::Paragraph>;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct Caret {
@@ -324,11 +354,12 @@ pub(super) fn date_input<'a>(
         live.moved = Some(caret);
         on_input(text)
     });
-    Element::new(DateInput {
+    let input = Element::new(DateInput {
         input: input.into(),
         value: value.to_owned(),
         live,
-    })
+    });
+    controls::field(input, value, 0., 112.)
 }
 
 struct DateInput<'a> {
@@ -514,6 +545,9 @@ mod tests {
             let _ = app.update(type_day(v));
             assert_eq!(app.date_picker, Some((field, first(app.now.date()))));
         }
+        // Picking a day leaves the grid open: it shows how long is left.
+        let _ = app.update(type_day("29/02/2028"));
+        assert!(app.date_picker.is_some());
         let _ = app.update(Msg::Escape);
         assert!(app.date_picker.is_none() && app.editor.is_some());
     }

@@ -930,7 +930,7 @@ pub(super) struct State {
     review: Option<Vec<Subject>>,
     review_error: Option<&'static str>,
     loaded: bool,
-    loading: bool,
+    pub(super) loading: bool,
     generation: u64,
     selected: Option<String>,
     ask_end: bool,
@@ -946,6 +946,8 @@ pub(super) struct State {
     wanted: Option<String>,
     transfer: Option<(Saved, u64)>,
     contacts_loading: bool,
+    // The list was just brought up to date.
+    pub(super) fresh: Option<Instant>,
     confirm: Option<(usize, bool)>,
     message: Option<String>,
     #[cfg(not(lumus_mobile))]
@@ -1390,6 +1392,7 @@ impl App {
             Loaded(g, online, r) if self.subjects.generation == g => {
                 let state = &mut self.subjects;
                 state.loading = false;
+                state.fresh = online.then(Instant::now);
                 state.confirm = None;
                 state.review = None;
                 state.review_error = None;
@@ -2575,7 +2578,14 @@ impl App {
         let year_btn = |name, hint, target| {
             p.tip(
                 p.btn(
-                    centered_icon(name, 20, if no_term { p.muted } else { p.ink }, 40.),
+                    controls::lively(
+                        name,
+                        20,
+                        if no_term { p.muted } else { p.ink },
+                        40.,
+                        false,
+                        (0., 0.),
+                    ),
                     target,
                     CLEAR,
                 )
@@ -2608,7 +2618,19 @@ impl App {
             .btn(
                 row![
                     icon("refresh", 14, if busy { p.muted } else { p.blue }),
-                    label("Làm mới", 14, if busy { p.muted } else { p.blue })
+                    label(
+                        if state.loading {
+                            "Đang tải"
+                        } else if state.fresh.is_some() {
+                            "Vừa xong"
+                        } else {
+                            "Làm mới"
+                        },
+                        14,
+                        if busy { p.muted } else { p.blue }
+                    )
+                    // The rest of the line stays where it is.
+                    .width(62)
                 ]
                 .spacing(6)
                 .align_y(Center),
@@ -2616,6 +2638,7 @@ impl App {
                 CLEAR,
             )
             .on_press_maybe((!busy).then_some(msg(Reload)));
+        let reload = controls::with(reload, controls::Loading(state.loading));
         let controls = row![
             reload,
             (state.term != Some(current))

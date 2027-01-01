@@ -476,7 +476,12 @@ pub(super) fn tick(
         circle_mark(p, fill, edge, done, alpha),
         circle_mark(p, fill, if done { edge } else { p.blue }, done, alpha),
     );
-    focusable(p, p.tip(stack![circle, target], hint), msg, 20.)
+    let scared = controls::Scared {
+        ink: mix(edge, p.ink, if p.dark() { 0.35 } else { 0.45 }),
+        done,
+    };
+    let mark = controls::with(stack![circle, target], scared);
+    focusable(p, p.tip(mark, hint), msg, 20.)
 }
 
 pub(super) fn tick_colors(p: Colors, course: Option<usize>) -> (Color, Color) {

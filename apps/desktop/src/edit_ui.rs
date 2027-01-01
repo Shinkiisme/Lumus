@@ -350,6 +350,39 @@ impl App {
 
     // "Đã lưu" with Hoàn tác, along the bottom of the window.
     pub(super) fn toast_view(&self, p: Colors) -> Option<El<'_>> {
+        if let Some(done) = &self.just_done {
+            let left = 1. - done.at.elapsed().as_secs_f32() / JUST_DONE.as_secs_f32();
+            let pill = container(
+                row![
+                    controls::belly(self.food, left.clamp(0., 1.), 1. / JUST_DONE.as_secs_f32()),
+                    label(
+                        format!(
+                            "Đã xong {}",
+                            today::shorten(&done.name, if self.narrow() { 26 } else { 44 })
+                        ),
+                        14,
+                        p.ink
+                    ),
+                    p.btn(
+                        label("Hoàn tác", 14, p.blue).font(BOLD),
+                        Msg::TakeBack,
+                        p.tint
+                    )
+                    .padding([6, 14]),
+                ]
+                .spacing(12)
+                .align_y(Center),
+            )
+            .padding(iced::Padding::new(7.).left(12).right(8))
+            .style(move |_| panel(p.raised_panel(), 24).border(p.panel_edge(24)));
+            return Some(
+                container(opaque(pill))
+                    .center_x(Fill)
+                    .align_bottom(Fill)
+                    .padding(padding::bottom(18))
+                    .into(),
+            );
+        }
         let serial = self.toast?;
         if self.undo.as_ref().is_none_or(|u| u.0 != serial) {
             return None;
@@ -367,7 +400,7 @@ impl App {
             .align_y(Center),
         )
         .padding(iced::Padding::new(6.).left(18).right(8))
-        .style(move |_| panel(p.paper, 24).border(border::rounded(24).width(1).color(p.line)));
+        .style(move |_| panel(p.raised_panel(), 24).border(p.panel_edge(24)));
         Some(
             container(opaque(pill))
                 .center_x(Fill)
@@ -488,11 +521,13 @@ impl App {
                 Field::Start | Field::End => Some(exams::TIME),
                 _ => None,
             };
-            match layout {
+            let input = match layout {
                 _ if s.off => input.into(),
                 Some(layout) => date_input(input, value, layout, typed),
                 None => input.on_input(typed).into(),
-            }
+            };
+            // The edge is that of the box, above the name.
+            controls::field(input, value, 27., 0.)
         };
         if f.kind == Kind::Task && f.id.is_empty() {
             body = body
@@ -585,7 +620,12 @@ impl App {
                     let on = m == s.before;
                     menu = menu.push(
                         p.btn(
-                            label(words(m), 14, if on { p.blue } else { p.ink }),
+                            row![
+                                m.map(|m| controls::clock(p, m.into(), on)),
+                                label(words(m), 14, if on { p.blue } else { p.ink })
+                            ]
+                            .spacing(7)
+                            .align_y(Center),
                             msg(Action::Remind(m)),
                             if on { p.tint } else { p.soft },
                         )
@@ -659,10 +699,7 @@ impl App {
         )
         .max_width(SHEET)
         .padding(if self.height < 560. { 18 } else { 24 })
-        .style(move |_| {
-            panel(p.paper.scale_alpha(p.ink.a), 22)
-                .border(border::rounded(22).color(p.line).width(1))
-        })
+        .style(move |_| panel(p.raised_panel(), 22).border(p.panel_edge(22)))
         .into()
     }
 

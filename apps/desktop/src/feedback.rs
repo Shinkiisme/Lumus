@@ -187,10 +187,9 @@ impl App {
             .align_y(Center)
             .into()
         };
-        let kinds = segmented_sized(
+        let kinds = segmented(
             p,
             96,
-            14,
             vec![
                 (
                     "Báo lỗi".into(),
@@ -227,6 +226,7 @@ impl App {
             .size(14)
             .padding([10, 12])
             .style(p.input_style(false));
+        let contact = controls::field(contact, &f.contact, 0., 0.);
         let ready = !f.editor.text().trim().is_empty() && !locked && !self.preview;
         let name = if locked { "Đang gửi…" } else { "Gửi" };
         let left = f.editor.text().chars().count();
