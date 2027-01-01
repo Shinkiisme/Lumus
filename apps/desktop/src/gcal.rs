@@ -1038,8 +1038,7 @@ mod desktop {
             } else {
                 p.ink
             };
-            let text = label(one, 12, color).wrapping(text::Wrapping::None);
-            let content = container(text).width(Fill).clip(true);
+            let content = fitted(one, 12., 1.3, FONT, color).height(16);
             let msg = if editable {
                 Some(Msg::Google(Action::Edit(e.id.clone())))
             } else if !e.link.is_empty() {

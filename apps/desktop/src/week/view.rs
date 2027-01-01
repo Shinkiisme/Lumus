@@ -332,17 +332,7 @@ impl Desktop {
         let height_small = height < 100 || changed || clash;
         let mut words = column![
             label(start, 13, ink.scale_alpha(0.9)).height(20),
-            container(
-                label(
-                    today::shorten(name, if height_small { 23 } else { 30 }),
-                    14,
-                    ink
-                )
-                .font(BOLD)
-                .line_height(iced::Pixels(18.))
-            )
-            .height(Fill)
-            .clip(true)
+            fitted(name, 14., 18. / 14., BOLD, ink)
         ];
         if changed || clash {
             words = words.push(

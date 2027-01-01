@@ -2745,12 +2745,8 @@ impl App {
                 },
             );
             let ink = paint.text;
-            let title = sized(planner::short_name(&g.name).to_owned(), 19., ink)
-                .font(BOLD)
-                .line_height(text::LineHeight::Relative(1.26));
             let body = column![
-                container(title).height(50).clip(true),
-                space().height(Fill),
+                fitted(planner::short_name(&g.name), 19., 1.26, BOLD, ink),
                 sized(info, 15., ink).font(BOLD),
                 sized(when, 15., ink.scale_alpha(0.88))
             ]

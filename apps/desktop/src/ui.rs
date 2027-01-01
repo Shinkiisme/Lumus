@@ -4079,6 +4079,54 @@ fn sized<'a>(s: impl Into<std::borrow::Cow<'a, str>>, size: f32, c: Color) -> wi
         .color(c)
         .wrapping(text::Wrapping::WordOrGlyph)
 }
+// Words on as many lines as the free space holds; what is left over ends in "…".
+fn fitted<'a, M: 'a>(
+    words: impl Into<String>,
+    size: f32,
+    line: f32,
+    font: Font,
+    color: Color,
+) -> widget::Responsive<'a, M> {
+    let words = words.into();
+    widget::responsive(move |area| {
+        sized(cut_to(&words, size, line, font, area), size, color)
+            .font(font)
+            .line_height(text::LineHeight::Relative(line))
+            .into()
+    })
+}
+fn cut_to(words: &str, size: f32, line: f32, font: Font, area: Size) -> String {
+    use iced::advanced::text::{Paragraph as _, Renderer, Text};
+    let most = (area.height / (size * line) + 0.05).floor().max(1.);
+    let fits = |words: &str| {
+        let text = <iced::Renderer as Renderer>::Paragraph::with_text(Text {
+            content: words,
+            bounds: Size::new(area.width, f32::INFINITY),
+            size: iced::Pixels(size),
+            line_height: text::LineHeight::Relative(line),
+            font,
+            align_x: text::Alignment::Left,
+            align_y: iced::alignment::Vertical::Top,
+            shaping: text::Shaping::Advanced,
+            wrapping: text::Wrapping::WordOrGlyph,
+        });
+        text.min_bounds().height < (most + 0.5) * size * line
+    };
+    if fits(words) {
+        return words.to_owned();
+    }
+    // The longest beginning that still fits with its mark.
+    let (mut low, mut high) = (1, words.chars().count());
+    while high - low > 1 {
+        let middle = (low + high) / 2;
+        if fits(&today::shorten(words, middle)) {
+            low = middle;
+        } else {
+            high = middle;
+        }
+    }
+    today::shorten(words, low)
+}
 fn focus_window_task() -> Task<Msg> {
     window::latest().and_then(|id| window::minimize(id, false).chain(window::gain_focus(id)))
 }
@@ -7070,6 +7118,19 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_long_name_is_cut_at_a_word_and_marked() {
+        let name = "Phát triển phần mềm cho thiết bị di động";
+        let cut = |w, h| cut_to(name, 19., 1.26, BOLD, Size::new(w, h));
+        assert_eq!(cut(190., 72.), name);
+        let two = cut(190., 48.);
+        assert!(two.ends_with('…') && name.starts_with(two.trim_end_matches('…')));
+        assert!(two.contains("thiết") && !two.contains("động"), "{two}");
+        assert!(cut(190., 24.).chars().count() < two.chars().count());
+        // Never empty, however little room there is.
+        assert!(!cut(1., 1.).is_empty());
+    }
+
     #[test]
     fn same_error_from_several_sites_is_shown_once() {
         let mut m = String::new();

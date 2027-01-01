@@ -553,20 +553,21 @@ impl App {
             2.
         };
         let full = width >= 102. && height >= 60.;
-        let title = if full {
-            sized(format!("{prefix}{}", today::shorten(name, 32)), 14.5, ink)
+        // The name takes the height the room leaves.
+        let title: El<'_> = if full {
+            fitted(format!("{prefix}{name}"), 14.5, 1.26, BOLD, ink).into()
         } else {
             let (words, size) = fit(&format!("{prefix}{}", abbrev_name(name)), width - 2. * pad);
-            label(words, size, ink).wrapping(text::Wrapping::None)
-        };
-        let mut words = column![
-            title
+            label(words, size, ink)
+                .wrapping(text::Wrapping::None)
                 .font(BOLD)
                 .line_height(text::LineHeight::Relative(1.26))
-        ];
+                .into()
+        };
+        let mut words = column![title];
         if height >= 40. && width >= 54. && b.kind != Kind::Off {
             let room = self.room_of(day, b).0;
-            words = words.push(space().height(Fill)).push(
+            words = words.push((!full).then(|| space().height(Fill))).push(
                 sized(room, if height > 72. { 17.5 } else { 14. }, ink)
                     .font(BOLD)
                     .line_height(text::LineHeight::Relative(1.2))
@@ -786,13 +787,12 @@ impl App {
                 0.
             };
         // Iced cuts no text short, so deadline titles are shortened to about their column.
-        let fits = (((room - 52.) / 7. - 30.) / 6.6).max(6.) as usize;
         let grid: El<'a> = if week {
-            container(self.planner_week(q, &items, room < 620., fits))
+            container(self.planner_week(q, &items, room < 620.))
                 .height(grid_h)
                 .into()
         } else {
-            self.planner_month(q, &items, grid_h - 30., room < 620., fits)
+            self.planner_month(q, &items, grid_h - 30., room < 620.)
         };
         let mut page = column![header, space().height(20)].width(Fill);
         if let Some(note) = self.term_notice(p) {
@@ -1003,13 +1003,7 @@ impl App {
             }
         }
     }
-    fn planner_week<'a>(
-        &'a self,
-        p: Colors,
-        items: &[&'a Item],
-        compact: bool,
-        fits: usize,
-    ) -> El<'a> {
+    fn planner_week<'a>(&'a self, p: Colors, items: &[&'a Item], compact: bool) -> El<'a> {
         let gutter_w: f32 = if compact { 34. } else { 54. };
         let days = self.week_days();
         let blocks: Vec<Vec<Block>> = days
@@ -1071,7 +1065,7 @@ impl App {
                     chips = chips.push(self.google_chip_compact(p, e));
                 }
                 for &i in due {
-                    chips = chips.push(self.due_chip(p, i, compact, fits));
+                    chips = chips.push(self.due_chip(p, i, compact));
                 }
             }
             lane = lane.push(chips);
@@ -1162,8 +1156,7 @@ impl App {
         col.push(grid).into()
     }
     // A deadline as a line that opens the work. In the week there is room to wrap the title.
-    // `fits` keeps it on one line of about that many characters; without it the title wraps.
-    fn due_chip<'a>(&self, p: Colors, i: &'a Item, compact: bool, fits: usize) -> El<'a> {
+    fn due_chip<'a>(&self, p: Colors, i: &'a Item, compact: bool) -> El<'a> {
         let done = i.status == Status::Submitted;
         let mark: El = if done {
             icon("tick", 11, p.muted).into()
@@ -1171,17 +1164,19 @@ impl App {
             Mark::due(i).view(p)
         };
         let full = format!("{} {}", i.due.format("%H:%M"), i.title);
-        let words = today::shorten(if compact { &i.title } else { &full }, fits);
-        let words =
-            label(words, 12, if done { p.muted } else { p.ink }).wrapping(text::Wrapping::None);
+        let words = fitted(
+            if compact { &i.title } else { &full },
+            12.,
+            1.3,
+            FONT,
+            if done { p.muted } else { p.ink },
+        )
+        .height(16);
         let btn = p
             .btn(
-                container(
-                    row![container(mark).center_y(16), words]
-                        .spacing(5)
-                        .align_y(Center),
-                )
-                .clip(true),
+                row![container(mark).center_y(16), words]
+                    .spacing(5)
+                    .align_y(Center),
                 Msg::CalOpen(Some(CalPick::Due(i.key()))),
                 CLEAR,
             )
@@ -1193,14 +1188,7 @@ impl App {
         }
         p.tip(btn, full)
     }
-    fn planner_month<'a>(
-        &self,
-        p: Colors,
-        items: &[&'a Item],
-        room: f32,
-        compact: bool,
-        fits: usize,
-    ) -> El<'a> {
+    fn planner_month<'a>(&self, p: Colors, items: &[&'a Item], room: f32, compact: bool) -> El<'a> {
         let m = first(self.calendar_date);
         let start = m - Days::new(m.weekday().num_days_from_monday() as u64);
         let next = m.checked_add_months(Months::new(1)).unwrap_or(m);
@@ -1254,7 +1242,7 @@ impl App {
                     let words = if compact {
                         name.to_owned()
                     } else {
-                        today::shorten(&format!("{} Thi {name}", at.format("%H:%M")), fits + 1)
+                        format!("{} Thi {name}", at.format("%H:%M"))
                     };
                     let paint = hatch::paint(
                         subject_index(&palette, full),
@@ -1269,13 +1257,7 @@ impl App {
                     let press = paint
                         .on(p)
                         .btn(
-                            container(
-                                label(words, 12, paint.text)
-                                    .font(BOLD)
-                                    .wrapping(text::Wrapping::None),
-                            )
-                            .width(Fill)
-                            .clip(true),
+                            fitted(words, 12., 1.3, BOLD, paint.text).height(16),
                             msg.clone(),
                             CLEAR,
                         )
@@ -1293,7 +1275,7 @@ impl App {
                     lines.push(self.google_chip(p, e));
                 }
                 for i in &due {
-                    lines.push(self.due_chip(p, i, compact, if compact { 9 } else { fits }));
+                    lines.push(self.due_chip(p, i, compact));
                 }
                 let lessons: Vec<_> = self
                     .lessons_on(day)
@@ -1313,12 +1295,9 @@ impl App {
                             p.dark(),
                         );
                         let words = format!("{} {}", l.start.format("%H:%M"), short_name(l.name));
-                        let words = today::shorten(&words, fits + 2);
                         lines.push(hatch::block(
-                            container(label(words, 12, paint.text).wrapping(text::Wrapping::None))
-                                .padding([2, 6])
-                                .width(Fill)
-                                .clip(true),
+                            container(fitted(words, 12., 1.3, FONT, paint.text).height(16))
+                                .padding([2, 6]),
                             paint,
                             hatch::shape(6., 0.6, 0.66),
                         ));

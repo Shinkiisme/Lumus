@@ -323,10 +323,8 @@ impl App {
             }
             let count = rows.len();
             for (n, i) in rows.into_iter().enumerate() {
-                let line = |s, size, color| {
-                    container(label(s, size, color).wrapping(text::Wrapping::None))
-                        .width(Fill)
-                        .clip(true)
+                let line = |s: &str, size: f32, color| {
+                    fitted(s, size, 1.3, FONT, color).height(size * 1.3)
                 };
                 let due = if i.due.date() == self.now.date() {
                     i.due.format("Hôm nay %H:%M").to_string()
@@ -339,8 +337,8 @@ impl App {
                     _ => due,
                 };
                 let content = column![
-                    line(&i.title, 14, p.ink),
-                    row![line(&i.course, 12, p.muted), label(right, 12, p.muted)].spacing(6)
+                    line(&i.title, 14., p.ink),
+                    row![line(&i.course, 12., p.muted), label(right, 12, p.muted)].spacing(6)
                 ]
                 .spacing(2);
                 list = list.push(
@@ -353,11 +351,11 @@ impl App {
                     .width(Fill),
                 );
             }
-            let ask = label(format!("Hỏi Lumus: {}", self.query), 14, p.blue)
-                .wrapping(text::Wrapping::None);
+            let ask =
+                fitted(format!("Hỏi Lumus: {}", self.query), 14., 1.3, FONT, p.blue).height(18.2);
             list = list.push(
                 p.btn(
-                    container(ask).width(Fill).clip(true),
+                    ask,
                     Msg::Insight(intelligence_ui::Action::FromSearch),
                     if selected == count { p.tint } else { CLEAR },
                 )
