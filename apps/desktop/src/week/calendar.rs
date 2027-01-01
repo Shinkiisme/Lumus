@@ -11,6 +11,8 @@ pub(super) struct Week {
     pub heading: String,
     pub due: Option<Item>,
     pub countdown: bool,
+    /// Nothing is left this week and the next appointment is in the week after it.
+    pub over: bool,
 }
 
 fn items(path: &std::path::Path, sites: &[Site]) -> Result<Vec<Item>> {
@@ -73,6 +75,7 @@ impl Week {
         };
         let current = open(today);
         let upcoming = current.iter().find(|b| b.end > now.time());
+        let mut over = false;
         let (next, heading) = if let Some(b) = upcoming {
             let (time, _) = today::countdown(today.and_time(b.start), today.and_time(b.end), now);
             let when = if b.start <= now.time() {
@@ -86,6 +89,8 @@ impl Week {
         } else if let Some((day, b)) =
             today::next_day(today, exams.iter().map(|e| e.1.date()), open)
         {
+            let sunday = today.week(chrono::Weekday::Mon).last_day();
+            over = day > sunday && day <= sunday + chrono::Days::new(7);
             let name = if day == today.succ_opt().unwrap() {
                 "ngày mai".into()
             } else {
@@ -122,6 +127,7 @@ impl Week {
             heading,
             due,
             countdown: upcoming.is_some(),
+            over,
         })
     }
 }
@@ -132,15 +138,9 @@ pub(super) fn key(day: NaiveDate, b: &Block) -> String {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) enum Target {
-    Ask,
-    Day(NaiveDate, Option<String>),
-}
+pub(crate) struct Target(pub NaiveDate, pub Option<String>);
 impl Target {
     pub(crate) fn parse(s: &str) -> Option<Self> {
-        if s == "week/ask" {
-            return Some(Self::Ask);
-        }
         let mut parts = s.strip_prefix("week/")?.split('/');
         let date = parts.next()?;
         let day = date.parse::<NaiveDate>().ok()?;
@@ -153,20 +153,19 @@ impl Target {
         {
             return None;
         }
-        Some(Self::Day(day, key.map(str::to_owned)))
+        Some(Self(day, key.map(str::to_owned)))
     }
     pub(super) fn link(&self) -> String {
         match self {
-            Self::Ask => "week/ask".into(),
-            Self::Day(day, None) => format!("week/{day}"),
-            Self::Day(day, Some(key)) => format!("week/{day}/{key}"),
+            Self(day, None) => format!("week/{day}"),
+            Self(day, Some(key)) => format!("week/{day}/{key}"),
         }
     }
 }
 
 impl App {
     pub(in crate::ui) fn open_link(&mut self, link: &str) -> Task<Msg> {
-        let Some(target) = Target::parse(link) else {
+        let Some(Target(day, id)) = Target::parse(link) else {
             if !link.starts_with("week/") {
                 self.show(link)
             }
@@ -179,50 +178,37 @@ impl App {
         self.alerts.editing = false;
         self.popup = switch(false);
         self.suggestion = None;
-        match target {
-            Target::Ask if self.insight.asking() && self.chat_available() => {
-                widget::operation::focus("ask-lumus")
-            }
-            Target::Ask => self.ask_lumus(),
-            Target::Day(day, id) => {
-                if self.insight.asking() {
-                    let _ = self.insight(intelligence_ui::Action::Mode(
-                        intelligence_ui::Mode::Minimized,
-                    ));
-                }
-                let task = self.update(Msg::Section(EXAMS));
-                self.day = None;
-                self.calendar_week = true;
-                self.calendar_date = day;
-                self.cal_open = Some(
-                    id.and_then(|id| {
-                        // On cold launch the asynchronous exam cache may still be loading.
-                        if let Some(block) = self.blocks(day).iter().find(|b| key(day, b) == id) {
-                            return Some(block.pick(day));
-                        }
-                        let sites = crate::synced_sites(&self.studies, &self.off);
-                        let tests = exams::scheduled(
-                            &self.studies,
-                            &sites,
-                            self.now,
-                            &self.portal,
-                            &self.changes,
-                        )
-                        .ok()?;
-                        let tests = tests
-                            .iter()
-                            .filter(|e| e.1.date() == day)
-                            .map(|e| (e.1, e.2.as_str(), String::new()));
-                        planner::blocks(day, vec![], false, tests)
-                            .iter()
-                            .find(|b| key(day, b) == id)
-                            .map(|b| b.pick(day))
-                    })
-                    .unwrap_or(planner::CalPick::Day(day)),
-                );
-                task
-            }
+        if self.insight.asking() {
+            let _ = self.insight(intelligence_ui::Action::Mode(
+                intelligence_ui::Mode::Minimized,
+            ));
         }
+        let task = self.update(Msg::Section(EXAMS));
+        self.day = None;
+        self.calendar_week = true;
+        self.calendar_date = day;
+        self.cal_open = Some(
+            id.and_then(|id| {
+                // On cold launch the asynchronous exam cache may still be loading.
+                if let Some(block) = self.blocks(day).iter().find(|b| key(day, b) == id) {
+                    return Some(block.pick(day));
+                }
+                let sites = crate::synced_sites(&self.studies, &self.off);
+                let tests =
+                    exams::scheduled(&self.studies, &sites, self.now, &self.portal, &self.changes)
+                        .ok()?;
+                let tests = tests
+                    .iter()
+                    .filter(|e| e.1.date() == day)
+                    .map(|e| (e.1, e.2.as_str(), String::new()));
+                planner::blocks(day, vec![], false, tests)
+                    .iter()
+                    .find(|b| key(day, b) == id)
+                    .map(|b| b.pick(day))
+            })
+            .unwrap_or(planner::CalPick::Day(day)),
+        );
+        task
     }
 }
 
@@ -234,7 +220,7 @@ mod tests {
         for bad in [
             "week/2027-01-01/private",
             "week/2027-02-29",
-            "week/ask/",
+            "week/ask",
             "week/2027-1-1",
             "week/0001-01-01",
             "week/2027-01-01/",
@@ -243,7 +229,7 @@ mod tests {
         }
         let (mut app, _) = App::new(true);
         let (day, b) = app.next_day_with_blocks().unwrap();
-        let target = Target::Day(day, Some(key(day, &b)));
+        let target = Target(day, Some(key(day, &b)));
         let link = target.link();
         assert!(!link.contains(&b.title));
         assert_eq!(Target::parse(&link), Some(target));
@@ -251,7 +237,7 @@ mod tests {
         assert_eq!(app.cal_open, Some(b.pick(day)));
         assert_eq!(app.section, EXAMS);
         assert_eq!(app.calendar_date, day);
-        let _ = app.open_link("week/ask");
+        let _ = app.ask_lumus();
         assert!(app.insight.asking());
         let _ = app.open_link(&format!("week/{day}/{}", "0".repeat(64)));
         assert!(!app.insight.asking());

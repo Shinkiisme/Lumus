@@ -12,8 +12,10 @@ mod view;
 pub(crate) use calendar::Target;
 use calendar::Week;
 
-const WIDTH: u32 = 858;
-const HEIGHT: u32 = 416;
+const WIDTH: u32 = 484;
+const HEIGHT: u32 = 222;
+// The row of a name and the row of a date, when adding a deadline.
+const EDITOR: u32 = 92;
 #[cfg(target_os = "linux")]
 const ID: &str = "io.lumus.Week";
 const ERROR: &str = "Không mở được lịch trên màn hình nền.";
@@ -40,9 +42,9 @@ impl Placement {
     }
     fn size(self, editor: bool) -> (u32, u32) {
         if self.hidden {
-            (300, 122)
+            (190, 96)
         } else {
-            (WIDTH, HEIGHT + if editor { 56 } else { 0 })
+            (WIDTH, HEIGHT + if editor { EDITOR } else { 0 })
         }
     }
     fn save(self) -> Result<()> {
@@ -206,7 +208,10 @@ struct Desktop {
     layer: bool,
     stop_stamp: Option<SystemTime>,
     now: NaiveDateTime,
-    offset: i64,
+    /// The week after this one, once nothing is left in this one.
+    ahead: bool,
+    /// Whether the pointer is over the card.
+    over: bool,
     studies: Studies,
     week: Option<Week>,
     draft: Option<Draft>,
@@ -226,7 +231,7 @@ mod actions {
         Opened(iced::window::Id),
         Reload,
         Quit,
-        Shift(i64),
+        Over(bool),
         Eye,
         HoverAdd(bool),
         Add,
@@ -352,7 +357,8 @@ impl Desktop {
             layer,
             stop_stamp,
             now: Local::now().naive_local(),
-            offset: 0,
+            ahead: false,
+            over: false,
             studies: Studies::saved(),
             week: None,
             draft: None,
@@ -367,7 +373,7 @@ impl Desktop {
     }
     fn start(&self) -> NaiveDate {
         self.now.date().week(chrono::Weekday::Mon).first_day()
-            + chrono::Duration::weeks(self.offset)
+            + chrono::Duration::weeks(self.ahead.into())
     }
     fn reload(&mut self) {
         self.now = Local::now().naive_local();
@@ -375,7 +381,6 @@ impl Desktop {
         if studies != self.studies {
             self.draft = None;
             self.studies = studies;
-            self.offset = 0;
         }
         self.colors = if theme_is_dark(fs::read_to_string(theme_path()).ok().as_deref()) {
             DARK
@@ -385,7 +390,14 @@ impl Desktop {
         self.week = if self.place.hidden {
             None
         } else {
-            Week::read(self.now, self.start(), self.studies).ok()
+            self.ahead = false;
+            let week = Week::read(self.now, self.start(), self.studies).ok();
+            self.ahead = week.as_ref().is_some_and(|w| w.over);
+            if self.ahead {
+                Week::read(self.now, self.start(), self.studies).ok()
+            } else {
+                week
+            }
         };
     }
     fn theme(&self) -> Theme {
@@ -451,10 +463,7 @@ impl Desktop {
             #[cfg(windows)]
             Action::Opened(id) => return window::run(id, platform::round_week).discard(),
             Action::Quit => return iced::exit(),
-            Action::Shift(step) => {
-                self.offset = (self.offset + step).clamp(-5200, 5200);
-                self.reload();
-            }
+            Action::Over(over) => self.over = over,
             Action::Reload => self.reload(),
             Action::Eye => {
                 self.place.hidden = !self.place.hidden;

@@ -258,6 +258,67 @@ fn abbrev_name(raw: &str) -> String {
     }
     out
 }
+pub(super) const BRIEF: u32 = 11;
+/// A course in a small cell and the size of its letters: whole if it fits on `lines` lines, or two
+/// initials and the rest ("LT nâng cao") when it has four words, or else initials alone.
+/// `wide` measures words at the size `BRIEF`.
+pub(super) fn brief(
+    raw: &str,
+    width: f32,
+    lines: usize,
+    wide: impl Fn(&str) -> f32,
+) -> (String, u32) {
+    let fits = |name: &str| {
+        let mut used = 1;
+        let mut line = String::new();
+        for word in name.split_whitespace() {
+            let longer = format!("{line} {word}");
+            if !line.is_empty() && wide(&longer) <= width {
+                line = longer;
+                continue;
+            }
+            used += usize::from(!line.is_empty());
+            line = word.to_owned();
+            if wide(word) > width {
+                return false;
+            }
+        }
+        used <= lines
+    };
+    let name = short_name(raw).trim();
+    if fits(name) {
+        return (name.to_owned(), BRIEF);
+    }
+    let words: Vec<&str> = name.split_whitespace().collect();
+    let numbered = words
+        .last()
+        .is_some_and(|w| is_short_number_token(w) || matches!(*w, "I" | "II" | "III" | "IV" | "V"));
+    let initial = |w: &str| {
+        w.chars()
+            .next()
+            .filter(|_| w.chars().all(char::is_alphabetic))
+            .map(vn_base_upper)
+    };
+    if words.len() - usize::from(numbered) == 4
+        && let (Some(a), Some(b)) = (initial(words[0]), initial(words[1]))
+    {
+        let half = format!("{a}{b} {}", words[2..].join(" "));
+        if fits(&half) {
+            return (half, BRIEF);
+        }
+    }
+    let initials = abbrev_name(raw);
+    let size = largest(wide(&initials), width, 9..=12);
+    (initials, size)
+}
+/// The largest of `sizes` at which words `wide` across at the size `BRIEF` fit, or the smallest.
+pub(super) fn largest(wide: f32, width: f32, sizes: std::ops::RangeInclusive<u32>) -> u32 {
+    let least = *sizes.start();
+    sizes
+        .rev()
+        .find(|size| wide * *size as f32 / BRIEF as f32 <= width)
+        .unwrap_or(least)
+}
 fn hours_of(t: NaiveTime) -> f32 {
     t.hour() as f32 + t.minute() as f32 / 60.
 }
@@ -1505,6 +1566,23 @@ mod tests {
         assert_eq!(abbrev_name("Giải tích II"), "GTII");
         assert_eq!(abbrev_name("Cơ sở AI"), "CSAI");
         assert_eq!(abbrev_name("Linux"), "Linux");
+    }
+    #[test]
+    fn a_course_in_a_small_cell_keeps_as_much_of_its_name_as_fits() {
+        let brief = |name, lines| brief(name, 50., lines, |s| s.chars().count() as f32 * 6.);
+        for (name, seen) in [
+            ("Mạng máy tính", "Mạng máy tính"),
+            ("Cơ sở dữ liệu - CQ2024/21", "Cơ sở dữ liệu"),
+            ("Lập trình nâng cao", "LT nâng cao"),
+            ("Vật lý đại cương 1", "VL đại cương 1"),
+            ("Cấu trúc dữ liệu và giải thuật", "CTDLGT"),
+            ("Electromagnetism", "Elec"),
+            ("", ""),
+        ] {
+            assert_eq!(brief(name, 2).0, seen);
+        }
+        assert_eq!(brief("Mạng máy tính", 1), ("MMT".into(), 12));
+        assert_eq!(brief("Nhập môn công nghệ phần mềm 12", 2).1, 11);
     }
     #[test]
     fn distinct_subjects_receive_distinct_colors_and_same_subject_matches() {

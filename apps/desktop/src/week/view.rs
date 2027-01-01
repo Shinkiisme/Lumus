@@ -4,6 +4,11 @@ use planner::{Block, Kind};
 
 type Face<'a> = Element<'a, Action>;
 
+const SIDE: f32 = 12.;
+const GAP: f32 = 4.;
+const HEAD: f32 = 28.;
+const CELL: f32 = 66.;
+
 fn control<'a>(
     p: Colors,
     body: impl Into<Face<'a>>,
@@ -48,16 +53,49 @@ fn divider(color: Color) -> Face<'static> {
         .into()
 }
 
+/// What `body` is, for the pointer resting on it.
+fn tip<'a>(p: Colors, body: impl Into<Face<'a>>, words: String) -> Face<'a> {
+    let words = label(words, 13, p.paper).font(MEDIUM);
+    tooltip(
+        body,
+        container(words).max_width(WIDTH - 60),
+        tooltip::Position::Top,
+    )
+    .padding(8)
+    .gap(5)
+    .style(move |_| panel(p.ink, 10))
+    .into()
+}
+
+/// How long bold words are on one line, at the size `planner::BRIEF`.
+fn wide(words: &str) -> f32 {
+    use iced::advanced::text::{Paragraph as _, Renderer, Text};
+    <iced::Renderer as Renderer>::Paragraph::with_text(Text {
+        content: words,
+        bounds: Size::INFINITE,
+        size: iced::Pixels(planner::BRIEF as f32),
+        line_height: text::LineHeight::default(),
+        font: BOLD,
+        align_x: text::Alignment::Left,
+        align_y: iced::alignment::Vertical::Top,
+        shaping: text::Shaping::Advanced,
+        wrapping: text::Wrapping::None,
+    })
+    .min_width()
+}
+
 impl Desktop {
-    pub(super) fn view(&self) -> Face<'_> {
+    pub(super) fn view<'a>(&'a self) -> Face<'a> {
         let p = self.colors;
-        let eye = control(
-            p,
-            centered_icon("eye", 18, p.muted, 32.),
-            Action::Eye,
-            CLEAR,
-        );
-        let drag = |body: Face<'static>| {
+        let eye = || {
+            control(
+                p,
+                centered_icon("eye", 18, p.muted, 32.),
+                Action::Eye,
+                CLEAR,
+            )
+        };
+        let drag = |body: Face<'a>| {
             mouse_area(body)
                 .on_press(Action::Drag)
                 .on_move(Action::Move)
@@ -70,73 +108,39 @@ impl Desktop {
         if self.place.hidden {
             return container(
                 column![
-                    drag(label("Lịch đang ẩn", 18, p.ink).font(BOLD).into()),
-                    eye,
+                    drag(label("Lịch đang ẩn", 15, p.ink).font(BOLD).into()),
+                    eye(),
                     self.error
                         .map(|_| label("Chưa lưu được lựa chọn", 13, p.danger))
                 ]
                 .align_x(Center)
-                .spacing(10),
+                .spacing(2),
             )
             .center(Fill)
             .style(card)
             .into();
         }
-        let title = planner::week_title(self.start()).replace(" đến ", " – ");
-        let dom = crate::dom::Dom::new(1, true)
-            .pose()
-            // Room under the feet, or the light is cut off in the dark theme.
-            .svg(84., p.dark(), (0., -1.));
-        let heading = self
-            .week
-            .as_ref()
-            .filter(|w| w.connected)
-            .map(|w| w.heading.clone())
-            .unwrap_or_default();
-        let top = row![
-            container(label(title, 20, p.ink).font(BOLD)).padding(padding::right(9)),
-            control(
-                p,
-                centered_icon("left", 18, p.ink, 32.),
-                Action::Shift(-1),
-                p.soft
-            ),
-            control(
-                p,
-                centered_icon("right", 18, p.ink, 32.),
-                Action::Shift(1),
-                p.soft
-            ),
-            gap(),
-            crate::icons::drawing(svg::Handle::from_memory(dom.into_bytes()), 42., None),
-            label(heading, 14, p.ink).font(MEDIUM),
-            space().width(7),
-            eye
-        ]
-        .spacing(7)
-        .align_y(Center)
-        .height(42);
         let connect = control(
             p,
-            label("Kết nối lịch", 15, p.blue).font(MEDIUM),
+            label("Kết nối lịch", 14, p.blue).font(MEDIUM),
             Action::Open(None),
             p.tint,
         )
         .padding([9, 16]);
         let grid: Face<'_> = match &self.week {
-            None => container(label("Không đọc được lịch đã lưu", 16, p.danger))
+            None => container(label("Không đọc được lịch đã lưu", 14, p.danger))
                 .center(Fill)
                 .into(),
             Some(w) if !w.connected => container(connect).center(Fill).into(),
             Some(w) => {
-                let mut grid = Row::new().spacing(7);
+                let mut grid = Row::new().spacing(GAP);
                 for (i, day) in w.days.iter().enumerate() {
                     grid = grid.push(self.day(w, i, day));
                 }
                 if w.days.iter().all(Vec::is_empty) {
                     stack![
                         grid,
-                        container(label("Tuần này không có lớp", 16, p.muted)).center(Fill)
+                        container(label("Tuần này không có lớp", 14, p.muted)).center(Fill)
                     ]
                     .into()
                 } else {
@@ -144,20 +148,17 @@ impl Desktop {
                 }
             }
         };
+        let hide = self.over.then(|| tip(p, eye(), "Ẩn lịch".into()));
         let mut body = column![
-            drag(top.into()),
-            space().height(10),
-            container(grid).width(Fill).height(260),
-            space().height(18),
-            divider(p.line),
-            space().height(13),
-            self.footer()
+            container(grid).width(Fill).height(HEAD + 2. * CELL + GAP),
+            space().height(5),
+            drag(self.footer(hide))
         ];
         if let Some(d) = &self.draft {
-            body = body.push(space().height(14)).push(self.editor(d));
+            body = body.push(space().height(6)).push(self.editor(d));
         }
         let base = container(body)
-            .padding(padding::top(16).left(23).right(23))
+            .padding(padding::horizontal(SIDE).top(9))
             .width(Fill)
             .height(Fill)
             .style(card);
@@ -191,35 +192,38 @@ impl Desktop {
                     container(widget::opaque(popup))
                         .align_right(Fill)
                         .align_bottom(Fill)
-                        .padding(padding::bottom(72).right(23)),
+                        .padding(padding::bottom(56).right(SIDE)),
                 );
         }
-        layers.into()
+        mouse_area(layers)
+            .on_enter(Action::Over(true))
+            .on_exit(Action::Over(false))
+            .into()
     }
 
     fn day(&self, w: &Week, i: usize, blocks: &[Block]) -> Face<'static> {
         let day = self.start() + chrono::Days::new(i as u64);
         let p = self.colors;
-        let open = Action::Open(Some(Target::Day(day, None)));
+        let open = Action::Open(Some(Target(day, None)));
         let now = day == self.now.date();
         let date = container(
-            label(day.day().to_string(), 15, if now { p.paper } else { p.ink }).font(BOLD),
+            label(day.day().to_string(), 14, if now { p.paper } else { p.ink }).font(BOLD),
         )
-        .center(28)
-        .style(move |_| panel(if now { p.ink } else { CLEAR }, 14));
+        .center(24)
+        .style(move |_| panel(if now { p.ink } else { CLEAR }, 12));
         let head = row![
-            label(planner::SHORT[i], 13, if now { p.ink } else { p.muted }).font(if now {
+            label(planner::SHORT[i], 12, if now { p.ink } else { p.muted }).font(if now {
                 BOLD
             } else {
                 FONT
             }),
             date
         ]
-        .spacing(5)
+        .spacing(3)
         .align_y(Center);
         let mut col = column![control(
             p,
-            container(head).center_x(Fill).center_y(34),
+            container(head).center_x(Fill).center_y(HEAD),
             open.clone(),
             CLEAR
         )]
@@ -243,14 +247,12 @@ impl Desktop {
             }
         }
         let groups = planner::clusters(blocks);
-        for block in slots {
-            let height = if full { 94 } else { 106 };
+        for (at, block) in slots.into_iter().enumerate() {
+            let height = if full { 58. } else { CELL };
+            if at == 1 {
+                col = col.push(space().height(GAP));
+            }
             let next = block.is_some_and(|b| w.next.as_ref() == Some(&calendar::key(day, b)));
-            let stroke = container(space())
-                .width(Fill)
-                .height(2)
-                .style(move |_| panel(if next { p.ink } else { CLEAR }, 1));
-            col = col.push(container(stroke).padding([0, 8]).center_y(7));
             col = if let Some(b) = block {
                 let clash = groups
                     .iter()
@@ -270,18 +272,18 @@ impl Desktop {
                             button::Status::Pressed => Some(p.hover.into()),
                             _ => None,
                         },
-                        border: border::rounded(10),
+                        border: border::rounded(9),
                         ..Default::default()
                     }),
                 )
             };
         }
         if full {
-            col = col.push(control(
+            col = col.push(space().height(2)).push(control(
                 p,
-                container(label(format!("+{} buổi", blocks.len() - 2), 13, p.blue).font(MEDIUM))
+                container(label(format!("+{} buổi", blocks.len() - 2), 11, p.blue).font(MEDIUM))
                     .center_x(Fill)
-                    .center_y(24),
+                    .center_y(14),
                 open,
                 CLEAR,
             ));
@@ -293,7 +295,7 @@ impl Desktop {
         w: &Week,
         day: NaiveDate,
         b: &Block,
-        height: u32,
+        height: f32,
         next: bool,
         clash: bool,
     ) -> Face<'static> {
@@ -309,7 +311,8 @@ impl Desktop {
         };
         let paint = hatch::paint(index, kind, p.dark());
         let ink = paint.text;
-        let name = planner::short_name(&b.title);
+        // What a cell has inside its edges.
+        let inside = (WIDTH as f32 - 2. * SIDE - 6. * GAP) / 7. - 11.;
         let room = if exam {
             exams::room(&b.detail)
         } else {
@@ -325,39 +328,53 @@ impl Desktop {
         let changed = b.detail.starts_with("Đã đổi phòng");
         let time = b.start.format("%H:%M").to_string();
         let start = if exam { format!("Thi  {time}") } else { time };
-        let details = if exam {
+        let mut details = if exam {
             format!("{start}   {}", b.title)
         } else {
             format!("{start} – {}   {}", b.end.format("%H:%M"), b.title)
         };
-        let height_small = height < 100 || changed || clash;
-        let mut words = column![
-            label(start, 13, ink.scale_alpha(0.9)).height(20),
-            fitted(name, 14., 18. / 14., BOLD, ink)
-        ];
-        if changed || clash {
-            words = words.push(
-                label(if clash { "Trùng giờ" } else { "Đổi sang" }, 12, ink)
-                    .font(MEDIUM)
-                    .height(16),
-            );
+        if !room.is_empty() {
+            details = format!("{details}, {room}");
         }
-        let words = words.push(
-            label(today::shorten(room, 10), 16, ink)
+        let flag = changed || clash;
+        let (name, size) = planner::brief(&b.title, inside, if flag { 1 } else { 2 }, wide);
+        let small = |s, size: u32, height| {
+            label(s, size, ink)
+                .line_height(text::LineHeight::Absolute(height))
+                .wrapping(text::Wrapping::None)
+        };
+        let big = planner::largest(wide(room), inside, 10..=13) as f32;
+        let words = column![
+            small(start, 11, 13.into()).color(ink.scale_alpha(0.9)),
+            small(name, size, 13.into())
                 .font(BOLD)
-                .height(21),
-        );
+                .wrapping(text::Wrapping::Word),
+            flag.then(|| {
+                small(
+                    if clash { "Trùng giờ" } else { "Đổi sang" }.into(),
+                    10,
+                    13.into(),
+                )
+                .font(MEDIUM)
+            }),
+            space().height(Fill),
+            container(fitted(room, big, 15. / big, BOLD, ink)).height(15)
+        ];
         let content = container(words)
-            .padding([if height_small { 5 } else { 9 }, 10])
+            .padding(
+                padding::vertical(if height < CELL { 1 } else { 5 })
+                    .left(7)
+                    .right(4),
+            )
             .width(Fill)
             .height(height);
         let tile = hatch::still(
             content.into(),
             paint,
             hatch::Shape {
-                cach: 4.8,
+                cach: 4.,
                 day: 1.1,
-                ..hatch::shape(11., 0.2, 0.9)
+                ..hatch::shape(10., 0.2, 0.9)
             },
         )
         .map(|_| Action::Drop);
@@ -365,30 +382,19 @@ impl Desktop {
             .padding(0)
             .width(Fill)
             .height(height)
-            .on_press(Action::Open(Some(Target::Day(
-                day,
-                Some(calendar::key(day, b)),
-            ))))
+            .on_press(Action::Open(Some(Target(day, Some(calendar::key(day, b))))))
             .style(move |_, s| button::Style {
-                border: paint.edge(p, 11., false, s),
+                border: paint.edge(p, 10., false, s),
                 ..Default::default()
             });
-        tooltip(
-            stack![tile, hit],
-            label(details, 14, p.paper).font(MEDIUM),
-            tooltip::Position::Top,
-        )
-        .padding(9)
-        .gap(6)
-        .style(move |_| panel(p.ink, 10))
-        .into()
+        tip(p, stack![tile, hit], details)
     }
 
-    fn footer(&self) -> Face<'_> {
+    fn footer<'a>(&'a self, hide: Option<Face<'a>>) -> Face<'a> {
         let p = self.colors;
-        let mut footer = Row::new().spacing(7).height(35).align_y(Center);
+        let mut footer = Row::new().spacing(7).height(36).align_y(Center);
         if let Some(e) = self.error {
-            footer = footer.push(label(e, 14, p.danger));
+            footer = footer.push(label(e, 13, p.danger));
         } else if let Some(w) = &self.week
             && let Some(i) = &w.due
         {
@@ -400,49 +406,31 @@ impl Desktop {
             let (fill, edge) =
                 hatch::tick_colors(p, Some(planner::subject_index(&w.palette, &i.course)));
             let mark = container(space())
-                .width(16)
-                .height(16)
-                .style(move |_| panel(fill, 8).border(border::rounded(8).width(1).color(edge)));
+                .width(14)
+                .height(14)
+                .style(move |_| panel(fill, 7).border(border::rounded(7).width(1).color(edge)));
             footer = footer
                 .push(mark)
-                .push(label(today::shorten(&i.title, 36), 15, p.ink).font(MEDIUM))
-                .push(space().width(1))
+                .push(label(today::shorten(&i.title, 26), 14, p.ink).font(MEDIUM))
                 .push(label(
                     format!("{date}, {}", i.due.format("%H:%M")),
-                    14,
+                    13,
                     p.muted,
                 ));
+        } else if let Some(w) = self.week.as_ref().filter(|w| w.connected) {
+            footer = footer.push(label(w.heading.clone(), 14, p.ink).font(MEDIUM));
         }
-        let action = |symbol, name, act, bg| {
-            control(
-                p,
-                row![
-                    icon(symbol, 18, p.blue),
-                    label(name, 14, p.blue).font(MEDIUM)
-                ]
-                .spacing(5)
-                .align_y(Center),
-                act,
-                bg,
-            )
-            .padding([8, 13])
-        };
+        let round = |symbol, act| control(p, centered_icon(symbol, 18, p.blue, 32.), act, p.tint);
         footer
             .push(gap())
-            .push(action(
-                "assistant",
-                "Hỏi Lumus",
-                Action::Open(Some(Target::Ask)),
-                CLEAR,
-            ))
+            .push(hide)
             .push(if self.draft.is_some() {
-                action("close", "Đóng", Action::Cancel, p.tint).into()
+                tip(p, round("close", Action::Cancel), "Đóng".into())
             } else {
-                Face::from(
-                    mouse_area(action("plus", "Thêm hạn", Action::Add, p.tint))
-                        .on_enter(Action::HoverAdd(true))
-                        .on_exit(Action::HoverAdd(false)),
-                )
+                let add = mouse_area(round("plus", Action::Add))
+                    .on_enter(Action::HoverAdd(true))
+                    .on_exit(Action::HoverAdd(false));
+                tip(p, add, "Thêm hạn".into())
             })
             .into()
     }
@@ -483,8 +471,7 @@ impl Desktop {
                 _ => Action::Save,
             })
         };
-        row![
-            name,
+        let when = row![
             field(&d.date, exams::DATE, 126),
             control(
                 p,
@@ -496,6 +483,7 @@ impl Desktop {
                 CLEAR
             ),
             field(&d.time, exams::TIME, 80),
+            gap(),
             control(
                 p,
                 label("Lưu", 15, p.on_blue).font(BOLD),
@@ -505,7 +493,7 @@ impl Desktop {
             .padding([9, 20])
         ]
         .spacing(8)
-        .align_y(Center)
-        .into()
+        .align_y(Center);
+        column![name, when].spacing(6).into()
     }
 }

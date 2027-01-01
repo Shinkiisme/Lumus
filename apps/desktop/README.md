@@ -187,9 +187,9 @@ Chọn **Kết nối** cho từng trang. Đăng nhập trên trình duyệt và 
 
 ### Lịch trên màn hình nền
 
-Trên Windows, macOS và Linux, bật **Cài đặt → Chung → Lịch trên màn hình nền** để xem tuần khi đóng cửa sổ chính. Bấm một buổi để mở lịch hoặc chọn **Thêm hạn** để ghi việc riêng. Lịch này tự mở khi bạn đăng nhập máy. Bản Flatpak không có tuỳ chọn này.
+Trên Windows, macOS và Linux, bật **Cài đặt → Chung → Lịch trên màn hình nền** để xem tuần khi đóng cửa sổ chính. Bấm một buổi để mở lịch hoặc bấm **+** để thêm hạn. Lịch này tự mở khi bạn đăng nhập máy. Bản Flatpak không có tuỳ chọn này.
 
-![Tuần có ca thi thứ Năm và hạn nộp Lab 05](../../docs/desktop-week.png)
+![Lịch tuần trên màn hình nền với giờ học và việc đến hạn](../../docs/desktop-week.png)
 
 ### Phím tắt
 
