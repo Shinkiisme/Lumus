@@ -172,7 +172,7 @@ section{padding-block:clamp(40px,4.2vw,62px)}
 .check [role=status] b{display:block}
 
 /* The week on the desktop */
-.week{padding-block:0;display:grid;grid-template-columns:4fr 7fr;align-items:center;gap:24px clamp(32px,5vw,80px)}
+.week{display:grid;grid-template-columns:4fr 7fr;align-items:center;gap:24px clamp(32px,5vw,80px)}
 .week .lead{margin-top:20px}
 .week img{width:100%;border-radius:18px;border:1px solid var(--rule);box-shadow:0 24px 50px -36px light-dark(#15234366,#000)}
 
