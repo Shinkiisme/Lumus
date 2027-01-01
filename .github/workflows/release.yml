@@ -96,12 +96,15 @@ jobs:
           NOTES: |
             **Lumus __VERSION__**
 
-            - Nhờ Lumus đổi lịch bằng một câu: bấm Ctrl+K rồi gõ hoặc nói “dời Kỹ năng mềm sang thứ sáu 1 giờ chiều”. Lumus đưa ra thẻ để bạn đồng ý, sửa hoặc thôi, lưu rồi vẫn hoàn tác được. Chạy cả khi mất mạng.
-            - Nói thay vì gõ trong ô tìm kiếm và Hỏi Lumus. Giọng nói được xử lý trên máy.
-            - Sửa buổi học, ca thi và mốc deadline của riêng bạn. Hạn thật vẫn giữ nguyên.
-            - Thông báo chung của trường về nghỉ học, đổi phòng, dời buổi, đổi lịch thi được gộp vào một thẻ, lịch chỉ đổi khi bạn đồng ý.
-            - Buổi đã nghỉ được ẩn khỏi lịch, có nút để hiện lại.
-            - Bản cài nặng hơn trước (Linux khoảng 77 MB) vì có sẵn bộ đọc câu lệnh.
+            - Nút bấm có nét riêng: công tắc có mặt, nút chính mọc cánh, Đóm đậu trên ô bạn đang gõ.
+            - Đánh dấu xong nhầm thì bấm **Hoàn tác** ngay trong thông báo vừa hiện.
+            - Lịch tuần ngay trên màn hình nền, bật trong **Cài đặt → Lịch trên màn hình nền** (trừ bản Flatpak).
+            - Tin trường gọn hơn: chia theo chủ đề, tin có hạn đứng trước, giữ nguyên bảng trong bài.
+            - Chọn ngày bằng lịch tháng ở mọi ô ngày, có dòng cho biết còn mấy ngày.
+            - Hỏi Lumus trả lời được nhiều câu hơn. Hết deadline thì nói là hết, không báo thiếu dữ liệu.
+            - Nhờ Lumus đánh dấu môn đã kết thúc hoặc mở lại. Ca thi của môn đó vẫn hiện.
+            - Sửa và đặt nhắc cho deadline trên Courses chạy lại bình thường (bản 0.17.0 bị lỗi).
+            - Sửa lỗi bấm kính lúp trong Cài đặt mà ô tìm kiếm không mở.
 
             **Windows:** bộ cài tự cài WebView2 cho cửa sổ Portal nếu máy chưa có. **Linux:** bản tar.gz chạy được từ Ubuntu 22.04, Debian 12, Fedora 39 trở lên mà không cần cài thêm gói. Máy không có kho mật khẩu thì đăng nhập được lưu trong tệp riêng chỉ bạn đọc được. Có thêm bản Flatpak kèm sẵn mọi thứ Portal cần: tải `Lumus-Linux.flatpak` rồi chạy `flatpak install --user Lumus-Linux.flatpak`. **macOS:** nên cài bằng lệnh trên trang tải để không bị Gatekeeper chặn.
 
