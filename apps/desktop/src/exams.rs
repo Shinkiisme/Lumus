@@ -2322,14 +2322,7 @@ impl App {
             .into_iter()
             .find_map(|(slot, exam)| {
                 exam.filter(|r| r.at.date() == day && r.at.time() == start && slot.name == name)
-                    .map(|r| {
-                        // "F102, cơ sở Linh Trung": only the room is wanted.
-                        r.place
-                            .split(", ")
-                            .find(|part| part.contains(|c: char| c.is_ascii_digit()))
-                            .unwrap_or_default()
-                            .to_owned()
-                    })
+                    .map(|r| room(&r.place).to_owned())
             })
             .unwrap_or_default()
     }
@@ -3109,6 +3102,15 @@ pub(crate) fn alerts(
         pending.store(path, &(key, history))?;
     }
     Ok(())
+}
+
+// "F102, cơ sở Linh Trung": only the room is wanted.
+#[cfg(not(lumus_mobile))]
+pub(super) fn room(place: &str) -> &str {
+    place
+        .split(", ")
+        .find(|part| part.contains(|c: char| c.is_ascii_digit()))
+        .unwrap_or_default()
 }
 
 // One exam as the student has it.

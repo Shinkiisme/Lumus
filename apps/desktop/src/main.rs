@@ -179,7 +179,14 @@ fn run() -> Result<()> {
     if matches!(
         env::args().nth(1).as_deref(),
         None | Some(
-            "--live" | "--login" | "--activate" | "--open" | "--remind" | "--remind-loop" | "--mcp"
+            "--live"
+                | "--login"
+                | "--activate"
+                | "--open"
+                | "--week"
+                | "--remind"
+                | "--remind-loop"
+                | "--mcp"
         )
     ) {
         for path in [platform::config_dir(), platform::data_dir()] {
@@ -200,7 +207,17 @@ fn run() -> Result<()> {
             }
             #[cfg(target_os = "linux")]
             platform::maintain()?;
+            let _ = ui::week::login::refresh();
             prune_profiles()
+        }
+        Some("--widget") => ui::week::run(env::args().nth(2).as_deref() == Some("--login")),
+        Some("--week") => {
+            let mut args = env::args_os().skip(2);
+            let link = args
+                .next()
+                .and_then(|s| s.into_string().ok())
+                .filter(|s| args.next().is_none() && ui::week::Target::parse(s).is_some());
+            ui::run(false, link)
         }
         Some("--mcp") => mcp::bridge::run(),
         Some("--demo") => {
@@ -225,15 +242,21 @@ fn run() -> Result<()> {
         #[cfg(windows)]
         Some("--check-reminders") => platform::check_reminders("install"),
         #[cfg(windows)]
-        Some("--register") => platform::protocols(false),
+        Some("--stop-widget") => ui::week::login::stop(),
         #[cfg(windows)]
-        Some("--unregister") => platform::protocols(true),
+        Some("--register") => {
+            let _ = ui::week::login::refresh();
+            platform::protocols(false)
+        }
+        #[cfg(windows)]
+        Some("--unregister") => ui::week::login::disable().and(platform::protocols(true)),
         #[cfg(target_os = "macos")]
         Some("--pdftotext") => platform::pdftotext(),
         #[cfg(target_os = "macos")]
         Some("--ocr") => platform::ocr(),
         #[cfg(any(windows, target_os = "macos"))]
         Some("--forget") => {
+            ui::week::login::disable()?;
             let errors = platform::forget();
             for e in &errors {
                 eprintln!("{e}");
@@ -263,7 +286,7 @@ fn run() -> Result<()> {
         }
         Some("--help") => {
             println!(
-                "Không tham số   Mở Lumus\n--remind Kiểm tra và gửi nhắc hạn một lần, không mở trình duyệt\n--mcp       Kết nối trợ lý AI qua stdio (cần mở ứng dụng)\n--preview   Xem giao diện mẫu ngoại tuyến\n--demo  Dữ liệu giả lập, không kết nối mạng\nChọn trang [fit|hcmus|ctda], mặc định fit.\n--login [fit|hcmus|ctda] Đăng nhập Courses bằng trình duyệt và lưu quyền\n--live [fit|hcmus|ctda] Dùng lại quyền đã lưu hoặc mở đăng nhập\n--token [fit|hcmus|ctda] Nhập token thủ công cho một lần chạy"
+                "Không tham số   Mở Lumus\n--widget   Mở lịch tuần trên màn hình nền\n--remind Kiểm tra và gửi nhắc hạn một lần, không mở trình duyệt\n--mcp       Kết nối trợ lý AI qua stdio (cần mở ứng dụng)\n--preview   Xem giao diện mẫu ngoại tuyến\n--demo  Dữ liệu giả lập, không kết nối mạng\nChọn trang [fit|hcmus|ctda], mặc định fit.\n--login [fit|hcmus|ctda] Đăng nhập Courses bằng trình duyệt và lưu quyền\n--live [fit|hcmus|ctda] Dùng lại quyền đã lưu hoặc mở đăng nhập\n--token [fit|hcmus|ctda] Nhập token thủ công cho một lần chạy"
             );
             Ok(())
         }
@@ -316,6 +339,9 @@ fn main() -> ExitCode {
     };
     #[cfg_attr(not(target_os = "linux"), allow(unused_mut))]
     let mut defaults = vec![("WGPU_POWER_PREF", "low"), ("WGPU_BACKEND", api)];
+    if env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--widget")) {
+        defaults.push(("ICED_BACKEND", "tiny-skia"));
+    }
     #[cfg(target_os = "linux")]
     if spare_nvidia(&graphics_vendors()) {
         defaults.push(NO_NVIDIA);

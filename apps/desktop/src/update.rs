@@ -564,7 +564,8 @@ impl Download {
         let installer = update_dir().join(format!("Lumus-Setup-{version}.exe"));
         let _ = fs::remove_file(&installer);
         fs::rename(file, &installer).map_err(|_| STORAGE_ERROR)?;
-        // Keep AppMutex until exit. Setup waits for the UI to finish shutting down.
+        // Keep AppMutex until exit. Setup waits for the UI, then stops the widget
+        // in PrepareToInstall, just as when the installer is opened by hand.
         let spawn = |flags| {
             Command::new(&installer)
                 .args(["/SILENT", "/CLOSEAPPLICATIONS", "/NORESTART", "/RELAUNCH=1"])

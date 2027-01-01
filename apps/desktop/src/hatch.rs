@@ -356,6 +356,7 @@ fn wall(dark: bool) -> svg::Handle {
     svg::Handle::from_memory(svg.into_bytes())
 }
 struct Cell {
+    perch: bool,
     paint: Paint,
     shape: Shape,
 }
@@ -407,7 +408,9 @@ impl iced::advanced::Widget<Msg, Theme, iced::Renderer> for Cell {
         let Some(clip) = bounds.intersection(viewport) else {
             return;
         };
-        dom_view::perch(bounds, viewport, shell::BAR);
+        if self.perch {
+            dom_view::perch(bounds, viewport, shell::BAR);
+        }
         // Under the pointer the paper darkens very slightly.
         let mut paint = self.paint;
         if cursor.is_over(clip) {
@@ -434,7 +437,21 @@ impl iced::advanced::Widget<Msg, Theme, iced::Renderer> for Cell {
 // `content` on a course block; the content decides the size.
 pub(super) fn block<'a>(content: impl Into<El<'a>>, paint: Paint, shape: Shape) -> El<'a> {
     stack![content.into()]
-        .push_under(Element::new(Cell { paint, shape }))
+        .push_under(Element::new(Cell {
+            paint,
+            shape,
+            perch: true,
+        }))
+        .into()
+}
+
+pub(super) fn still(content: El<'static>, paint: Paint, shape: Shape) -> El<'static> {
+    stack![content]
+        .push_under(Element::new(Cell {
+            paint,
+            shape,
+            perch: false,
+        }))
         .into()
 }
 

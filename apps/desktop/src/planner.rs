@@ -134,7 +134,7 @@ fn fit(words: &str, width: f32) -> (String, u32) {
     if size >= 9. {
         return (words.to_owned(), size as u32);
     }
-    let keep = ((width / (9. * GLYPH)) as usize).clamp(3, n);
+    let keep = ((width / (9. * GLYPH)) as usize).clamp(n.min(3), n);
     (today::shorten(words, keep), 9)
 }
 // Which of the ten colours a subject wears.
@@ -279,96 +279,129 @@ pub(super) enum CalPick {
     Due((Site, u64)),
     Day(NaiveDate),
 }
-const SHORT: [&str; 7] = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
+pub(super) const SHORT: [&str; 7] = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
 
+pub(super) fn palette<'a>(
+    today: NaiveDate,
+    classes: &'a [portal::Class],
+    other: impl Iterator<Item = &'a str>,
+    items: &'a [Item],
+    preview: bool,
+) -> BTreeMap<String, usize> {
+    let (from, until) = (today - Days::new(60), today + Days::new(60));
+    let current = |c: &portal::Class| c.from <= until && c.until >= from;
+    let any_current = classes.iter().any(current);
+    let keys: BTreeSet<String> = classes
+        .iter()
+        .filter(|c| !any_current || current(c))
+        .map(|c| c.name.as_str())
+        .chain(other)
+        .chain(
+            items
+                .iter()
+                .filter(|i| i.site != agenda::PERSONAL)
+                .map(|i| i.course.as_str()),
+        )
+        .map(subject_key)
+        .filter(|k| !k.is_empty())
+        .collect();
+    // Keep the sample colours stable when a scene omits a course.
+    if preview {
+        let mut palette = BTreeMap::new();
+        for name in [
+            "Kỹ năng mềm",
+            "Cơ sở dữ liệu",
+            "Mạng máy tính",
+            "Hệ điều hành",
+            "Lập trình nâng cao",
+            "Cấu trúc dữ liệu",
+            "Trí tuệ nhân tạo",
+            "Toán rời rạc",
+        ] {
+            palette.insert(subject_key(name), palette.len());
+        }
+        for key in keys {
+            let index = palette.len() % hatch::COURSES.len();
+            palette.entry(key).or_insert(index);
+        }
+        return palette;
+    }
+    subject_palette_keys(keys)
+}
+
+pub(super) fn blocks<'a>(
+    day: NaiveDate,
+    lessons: Vec<adjust::Lesson<'_>>,
+    show_off: bool,
+    exams: impl IntoIterator<Item = (NaiveDateTime, &'a str, String)>,
+) -> Vec<Block> {
+    let mut list: Vec<Block> = lessons
+        .into_iter()
+        .filter(|l| !l.off || show_off)
+        .map(|l| {
+            let room = portal::room_words(l.room);
+            let note = match l.note.filter(|_| !l.off).unwrap_or("") {
+                "Đổi phòng" => "Đã đổi phòng",
+                note => note,
+            };
+            let detail = [note, room.as_str()]
+                .into_iter()
+                .filter(|s| !s.is_empty())
+                .collect::<Vec<_>>()
+                .join(", ");
+            Block {
+                key: today::lesson_key(day, &l),
+                start: l.start,
+                end: l.end,
+                kind: if l.off { Kind::Off } else { Kind::Lesson },
+                title: l.name.to_owned(),
+                detail,
+            }
+        })
+        .collect();
+    for (at, name, details) in exams {
+        let end = at + chrono::Duration::hours(EXAM_HOURS);
+        list.push(Block {
+            key: String::new(),
+            start: at.time(),
+            end: if end.date() == day {
+                end.time()
+            } else {
+                NaiveTime::from_hms_opt(23, 59, 0).unwrap()
+            },
+            kind: Kind::Exam,
+            title: name.to_owned(),
+            detail: details,
+        });
+    }
+    list
+}
+
+impl Block {
+    pub(super) fn pick(&self, day: NaiveDate) -> CalPick {
+        if self.kind == Kind::Exam {
+            CalPick::Exam(day, self.title.clone(), self.start)
+        } else {
+            CalPick::Lesson(day, self.key.clone())
+        }
+    }
+}
 impl App {
     // Every subject known for the current term, so one subject keeps one colour on every screen.
     pub(super) fn palette(&self) -> BTreeMap<String, usize> {
-        let today = self.now.date();
-        let (from, until) = (today - Days::new(60), today + Days::new(60));
-        let classes = &self.portal.classes;
-        let current = |c: &portal::Class| c.from <= until && c.until >= from;
-        let any_current = classes.iter().any(current);
-        let keys: BTreeSet<String> = classes
-            .iter()
-            .filter(|c| !any_current || current(c))
-            .map(|c| c.name.as_str())
-            .chain(self.subjects.chat_courses().map(|c| c.0))
-            .chain(self.scheduled_exams(None).into_iter().map(|e| e.1))
-            .chain(
-                self.items
-                    .iter()
-                    .filter(|i| i.site != agenda::PERSONAL)
-                    .map(|i| i.course.as_str()),
-            )
-            .map(subject_key)
-            .filter(|k| !k.is_empty())
-            .collect();
-        // Keep the sample colours stable when a scene omits a course.
-        if self.preview {
-            let mut palette = BTreeMap::new();
-            for name in [
-                "Kỹ năng mềm",
-                "Cơ sở dữ liệu",
-                "Mạng máy tính",
-                "Hệ điều hành",
-                "Lập trình nâng cao",
-                "Cấu trúc dữ liệu",
-                "Trí tuệ nhân tạo",
-                "Toán rời rạc",
-            ] {
-                palette.insert(subject_key(name), palette.len());
-            }
-            for key in keys {
-                let index = palette.len() % hatch::COURSES.len();
-                palette.entry(key).or_insert(index);
-            }
-            return palette;
-        }
-        subject_palette_keys(keys)
+        palette(
+            self.now.date(),
+            &self.portal.classes,
+            self.subjects
+                .chat_courses()
+                .map(|c| c.0)
+                .chain(self.scheduled_exams(None).into_iter().map(|e| e.1)),
+            &self.items,
+            self.preview,
+        )
     }
     pub(super) fn blocks(&self, day: NaiveDate) -> Vec<Block> {
-        let mut list: Vec<Block> = self
-            .lessons_on(day)
-            .into_iter()
-            .filter(|l| !l.off || self.show_off)
-            .map(|l| {
-                let room = portal::room_words(l.room);
-                let note = match l.note.filter(|_| !l.off).unwrap_or("") {
-                    "Đổi phòng" => "Đã đổi phòng",
-                    note => note,
-                };
-                let detail = [note, room.as_str()]
-                    .into_iter()
-                    .filter(|s| !s.is_empty())
-                    .collect::<Vec<_>>()
-                    .join(", ");
-                Block {
-                    key: today::lesson_key(day, &l),
-                    start: l.start,
-                    end: l.end,
-                    kind: if l.off { Kind::Off } else { Kind::Lesson },
-                    title: l.name.to_owned(),
-                    detail,
-                }
-            })
-            .collect();
-        for (at, name, details) in self.exams_on(day) {
-            let end = at + chrono::Duration::hours(EXAM_HOURS);
-            list.push(Block {
-                key: String::new(),
-                start: at.time(),
-                end: if end.date() == day {
-                    end.time()
-                } else {
-                    NaiveTime::from_hms_opt(23, 59, 0).unwrap()
-                },
-                kind: Kind::Exam,
-                title: name.to_owned(),
-                detail: details,
-            });
-        }
-        list
+        blocks(day, self.lessons_on(day), self.show_off, self.exams_on(day))
     }
     fn week_days(&self) -> [NaiveDate; 7] {
         let start = self.week_start();
@@ -545,11 +578,7 @@ impl App {
             .width(width)
             .height(height)
             .clip(true);
-        let pick = if b.kind == Kind::Exam {
-            CalPick::Exam(day, b.title.clone(), b.start)
-        } else {
-            CalPick::Lesson(day, b.key.clone())
-        };
+        let pick = b.pick(day);
         let open = self.cal_open.as_ref() == Some(&pick);
         let msg = Msg::CalOpen(Some(pick));
         let press = control(card)
@@ -951,11 +980,7 @@ impl App {
                         .width(Fill)
                 };
                 for b in self.blocks(day) {
-                    let pick = if b.kind == Kind::Exam {
-                        CalPick::Exam(day, b.title.clone(), b.start)
-                    } else {
-                        CalPick::Lesson(day, b.key.clone())
-                    };
+                    let pick = b.pick(day);
                     let prefix = match b.kind {
                         Kind::Off => "Nghỉ: ",
                         Kind::Exam => "Thi ",
@@ -1411,6 +1436,7 @@ mod tests {
     }
     #[test]
     fn an_abbreviation_stays_on_one_line() {
+        assert_eq!(fit("LT", 8.), ("LT".into(), 9));
         assert_eq!(fit("CSDL", 100.), ("CSDL".into(), 12));
         assert_eq!(fit("CTDLGT", 40.), ("CTDLGT".into(), 9));
         let (words, size) = fit("CTDLGT", 20.);

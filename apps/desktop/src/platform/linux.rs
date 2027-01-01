@@ -803,7 +803,7 @@ pub fn single_instance(open: Option<&str>) -> Result<bool> {
         return Ok(true);
     }
     let message = open.map(|link| format!("open {link}")).unwrap_or_default();
-    for _ in 0..10 {
+    for _ in 0..100 {
         if let Ok(mut running) = UnixStream::connect(&path) {
             let _ = running.set_write_timeout(Some(Duration::from_secs(2)));
             if running.write_all(message.as_bytes()).is_ok() {
@@ -813,6 +813,7 @@ pub fn single_instance(open: Option<&str>) -> Result<bool> {
         }
         std::thread::sleep(Duration::from_millis(20));
     }
+    // Allow a slow first launch to bind, but recover if its socket stays unreachable.
     let _ = fs::remove_file(&path);
     if let Ok(listener) = UnixListener::bind(&path) {
         let _ = LISTENER.set(listener);
@@ -821,7 +822,8 @@ pub fn single_instance(open: Option<&str>) -> Result<bool> {
 }
 
 // Wayland does not let a window raise itself, so ask the compositor.
-// shortcut: niri only; elsewhere the open window updates without coming forward.
+// shortcut: compositors without a focus command may refuse activation. Use a Wayland
+// activation token once the layer backend exposes the input serial and surface.
 fn niri_windows() -> Option<Vec<serde_json::Value>> {
     std::env::var_os("NIRI_SOCKET")?;
     let out = Command::new("niri")
@@ -849,6 +851,21 @@ pub fn focus_app() {
         && let Some(id) = lumus_window(&windows, crate::app_id())
     {
         focus_window(id);
+    } else if std::env::var_os("SWAYSOCK").is_some() {
+        let _ = Command::new("swaymsg")
+            .args([
+                &format!(r#"[app_id="^{}$"]"#, crate::app_id().replace('.', r"\.")),
+                "focus",
+            ])
+            .output();
+    } else if std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some() {
+        let _ = Command::new("hyprctl")
+            .args([
+                "dispatch",
+                "focuswindow",
+                &format!("class:^{}$", crate::app_id().replace('.', r"\.")),
+            ])
+            .output();
     }
 }
 

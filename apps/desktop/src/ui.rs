@@ -81,6 +81,8 @@ mod today;
 mod update;
 #[path = "voice_ui.rs"]
 mod voice_ui;
+#[path = "week.rs"]
+pub(crate) mod week;
 #[path = "welcome.rs"]
 mod welcome;
 use crate::{
@@ -154,6 +156,8 @@ enum Msg {
     Edit(edit_ui::Action),
     // Ctrl+K.
     AskLumus,
+    ToggleWeek,
+    WeekChanged(Result<()>),
     Voice(voice_ui::Action),
     Google(gcal::Action),
     Classroom(gcal::classroom::Action),
@@ -383,6 +387,7 @@ struct App {
     uninstall: Option<Uninstall>,
     preview: bool,
     dark: bool,
+    desktop_week: bool,
     text_scale: TextScale,
     display_scale: f32,
     // The screen's own scale; icons are drawn for this times `display_scale`.
@@ -676,6 +681,9 @@ fn shot_window_size(preview: bool) -> Option<(f32, f32)> {
 }
 
 pub fn run(preview: bool, open: Option<String>) -> Result<()> {
+    if !preview {
+        week::login::ensure_running();
+    }
     if !preview && !platform::single_instance(open.as_deref())? {
         return Ok(());
     }
@@ -695,7 +703,7 @@ pub fn run(preview: bool, open: Option<String>) -> Result<()> {
     }
     avoid_software_gpu();
     let boot = move || {
-        let (mut app, task) = App::new(preview);
+        let (mut app, mut task) = App::new(preview);
         if preview {
             app.news = news::State::samples(app.now.date());
             #[cfg(debug_assertions)]
@@ -709,7 +717,8 @@ pub fn run(preview: bool, open: Option<String>) -> Result<()> {
         }
         if let Some(link) = &open {
             app.splash = None;
-            app.show(link);
+            let open_task = app.open_link(link);
+            task = Task::batch([task, open_task]);
         }
         if app.guide.step != 0 {
             app.setup_page();
@@ -726,6 +735,8 @@ pub fn run(preview: bool, open: Option<String>) -> Result<()> {
                             return Ok(());
                         }
                         let reminders = platform::maintain();
+                        #[cfg(target_os = "macos")]
+                        let _ = week::login::refresh();
                         reminders.and(crate::prune_profiles())
                     },
                     Msg::Maintained,
@@ -1201,6 +1212,7 @@ impl App {
             voice: Default::default(),
             submission: None,
             preview,
+            desktop_week: !preview && week::login::enabled(),
             dark,
             text_scale,
             display_scale,
@@ -2048,7 +2060,7 @@ impl App {
             Msg::External(link) => {
                 self.sync_modal = None;
                 if let Some(link) = link {
-                    self.show(&link);
+                    return Task::batch([self.open_link(&link), focus_window_task()]);
                 }
                 return focus_window_task();
             }
@@ -2584,7 +2596,13 @@ impl App {
             Msg::Opened(id, size) => {
                 let watch = window::run(id, platform::watch_input).discard();
                 let scale = window::scale_factor(id).map(Msg::ScreenScale);
-                return Task::batch([watch, scale, self.update(Msg::Resize(size))]);
+                // The boot task may run before the first input tree exists.
+                let ask = if self.insight.asking() {
+                    widget::operation::focus("ask-lumus")
+                } else {
+                    Task::none()
+                };
+                return Task::batch([watch, scale, self.update(Msg::Resize(size)), ask]);
             }
             Msg::ScreenScale(scale) => {
                 self.screen_scale = scale;
@@ -2857,6 +2875,7 @@ impl App {
                             || {
                                 *UNINSTALLING.lock().unwrap_or_else(|e| e.into_inner()) = true;
                                 exams::stop_saves();
+                                week::login::disable()?;
                                 Ok(platform::uninstall())
                             },
                             Msg::Uninstalled,
@@ -3084,6 +3103,20 @@ impl App {
                 } else {
                     focus
                 };
+            }
+            Msg::ToggleWeek => {
+                if self.preview {
+                    self.desktop_week = !self.desktop_week;
+                } else if !crate::flatpak() {
+                    let on = !self.desktop_week;
+                    return worker(move || week::login::set(on), Msg::WeekChanged);
+                }
+                return Task::none();
+            }
+            Msg::WeekChanged(result) => {
+                self.desktop_week = week::login::enabled();
+                self.error = result.err().map(str::to_owned);
+                return Task::none();
             }
             Msg::ToggleDom => {
                 let enabled = !self.dom.borrow().on();
@@ -4054,11 +4087,7 @@ fn sized<'a>(s: impl Into<std::borrow::Cow<'a, str>>, size: f32, c: Color) -> wi
         .wrapping(text::Wrapping::WordOrGlyph)
 }
 fn focus_window_task() -> Task<Msg> {
-    #[cfg(not(target_os = "linux"))]
-    return window::latest()
-        .and_then(|id| window::minimize(id, false).chain(window::gain_focus(id)));
-    #[cfg(target_os = "linux")]
-    return window::latest().and_then(window::gain_focus);
+    window::latest().and_then(|id| window::minimize(id, false).chain(window::gain_focus(id)))
 }
 
 fn panel(bg: Color, r: u32) -> container::Style {
@@ -5881,6 +5910,12 @@ impl App {
                 notification_settings::mode_name(&self.alerts.prefs).into(),
                 Msg::Alerts(notification_settings::Action::Tab(true))
             ),
+            (!crate::flatpak()).then(|| switch(
+                "today",
+                "Lịch trên màn hình nền",
+                self.desktop_week,
+                Msg::ToggleWeek
+            )),
             switch("moon", "Nền tối", self.dark, Msg::Toggle),
             switch("dom", "Đóm", self.dom.borrow().on(), Msg::ToggleDom),
             p.setting_line(

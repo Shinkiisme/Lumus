@@ -26,7 +26,7 @@ pub(super) enum DateField {
     Google(usize),
 }
 
-fn selected(value: &str, layout: Layout) -> Option<NaiveDate> {
+pub(super) fn selected(value: &str, layout: Layout) -> Option<NaiveDate> {
     let date = if layout == exams::TIME_DATE {
         value.split_once(' ')?.1
     } else {
@@ -37,7 +37,7 @@ fn selected(value: &str, layout: Layout) -> Option<NaiveDate> {
         .filter(|_| date.len() == 10)
 }
 
-fn picker_month(chosen: Option<NaiveDate>, today: NaiveDate) -> NaiveDate {
+pub(super) fn picker_month(chosen: Option<NaiveDate>, today: NaiveDate) -> NaiveDate {
     first(chosen.unwrap_or(today))
 }
 
@@ -87,7 +87,7 @@ impl App {
                 .then(|| (field, picker_month(chosen, self.now.date()))),
         );
         let grid = month.map(|(_, month)| {
-            self.month_grid(p, month, chosen, field, |day| {
+            Self::month_grid(self.now.date(), p, month, chosen, field, |day| {
                 Msg::Picked(Box::new(pick(day)))
             })
         });
@@ -151,8 +151,8 @@ impl App {
         false
     }
 
-    fn month_grid(
-        &self,
+    pub(super) fn month_grid(
+        today: NaiveDate,
         p: Colors,
         month: NaiveDate,
         chosen: Option<NaiveDate>,
@@ -194,7 +194,7 @@ impl App {
                     p.on_blue
                 } else if day.month() != month.month() {
                     p.muted
-                } else if day == self.now.date() {
+                } else if day == today {
                     p.blue
                 } else {
                     p.ink

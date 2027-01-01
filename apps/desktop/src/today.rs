@@ -223,14 +223,9 @@ impl App {
         let today = self.now.date();
         // An exam may be announced further ahead than two weeks.
         let exams = self.scheduled_exams(None);
-        (1..=14)
-            .map(|n| today + chrono::Days::new(n))
-            .chain(exams.iter().map(|e| e.0.date()).filter(|day| *day > today))
-            .find_map(|day| {
-                let mut blocks = self.day_blocks(day);
-                blocks.sort_by_key(|b| b.start);
-                blocks.into_iter().next().map(|b| (day, b))
-            })
+        next_day(today, exams.iter().map(|e| e.0.date()), |day| {
+            self.day_blocks(day)
+        })
     }
 
     // Whether this term's lessons are spread over both campuses; only then does a block say
@@ -1460,7 +1455,22 @@ pub(super) fn lesson_key(day: NaiveDate, l: &adjust::Lesson<'_>) -> String {
     format!("l:{day}:{}:{}:{}:{}", l.start, l.kind, l.group, l.name)
 }
 
-fn day_over(lessons: bool, exams: bool) -> &'static str {
+pub(super) fn next_day(
+    today: NaiveDate,
+    exams: impl Iterator<Item = NaiveDate>,
+    blocks: impl Fn(NaiveDate) -> Vec<Block>,
+) -> Option<(NaiveDate, Block)> {
+    (1..=14)
+        .map(|n| today + chrono::Days::new(n))
+        .chain(exams.filter(|day| *day > today))
+        .find_map(|day| {
+            let mut blocks = blocks(day);
+            blocks.sort_by_key(|b| b.start);
+            blocks.into_iter().next().map(|b| (day, b))
+        })
+}
+
+pub(super) fn day_over(lessons: bool, exams: bool) -> &'static str {
     match (lessons, exams) {
         (true, _) => "Hôm nay hết tiết rồi",
         (_, true) => "Hôm nay thi xong rồi",
@@ -1468,7 +1478,7 @@ fn day_over(lessons: bool, exams: bool) -> &'static str {
     }
 }
 
-fn coming_up(exam: bool, time: &str, day: &str) -> String {
+pub(super) fn coming_up(exam: bool, time: &str, day: &str) -> String {
     if exam {
         format!("Kế tiếp là ca thi lúc {time} {day}")
     } else {
