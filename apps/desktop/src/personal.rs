@@ -182,6 +182,39 @@ fn note_url(note: &str) -> String {
         })
         .unwrap_or_default()
 }
+#[cfg(not(lumus_mobile))]
+fn validate(title: &str, due: &str) -> Result<NaiveDateTime> {
+    if title.trim().is_empty() {
+        return Err("Nhập tên việc.");
+    }
+    exams::typed(due).ok_or_else(|| {
+        if halves(due).1.is_empty() {
+            "Nhập ngày đến hạn."
+        } else {
+            "Ngày hoặc giờ chưa hợp lệ. Nhập dd/mm/yyyy và hh:mm."
+        }
+    })
+}
+
+#[cfg(not(lumus_mobile))]
+pub(super) fn append(title: &str, due: &str, studies: Studies) -> Result<()> {
+    let due = validate(title, due)?;
+    if due <= Local::now().naive_local() {
+        return Err("Chọn giờ chưa qua.");
+    }
+    let _guard = lock().map_err(|_| "Đang bận, thử lưu lại.")?;
+    if Studies::saved() != studies {
+        return Err("Hồ sơ đã thay đổi.");
+    }
+    let mut entries = load()?;
+    let mut entry = Entry::new(title, "", due);
+    while entries.iter().any(|e| e.id == entry.id) {
+        entry.id += 1;
+    }
+    entries.push(entry);
+    save(&entries)
+}
+
 // The student's own tasks as list items.
 #[cfg(lumus_mobile)]
 pub(super) fn items() -> Result<Vec<Item>> {
@@ -573,21 +606,13 @@ impl App {
                 }
                 let mut saved = None;
                 if matches!(a, Save) {
+                    if let Err(error) = validate(&e.title, &e.due) {
+                        form.error = Some(error);
+                        form.invalid_title = e.title.trim().is_empty();
+                        form.invalid_due = !form.invalid_title;
+                        return Task::none();
+                    }
                     e.title = e.title.trim().to_owned();
-                    if e.title.is_empty() {
-                        form.error = Some("Nhập tên việc.");
-                        form.invalid_title = true;
-                        return Task::none();
-                    }
-                    if exams::typed(&e.due).is_none() {
-                        form.error = Some(if halves(&e.due).1.is_empty() {
-                            "Nhập ngày đến hạn."
-                        } else {
-                            "Ngày hoặc giờ chưa hợp lệ. Nhập dd/mm/yyyy và hh:mm."
-                        });
-                        form.invalid_due = true;
-                        return Task::none();
-                    }
                     if e.id == 0 {
                         e.id = Local::now().timestamp_micros() as u64;
                     }
