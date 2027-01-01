@@ -291,7 +291,7 @@ pub(crate) fn how(text: &str) -> Option<String> {
         ),
         (
             "{dark}",
-            "Bấm nút mặt trăng cạnh nút Cài đặt, hoặc nhắn “bật nền tối”. Lumus giữ nền bạn chọn, không tự đổi theo giờ.",
+            "Vào Cài đặt → Chung → Nền tối, hoặc nhắn “bật nền tối”. Lumus giữ nền bạn chọn, không tự đổi theo giờ.",
             "Vào Cài đặt → Nền tối, hoặc nhắn “bật nền tối”. Chọn Theo hệ thống thì nền đổi theo điện thoại, chọn Sáng hoặc Tối thì giữ nguyên.",
         ),
         (

@@ -177,15 +177,6 @@ impl App {
                     "Thông báo",
                 ));
         }
-        let (symbol, hint) = if self.dark {
-            ("sun", "Đổi sang nền sáng")
-        } else {
-            ("moon", "Đổi sang nền tối")
-        };
-        // The narrowest window has no room for it; Settings keeps the switch.
-        if self.width >= 760. {
-            tools = tools.push(self.round(p, symbol, false, false, Msg::Toggle, hint));
-        }
         tools = tools.push(self.round(
             p,
             "gear",
