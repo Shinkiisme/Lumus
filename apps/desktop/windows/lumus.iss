@@ -46,6 +46,7 @@ Type: files; Name: "{userprograms}\CourseFlow.lnk"
 Name: "{userprograms}\Lumus"; Filename: "{app}\Lumus.exe"; AppUserModelID: "{#AppIdName}"
 
 [Registry]
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "Lumus Week"; Flags: uninsdeletevalue
 Root: HKCU; Subkey: "Software\Classes\AppUserModelId\{#AppIdName}"; ValueType: string; ValueName: "DisplayName"; ValueData: "Lumus"; Flags: uninsdeletekey
 
 [Run]

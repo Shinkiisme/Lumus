@@ -1685,3 +1685,16 @@ fn signout_preserves_edits_without_allowing_calendar_export() {
     assert!(!entries[0].exportable());
     assert!(entries[0].source.is_empty());
 }
+
+#[cfg(all(test, not(lumus_mobile)))]
+#[test]
+fn personal_task_validates_the_name_date_and_time_together() {
+    let due = "19:30 29/02/2028";
+    assert!(validate("  ", due).is_err());
+    assert!(validate("Ôn bài", "19:30 29/02/2027").is_err());
+    assert!(validate("Ôn bài", "25:30 29/02/2028").is_err());
+    assert_eq!(
+        validate("Ôn bài", due).unwrap().format(DUE).to_string(),
+        due
+    );
+}

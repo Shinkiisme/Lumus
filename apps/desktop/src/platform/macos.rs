@@ -479,11 +479,8 @@ pub fn single_instance(open: Option<&str>) -> Result<bool> {
         }
         std::thread::sleep(Duration::from_millis(20));
     }
-    let _ = fs::remove_file(&path);
-    if let Ok(listener) = UnixListener::bind(&path) {
-        let _ = LISTENER.set(listener);
-    }
-    Ok(true)
+    // Never unlink another instance's socket or open a second window without the lock.
+    Err("Không kết nối được với cửa sổ Lumus đang mở.")
 }
 
 pub fn listen(mut send: impl FnMut(Option<String>)) {

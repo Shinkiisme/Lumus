@@ -813,15 +813,13 @@ pub fn single_instance(open: Option<&str>) -> Result<bool> {
         }
         std::thread::sleep(Duration::from_millis(20));
     }
-    let _ = fs::remove_file(&path);
-    if let Ok(listener) = UnixListener::bind(&path) {
-        let _ = LISTENER.set(listener);
-    }
-    Ok(true)
+    // Never unlink another instance's socket or open a second window without the lock.
+    Err("Không kết nối được với cửa sổ Lumus đang mở.")
 }
 
 // Wayland does not let a window raise itself, so ask the compositor.
-// shortcut: niri only; elsewhere the open window updates without coming forward.
+// shortcut: compositors without a focus command may refuse activation. Use a Wayland
+// activation token once the layer backend exposes the input serial and surface.
 fn niri_windows() -> Option<Vec<serde_json::Value>> {
     std::env::var_os("NIRI_SOCKET")?;
     let out = Command::new("niri")
@@ -849,6 +847,21 @@ pub fn focus_app() {
         && let Some(id) = lumus_window(&windows, crate::app_id())
     {
         focus_window(id);
+    } else if std::env::var_os("SWAYSOCK").is_some() {
+        let _ = Command::new("swaymsg")
+            .args([
+                &format!(r#"[app_id="^{}$"]"#, crate::app_id().replace('.', r"\.")),
+                "focus",
+            ])
+            .output();
+    } else if std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some() {
+        let _ = Command::new("hyprctl")
+            .args([
+                "dispatch",
+                "focuswindow",
+                &format!("class:^{}$", crate::app_id().replace('.', r"\.")),
+            ])
+            .output();
     }
 }
 
