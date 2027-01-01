@@ -266,6 +266,26 @@ impl Cache {
         None
     }
 
+    /// Lumus: see `vector::Cache::warm`.
+    #[cfg(feature = "svg")]
+    pub fn warm<'a>(
+        &mut self,
+        images: impl Iterator<Item = &'a crate::graphics::Image>,
+        scale: f32,
+    ) {
+        use crate::graphics::Image;
+
+        self.vector.warm(
+            images.filter_map(|image| match image {
+                Image::Vector { svg, bounds, .. } => {
+                    Some((&svg.handle, svg.color, bounds.size()))
+                }
+                Image::Raster { .. } => None,
+            }),
+            scale,
+        );
+    }
+
     #[cfg(feature = "svg")]
     pub fn upload_vector(
         &mut self,
@@ -277,7 +297,6 @@ impl Cache {
         size: Size,
         scale: f32,
     ) -> Option<(&atlas::Entry, &Arc<wgpu::BindGroup>)> {
-        // TODO: Concurrency
         self.vector
             .upload(
                 device,

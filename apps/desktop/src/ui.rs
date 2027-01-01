@@ -1560,44 +1560,34 @@ impl App {
         if !self.preview
             && fs::create_dir_all(path.parent().unwrap())
                 .and_then(|_| {
-                    reminders::save(&path, value.as_bytes()).map_err(std::io::Error::other)
+                    reminders::save_quick(&path, value.as_bytes()).map_err(std::io::Error::other)
                 })
                 .is_err()
         {
             self.save_error = true;
         }
     }
+    // Off the window's thread: the disk can be slow, and the reminder service holds the lock for
+    // some seconds every five minutes.
     fn save_cache(&self) {
-        if let Some(synced) = self.synced.filter(|_| !self.preview)
-            && fs::create_dir_all(platform::data_dir())
-                .map_err(|_| ())
-                .and_then(|_| {
-                    let _guard = reminders::lock().map_err(|_| ())?;
-                    let path = cache_path();
-                    let disk = fs::read(&path)
-                        .ok()
-                        .and_then(|b| agenda::unpack(&b))
-                        .map(|(_, rows)| rows)
-                        .unwrap_or_default();
-                    let mut merged = self.items.clone();
-                    for item in &mut merged {
-                        if matches!(item.status, Status::Pending | Status::Unknown)
-                            && let Some(known) = disk
-                                .iter()
-                                .find(|d| d.key() == item.key())
-                                .map(|d| d.status)
-                                .filter(|s| !matches!(s, Status::Pending | Status::Unknown))
-                        {
-                            item.status = known;
-                        }
-                    }
-                    let bytes = agenda::pack(synced, &merged);
-                    reminders::save(&path, &bytes).map_err(|_| ())
-                })
-                .is_err()
-        {
-            SAVE_FAILED.store(true, std::sync::atomic::Ordering::Relaxed);
-        }
+        let Some(synced) = self.synced.filter(|_| !self.preview) else {
+            return;
+        };
+        let turn = next_save();
+        let items = self.items.clone();
+        std::thread::spawn(move || {
+            let newest = || SAVES.load(std::sync::atomic::Ordering::SeqCst) == turn;
+            let saved = reminders::wait_lock(Duration::from_secs(120), newest).map(|lock| {
+                // A later save has everything this one has.
+                if lock.is_none() || !newest() {
+                    return Ok(());
+                }
+                write_cache(synced, items)
+            });
+            if !matches!(saved, Ok(Ok(()))) {
+                SAVE_FAILED.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
+        });
     }
     // Applies a new choice of sites; hidden rows go at once, missing ones after the sync.
     fn switch_theme(&mut self) {
@@ -2887,6 +2877,7 @@ impl App {
                             || {
                                 *UNINSTALLING.lock().unwrap_or_else(|e| e.into_inner()) = true;
                                 exams::stop_saves();
+                                next_save();
                                 week::login::disable()?;
                                 Ok(platform::uninstall())
                             },
@@ -4755,6 +4746,33 @@ impl iced::advanced::Widget<Msg, Theme, iced::Renderer> for ScrollFade {
 // Every step of a choice starts at the top.
 fn top() -> Task<Msg> {
     widget::operation::snap_to("book", widget::operation::RelativeOffset::START)
+}
+static SAVES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+// Saves still waiting for the lock are dropped. Signing out calls this with the lock held, so none
+// of them brings the removed rows back.
+pub(super) fn next_save() -> u64 {
+    SAVES.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1
+}
+// The caller holds the lock of the reminder service.
+fn write_cache(synced: NaiveDateTime, mut items: Vec<Item>) -> Result<()> {
+    let path = cache_path();
+    let disk = fs::read(&path)
+        .ok()
+        .and_then(|b| agenda::unpack(&b))
+        .map(|(_, rows)| rows)
+        .unwrap_or_default();
+    for item in &mut items {
+        if matches!(item.status, Status::Pending | Status::Unknown)
+            && let Some(known) = disk
+                .iter()
+                .find(|d| d.key() == item.key())
+                .map(|d| d.status)
+                .filter(|s| !matches!(s, Status::Pending | Status::Unknown))
+        {
+            item.status = known;
+        }
+    }
+    reminders::save(&path, &agenda::pack(synced, &items))
 }
 impl App {
     fn book_top(&self) -> f32 {

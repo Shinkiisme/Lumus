@@ -892,3 +892,106 @@ fn design_scenes_keep_the_expected_classes_and_work() {
     app.sync_copy();
     assert_eq!(app.copy.1.text(), app.items[0].description.as_str());
 }
+
+// How long each part of a frame takes, on the graphics card of this computer:
+// cargo test --release --bin lumus frame_times -- --ignored --nocapture
+#[test]
+#[ignore = "measures, needs a graphics card"]
+fn frame_times() {
+    use futures_util::FutureExt;
+    use iced::Point;
+    use iced::advanced::{clipboard, renderer};
+    use iced_runtime::user_interface::{Cache, UserInterface};
+    for font in [
+        &include_bytes!("../assets/LumusSans-Regular.ttf")[..],
+        &include_bytes!("../assets/LumusSans-Medium.ttf")[..],
+        &include_bytes!("../assets/LumusSans-SemiBold.ttf")[..],
+    ] {
+        iced::advanced::graphics::text::font_system()
+            .write()
+            .unwrap()
+            .load_font(font.into());
+    }
+    let mut gpu = <iced::Renderer as renderer::Headless>::new(FONT, 16.into(), Some("wgpu"))
+        .now_or_never()
+        .flatten()
+        .unwrap();
+    let (scale, size) = (1.25, Size::new(1520., 810.));
+    let pixels = Size::new(1900, 1012);
+    let (mut app, _) = App::new(true);
+    let _ = app.update(Msg::ScreenScale(scale));
+    let _ = app.update(Msg::Resize(size));
+    let _ = app.scene("today");
+    let _ = app.update(Msg::ScreenScale(scale));
+    let mut cache = Cache::new();
+    let mut play = |what: &str, app: &mut App, cursor: Point, event: Option<iced::Event>| {
+        let mut rows: Vec<[f32; 6]> = vec![];
+        let cursor = iced::mouse::Cursor::Available(cursor);
+        for n in 0..90 {
+            let mut t = vec![Instant::now()];
+            let now = t[0];
+            let _ = app.update(Msg::Frame(now));
+            t.push(Instant::now());
+            let mut ui =
+                UserInterface::build(app.view(), size, std::mem::take(&mut cache), &mut gpu);
+            t.push(Instant::now());
+            let mut events = vec![iced::Event::Window(window::Event::RedrawRequested(now))];
+            events.extend(event.clone().filter(|_| n % 3 == 0));
+            let mut said = vec![];
+            let _ = ui.update(&events, cursor, &mut gpu, &mut clipboard::Null, &mut said);
+            t.push(Instant::now());
+            let style = renderer::Style {
+                text_color: LIGHT.ink,
+            };
+            ui.draw(&mut gpu, &Theme::Light, &style, cursor);
+            cache = ui.into_cache();
+            t.push(Instant::now());
+            let _ = renderer::Headless::screenshot(&mut gpu, pixels, scale, Color::WHITE);
+            t.push(Instant::now());
+            for msg in said {
+                let _ = app.update(msg);
+            }
+            let mut row = [0.; 6];
+            for i in 0..5 {
+                row[i] = (t[i + 1] - t[i]).as_secs_f32() * 1000.;
+            }
+            row[5] = row[..5].iter().sum();
+            rows.push(row);
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        let mut line = format!("{what:<28}");
+        for (i, part) in ["update", "view", "events", "draw", "gpu", "all"]
+            .iter()
+            .enumerate()
+        {
+            let mut v: Vec<f32> = rows.iter().map(|r| r[i]).collect();
+            v.sort_by(f32::total_cmp);
+            line += &format!("{part} {:.1}/{:.1}/{:.1}  ", v[45], v[85], v[89]);
+        }
+        println!("{line}");
+    };
+    let (away, middle) = (Point::new(700., 800.), Point::new(700., 420.));
+    let wheel = iced::Event::Mouse(iced::mouse::Event::WheelScrolled {
+        delta: iced::mouse::ScrollDelta::Lines { x: 0., y: -1. },
+    });
+    println!("middle, slow and slowest of 90 frames, ms");
+    play("today", &mut app, away, None);
+    for (name, section) in [
+        ("to assignments", ASSIGNMENTS),
+        ("to calendar", EXAMS),
+        ("to subjects", SUBJECTS),
+        ("to news", NEWS),
+        ("back to assignments", ASSIGNMENTS),
+        ("back to calendar", EXAMS),
+        ("back to subjects", SUBJECTS),
+    ] {
+        let _ = app.update(Msg::Section(section));
+        play(name, &mut app, away, None);
+        play(
+            &format!("{name}, scroll"),
+            &mut app,
+            middle,
+            Some(wheel.clone()),
+        );
+    }
+}

@@ -82,6 +82,7 @@ fn labels(active: Vec<Site>) -> Result<Vec<(Site, String)>> {
 fn purge(choice: Choice) -> Result<()> {
     let _lock = reminders::lock()?;
     exams::stop_saves();
+    next_save();
     let result = purge_inner(choice);
     if result.is_err() {
         exams::resume_saves();

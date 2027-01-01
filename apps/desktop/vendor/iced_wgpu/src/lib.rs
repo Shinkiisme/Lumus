@@ -311,6 +311,19 @@ impl Renderer {
 
         self.layers.merge();
 
+        #[cfg(feature = "svg")]
+        self.image_cache.borrow_mut().warm(
+            self.layers
+                .iter()
+                .filter(|layer| {
+                    physical_bounds
+                        .intersection(&(layer.bounds * scale_factor))
+                        .is_some()
+                })
+                .flat_map(|layer| layer.images.iter()),
+            scale_factor,
+        );
+
         for layer in self.layers.iter() {
             let clip_bounds = layer.bounds * scale_factor;
 

@@ -1057,6 +1057,15 @@ fn record(path: &std::path::Path, batch: impl IntoIterator<Item = Notice>) -> Re
 static TMP_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 pub(crate) fn save(path: &std::path::Path, bytes: &[u8]) -> Result<()> {
+    write(path, bytes, true)
+}
+/// Without waiting for the disk, for choices made in the window: waiting would hold up the frame,
+/// and a power cut loses only the last choice.
+#[cfg(not(lumus_mobile))]
+pub(crate) fn save_quick(path: &std::path::Path, bytes: &[u8]) -> Result<()> {
+    write(path, bytes, false)
+}
+fn write(path: &std::path::Path, bytes: &[u8], settled: bool) -> Result<()> {
     // The desktop and reminder service can refresh the exam cache concurrently.
     let seq = TMP_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let temp = path.with_extension(format!("{}.{seq}.tmp", std::process::id()));
@@ -1064,7 +1073,7 @@ pub(crate) fn save(path: &std::path::Path, bytes: &[u8]) -> Result<()> {
     let write = file
         .write_all(bytes)
         .and_then(|_| file.flush())
-        .and_then(|_| file.sync_all());
+        .and_then(|_| if settled { file.sync_all() } else { Ok(()) });
     drop(file);
     if write.and_then(|_| fs::rename(&temp, path)).is_err() {
         let _ = fs::remove_file(&temp);
@@ -1073,15 +1082,40 @@ pub(crate) fn save(path: &std::path::Path, bytes: &[u8]) -> Result<()> {
     Ok(())
 }
 
-pub(crate) fn lock() -> Result<File> {
+fn lock_file() -> Result<File> {
     let dir = data_dir();
     fs::create_dir_all(&dir).map_err(|_| STATE_ERROR)?;
-    let lock = File::options()
+    File::options()
         .create(true)
         .truncate(false)
         .write(true)
         .open(dir.join("reminders.lock"))
-        .map_err(|_| STATE_ERROR)?;
+        .map_err(|_| STATE_ERROR)
+}
+/// Waits for the service to finish, as long as `wanted`. None when it took too long or nobody
+/// wants the lock any more: that is no fault of the disk.
+#[cfg(not(lumus_mobile))]
+pub(crate) fn wait_lock(
+    longest: std::time::Duration,
+    wanted: impl Fn() -> bool,
+) -> Result<Option<File>> {
+    let lock = lock_file()?;
+    let end = std::time::Instant::now() + longest;
+    loop {
+        match lock.try_lock() {
+            Ok(()) => return Ok(Some(lock)),
+            Err(std::fs::TryLockError::Error(_)) => return Err(STATE_ERROR),
+            Err(std::fs::TryLockError::WouldBlock) => {}
+        }
+        if !wanted() || std::time::Instant::now() > end {
+            return Ok(None);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(250));
+    }
+}
+
+pub(crate) fn lock() -> Result<File> {
+    let lock = lock_file()?;
     lock.try_lock()
         .map_err(|_| "Lumus đang kiểm tra nhắc hạn ở nền. Đợi một chút rồi thử lại.")?;
     Ok(lock)
@@ -2681,6 +2715,20 @@ mod tests {
         for due in [91000, 3600] {
             assert_eq!(plan(Some((90000, 24)), due, 0), Some("Hạn nộp đã thay đổi"));
         }
+    }
+
+    #[test]
+    fn a_busy_service_is_waited_for_and_is_no_disk_fault() {
+        let second = std::time::Duration::from_secs(1);
+        let held = wait_lock(second * 20, || true).unwrap().unwrap();
+        assert!(lock().is_err());
+        assert!(matches!(wait_lock(second * 20, || false), Ok(None)));
+        let free = std::thread::spawn(move || {
+            std::thread::sleep(second / 2);
+            drop(held);
+        });
+        assert!(matches!(wait_lock(second * 20, || true), Ok(Some(_))));
+        free.join().unwrap();
     }
 }
 
