@@ -297,7 +297,7 @@ fun ChoiceRow(text: String, selected: Boolean, note: String? = null, count: Stri
     }
 }
 
-/** The desktop's segmented switch: a grey track with a leaning bar that slides. */
+/** The desktop's segmented switch: a grey track with a white block that slides. */
 @Composable
 fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme

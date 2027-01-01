@@ -179,7 +179,7 @@ internal fun rememberVoice(ui: UiState, active: Boolean, onDone: (String) -> Uni
             when (phase) {
                 VoicePhase.Downloading -> {
                     Text("Đã tải ${(progress * 100).toInt()}%")
-                    Strokes(Modifier.fillMaxWidth().padding(top = 8.dp), progress)
+                    WorkBar(Modifier.fillMaxWidth().padding(top = 8.dp), progress)
                 }
                 VoicePhase.Settings -> Text("Trong Cài đặt, vào Quyền rồi cho phép Lumus dùng micro.")
                 VoicePhase.Error, VoicePhase.DownloadError -> Text(error, color = MaterialTheme.colorScheme.error)

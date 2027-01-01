@@ -62,7 +62,7 @@ fun UpdateNotice(modifier: Modifier = Modifier) {
         )
         val download = u.installState as? InstallState.Downloading
         if (download != null) {
-            Strokes(Modifier.fillMaxWidth().padding(top = 8.dp), download.percent?.let { it / 100f })
+            WorkBar(Modifier.fillMaxWidth().padding(top = 8.dp), download.percent?.let { it / 100f })
         }
         LButton(action.label, action.run, Modifier.fillMaxWidth().padding(top = 8.dp), kind = Kind.Primary)
         if (action.error) DownloadLink()
@@ -81,7 +81,7 @@ fun UpdateChecks() {
             onClick = { scope.launch { u.now() } },
             leading = { Icon(icon("download"), null) },
         )
-        if (u.checking) Strokes(Modifier.fillMaxWidth())
+        if (u.checking) WorkBar(Modifier.fillMaxWidth())
         GroupRow(
             "Tự kiểm tra bản mới", "Một lần mỗi ngày, không gửi thông tin cá nhân",
             onClick = u::toggle, leading = { Icon(icon("clock"), null) },

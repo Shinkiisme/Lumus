@@ -243,7 +243,7 @@ fun SubjectsTab(ui: UiState, modifier: Modifier, model: LumusModel, header: @Com
             if (list == null && ui.subjectsLoading) {
                 item(key = "loading") {
                     Column(Modifier.padding(horizontal = Edge).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Strokes(Modifier.fillMaxWidth())
+                        WorkBar(Modifier.fillMaxWidth())
                         Note("Đang tải danh sách môn…")
                     }
                 }
@@ -425,7 +425,7 @@ fun SubjectScreen(info: SubjectInfo, ui: UiState, modifier: Modifier, model: Lum
             item(key = "loading") {
                 Column(Modifier.padding(horizontal = Edge, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (ui.subjectLoading) {
-                        Strokes(Modifier.fillMaxWidth())
+                        WorkBar(Modifier.fillMaxWidth())
                         Muted("Đang tải tài liệu…")
                     } else {
                         Muted("Không tải được môn học.")
@@ -493,7 +493,7 @@ fun SubjectScreen(info: SubjectInfo, ui: UiState, modifier: Modifier, model: Lum
                                 val fraction = transfer?.takeIf { it.index == d.index }?.let {
                                     progressFor(info.id, it.subject, it.bytes, it.total)
                                 }
-                                Strokes(Modifier.fillMaxWidth().padding(top = 6.dp), fraction)
+                                WorkBar(Modifier.fillMaxWidth().padding(top = 6.dp), fraction)
                             }
                         }
                         if (d.path != null) LinkButton({ removeDoc = d }) {

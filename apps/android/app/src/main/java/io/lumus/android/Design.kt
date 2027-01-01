@@ -269,7 +269,7 @@ fun RoundPlus(onClick: () -> Unit) {
     }
 }
 
-/** A button: a lined blue block for the one action, soft or bare for the rest. */
+/** A button: a blue block for the one action, soft or bare for the rest. */
 @Composable
 fun Pill(
     text: String,
@@ -285,5 +285,5 @@ fun Pill(
     fill = if (bare != null) Color.Transparent else if (!primary) lumus.soft else if (danger) lumus.warn else lumus.blue,
     ink = bare ?: if (!primary) lumus.ink else if (danger) lumus.sheet else lumus.onBlue,
     height = height, style = lumusStyle(if (height < 50.dp) 15f else 16.5f, 1.4f, -0.012f, FontWeight.SemiBold),
-    side = if (height < 50.dp) 17.dp else 24.dp, main = primary, lined = primary && !danger && height >= 44.dp, enabled = enabled,
+    side = if (height < 50.dp) 17.dp else 24.dp, main = primary, enabled = enabled,
 )

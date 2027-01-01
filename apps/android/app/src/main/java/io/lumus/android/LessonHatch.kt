@@ -126,7 +126,7 @@ private val hatchCache = object : LinkedHashMap<Triple<Float, Float, Hatch>, Pat
     override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Triple<Float, Float, Hatch>, Path>?) = size > 48
 }
 
-internal fun hatchPath(w: Float, h: Float, hatch: Hatch): Path = hatchCache.getOrPut(Triple(w, h, hatch)) {
+private fun hatchPath(w: Float, h: Float, hatch: Hatch): Path = hatchCache.getOrPut(Triple(w, h, hatch)) {
     Path().apply {
         for (p in hatchLines(w, h, hatch)) {
             moveTo(p[0], p[1])
@@ -176,6 +176,6 @@ fun CourseBlock(
     var m = modifier.domPerch()
     if (onClick != null) m = m.pressScale(interaction, 0.98f)
     m = m.courseBlock(paint, kind, radius, hatch, dark)
-    if (onClick != null) m = m.clickable(interaction, remember(paint) { Pencil(paint.text) }, role = Role.Button, onClick = onClick)
+    if (onClick != null) m = m.clickable(interaction, remember(paint) { Press(paint.text) }, role = Role.Button, onClick = onClick)
     CompositionLocalProvider(LocalContentColor provides paint.text) { Box(m, propagateMinConstraints = false, content = content) }
 }

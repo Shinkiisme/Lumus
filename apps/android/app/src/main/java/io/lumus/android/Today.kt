@@ -189,7 +189,7 @@ fun TodayTab(
                         },
                         style = MaterialTheme.typography.bodyLarge,
                     )
-                    if (loading) Strokes(Modifier.fillMaxWidth().padding(top = 12.dp))
+                    if (loading) WorkBar(Modifier.fillMaxWidth().padding(top = 12.dp))
                     else if (!off) Column(Modifier.padding(top = 4.dp)) { SignInLines(ui, model) { null } }
                 }
             }

@@ -2,7 +2,6 @@ package io.lumus.android
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
@@ -34,23 +33,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Outline
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.DrawModifierNode
@@ -62,91 +52,47 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
-import kotlin.math.abs
 import kotlin.math.exp
-import kotlin.math.hypot
 import kotlin.math.max
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-// Lumus's own controls, all drawn at the slant of the logo and of the pencil lines:
-// a leaning bar is what is on or where you are, and pencil lines answer a touch.
-
-/** How far a line at the logo's 62 degrees runs across for each step up. */
-private const val SLOPE = 0.5317f
-
-/** Top left, top right, bottom right, bottom left of a [w] by [h] bar; [lean] 1 is "/", -1 is "\". */
-internal fun leanCorners(w: Float, h: Float, lean: Float): List<Offset> {
-    val run = (h * SLOPE * lean).coerceIn(-w * .6f, w * .6f)
-    val top = max(run, 0f)
-    val bottom = max(-run, 0f)
-    return listOf(Offset(top, 0f), Offset(w - bottom, 0f), Offset(w - top, h), Offset(bottom, h))
-}
-
-internal fun leanPath(size: Size, radius: Float, lean: Float = 1f, at: Offset = Offset.Zero): Path = Path().apply {
-    val corners = leanCorners(size.width, size.height, lean).map { it + at }
-    val r = minOf(radius, size.height / 2, size.width / 4)
-    corners.forEachIndexed { i, corner ->
-        fun toward(other: Offset) = (other - corner).let { corner + it * (r / it.getDistance().coerceAtLeast(r)) }
-        val before = toward(corners[(i + 3) % 4])
-        val after = toward(corners[(i + 1) % 4])
-        if (i == 0) moveTo(before.x, before.y) else lineTo(before.x, before.y)
-        quadraticTo(corner.x, corner.y, after.x, after.y)
-    }
-    close()
-}
-
-/** The leaning bar as a shape: the chosen day, a chip, a tab. */
-data class Lean(val radius: Dp, val lean: Float = 1f) : Shape {
-    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
-        Outline.Generic(leanPath(size, with(density) { radius.toPx() }, lean))
-}
+// Lumus's own controls: soft blocks with round corners. Blue is what is on or where you are, and a
+// touch makes the block a little darker and lets it sink. Slanted lines are kept for courses.
 
 /**
- * The answer to a touch, in place of Android's ripple: pencil lines spread from the finger.
+ * The answer to a touch, in place of Android's ripple: the ground gets a little darker.
  * [ink] is for grounds whose text colour is not known where the touch is handled.
  */
-data class Pencil(val ink: Color? = null) : IndicationNodeFactory {
-    override fun create(interactionSource: InteractionSource): DelegatableNode = PencilNode(interactionSource, ink)
+data class Press(val ink: Color? = null) : IndicationNodeFactory {
+    override fun create(interactionSource: InteractionSource): DelegatableNode = PressNode(interactionSource, ink)
 }
 
-private class PencilNode(private val source: InteractionSource, private val ink: Color?) :
+private class PressNode(private val source: InteractionSource, private val ink: Color?) :
     Modifier.Node(), DrawModifierNode, CompositionLocalConsumerModifierNode {
-    private val reach = Animatable(0f)
     private val strength = Animatable(0f)
-    private var at = Offset.Zero
     private var focused by mutableStateOf(false)
     private var hovered by mutableStateOf(false)
-    private var lines: Path? = null
-    private var linesFor = Size.Zero
 
     override fun onAttach() {
         coroutineScope.launch {
-            var spread: Job? = null
+            var shown: Job? = null
             var fade: Job? = null
             source.interactions.collect { touch ->
                 when (touch) {
                     is PressInteraction.Press -> {
                         fade?.cancel()
-                        at = touch.pressPosition
-                        val still = currentValueOf(LocalReducedMotion)
-                        spread = launch {
-                            strength.snapTo(1f)
-                            reach.snapTo(if (still) 1f else 0f)
-                            reach.animateTo(1f, tween(260, easing = Motion.EmphasizedDecelerate))
-                        }
+                        shown = launch { strength.animateTo(1f, tween(70)) }
                     }
-                    // A quick tap still shows its lines before they go.
+                    // A quick tap is still seen before it goes.
                     is PressInteraction.Release, is PressInteraction.Cancel -> {
-                        val shown = spread
+                        val before = shown
                         fade = launch {
-                            shown?.join()
-                            strength.animateTo(0f, tween(240))
+                            before?.join()
+                            strength.animateTo(0f, tween(220))
                         }
                     }
                     is FocusInteraction.Focus -> focused = true
@@ -162,47 +108,11 @@ private class PencilNode(private val source: InteractionSource, private val ink:
         drawContent()
         val color = ink ?: currentValueOf(LocalContentColor)
         if (focused || hovered) drawRect(color, alpha = if (focused) .12f else .05f)
-        val strong = strength.value
-        if (strong == 0f) return
-        if (linesFor != size) {
-            lines = pencilLines(size, 6.dp.toPx())
-            linesFor = size
-        }
-        val far = hypot(max(at.x, size.width - at.x), max(at.y, size.height - at.y))
-        val radius = 30.dp.toPx() + far * 1.25f * reach.value
-        drawRect(color, alpha = .05f * strong)
-        drawPath(
-            lines!!,
-            Brush.radialGradient(0f to color, .6f to color, 1f to color.copy(alpha = 0f), center = at, radius = radius),
-            alpha = (if (ink == null) .16f else .27f) * strong, style = Stroke(1.4.dp.toPx()),
-        )
+        if (strength.value > 0f) drawRect(color, alpha = (if (ink == null) .08f else .14f) * strength.value)
     }
 }
 
-private fun pencilLines(size: Size, gap: Float) = Path().apply {
-    val run = size.height * SLOPE
-    var x = 0f
-    while (x < size.width + run) {
-        moveTo(x, 0f)
-        lineTo(x - run, size.height)
-        x += gap
-    }
-}
-
-/** Where a button's lines start, as a share of its width, so they stay off [words] in its middle; null without room. */
-internal fun lineStart(width: Float, words: Float): Float? {
-    val after = (width + words) / 2
-    return (after / width * .86f + .04f).takeIf { width - after >= 36 }
-}
-
-/** The tapered lines of a course block on the one blue button, beside its [words], which are measured first. */
-private fun Modifier.penned(color: Color, words: () -> Int) = drawWithCache {
-    val from = lineStart(size.width / density, words() / density)
-    val path = from?.let { hatchPath(size.width / density, size.height / density, Hatch(it, .86f)) }
-    onDrawBehind { if (path != null) scale(density, density, Offset.Zero) { drawPath(path, color) } }
-}
-
-/** The body of every button: a block like the course blocks, blue and lined for the one main action. */
+/** The body of every button: a soft block, blue for the one main action. */
 @Composable
 internal fun ActionBlock(
     text: String,
@@ -214,7 +124,6 @@ internal fun ActionBlock(
     style: TextStyle,
     side: Dp,
     main: Boolean = false,
-    lined: Boolean = main,
     leading: ImageVector? = null,
     enabled: Boolean = true,
 ) {
@@ -223,20 +132,18 @@ internal fun ActionBlock(
     val fill = if (waiting) lumus.soft else fill
     val ink = if (waiting) lumus.ink2 else ink
     val touch = remember { MutableInteractionSource() }
-    val ground = remember(ink) { Pencil(ink) }
-    var words by remember { mutableIntStateOf(0) }
+    val ground = remember(ink) { Press(ink) }
     Box(
-        modifier.alpha(if (enabled || main) 1f else .6f).heightIn(min = maxOf(height, 48.dp)).pressScale(touch, .98f)
+        modifier.alpha(if (enabled || main) 1f else .6f).heightIn(min = maxOf(height, 48.dp)).pressScale(touch, .97f)
             .clickable(touch, null, enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Box(
             Modifier.matchParentSize().padding(vertical = ((48.dp - height) / 2).coerceAtLeast(0.dp))
                 .clip(RoundedCornerShape(if (height < 50.dp) 14.dp else 18.dp)).background(fill)
-                .then(if (lined && enabled) Modifier.penned(ink.copy(alpha = .34f)) { words } else Modifier)
                 .indication(touch, ground),
         )
-        Row(Modifier.padding(horizontal = side, vertical = 8.dp).onSizeChanged { words = it.width }, verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(horizontal = side, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (leading != null) {
                 Icon(leading, null, Modifier.size(18.dp), tint = ink)
                 Spacer(Modifier.width(8.dp))
@@ -273,7 +180,7 @@ fun IconTap(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean
     contentAlignment = Alignment.Center,
 ) { content() }
 
-/** The switch: a lever that falls over to the other side. Without [onChange] the row around it is the control. */
+/** The switch: its block stretches over to the other side. Without [onChange] the row around it is the control. */
 @Composable
 fun Lever(on: Boolean, modifier: Modifier = Modifier, enabled: Boolean = true, onChange: ((Boolean) -> Unit)? = null) {
     val at by animateFloatAsState(
@@ -291,10 +198,10 @@ fun Lever(on: Boolean, modifier: Modifier = Modifier, enabled: Boolean = true, o
         contentAlignment = Alignment.Center,
     ) {
         Canvas(Modifier.size(52.dp, 30.dp).clip(RoundedCornerShape(11.dp)).background(track)) {
-            val thumb = Size(25.dp.toPx(), 20.dp.toPx())
-            val inset = 5.dp.toPx()
+            val inset = 4.dp.toPx()
+            val thumb = Size(22.dp.toPx() + 10.dp.toPx() * 4 * share * (1 - share), size.height - 2 * inset)
             val x = inset + (size.width - thumb.width - 2 * inset) * at
-            drawPath(leanPath(thumb, 4.5.dp.toPx(), 2 * at - 1, Offset(x, inset)), bar)
+            drawRoundRect(bar, Offset(x, inset), thumb, CornerRadius(7.5.dp.toPx()))
         }
     }
 }
@@ -304,21 +211,19 @@ fun Lever(on: Boolean, modifier: Modifier = Modifier, enabled: Boolean = true, o
 fun TickBox(on: Boolean, modifier: Modifier = Modifier, enabled: Boolean = true) {
     val edge = lumus.ink2
     val fill = lumus.blue
-    Box(modifier.size(28.dp, 22.dp).alpha(if (enabled) 1f else .6f), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.matchParentSize()) {
-            if (on) drawPath(leanPath(size, 5.dp.toPx(), .6f), fill)
-            else {
-                val line = 1.8.dp.toPx()
-                drawPath(leanPath(Size(size.width - line, size.height - line), 5.dp.toPx(), .6f, Offset(line / 2, line / 2)), edge, style = Stroke(line))
-            }
-        }
+    val shape = RoundedCornerShape(7.dp)
+    Box(
+        modifier.size(22.dp).alpha(if (enabled) 1f else .6f)
+            .then(if (on) Modifier.background(fill, shape) else Modifier.border(1.8.dp, edge, shape)),
+        contentAlignment = Alignment.Center,
+    ) {
         if (on) Icon(icon("tick", width = 3f), null, Modifier.size(14.dp), tint = lumus.onBlue)
     }
 }
 
 /** One of several things that can each be on. */
 @Composable
-fun LeanChip(text: String, on: Boolean, onClick: () -> Unit) {
+fun BlockChip(text: String, on: Boolean, onClick: () -> Unit) {
     val ground by animateFloatAsState(if (on) 1f else 0f, tween(fadeDuration(Motion.FastMs, LocalReducedMotion.current)), label = "chip")
     val ink = if (on) lumus.onBlue else lumus.ink
     val touch = remember { MutableInteractionSource() }
@@ -326,45 +231,33 @@ fun LeanChip(text: String, on: Boolean, onClick: () -> Unit) {
         Modifier.pressScale(touch, .96f).toggleable(on, touch, null, role = Role.Checkbox) { onClick() }.heightIn(min = 48.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.matchParentSize().padding(vertical = 5.dp).clip(Lean(9.dp)).background(lerp(lumus.soft, lumus.blue, ground))
-            .indication(touch, remember(ink) { Pencil(ink) }))
-        Text(text, Modifier.padding(horizontal = 22.dp, vertical = 8.dp), style = MaterialTheme.typography.labelLarge, color = ink)
+        Box(Modifier.matchParentSize().padding(vertical = 5.dp).clip(RoundedCornerShape(12.dp)).background(lerp(lumus.soft, lumus.blue, ground))
+            .indication(touch, remember(ink) { Press(ink) }))
+        Text(text, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.labelLarge, color = ink)
     }
 }
 
-/** Work going on, as a row of pencil strokes filling up; without [progress] a wave runs through them. */
+/** Work going on: a round bar filling up; without [progress] a piece of blue runs along it. */
 @Composable
-fun Strokes(modifier: Modifier = Modifier, progress: Float? = null) {
-    val reduced = LocalReducedMotion.current
-    val wave = if (progress != null || reduced) null else rememberInfiniteTransition(label = "strokes")
-        .animateFloat(-.2f, 1.2f, infiniteRepeatable(tween(1300, easing = LinearEasing), RepeatMode.Restart), label = "wave")
+fun WorkBar(modifier: Modifier = Modifier, progress: Float? = null) {
+    val run = if (progress != null || LocalReducedMotion.current) null else rememberInfiniteTransition(label = "work")
+        .animateFloat(-.35f, 1f, infiniteRepeatable(tween(1200, easing = LinearEasing)), label = "run")
     val off = if (lumus.dark) lumus.nang else lumus.line
     val blue = lumus.blue
-    Canvas(modifier.height(12.dp).then(if (progress == null) Modifier.progressSemantics() else Modifier.progressSemantics(progress))) {
-        val step = 8.dp.toPx()
-        val count = ((size.width - size.height * SLOPE) / step).toInt().coerceAtLeast(1)
-        strokes(count, step, 3.dp.toPx()) { share ->
-            lerp(off, blue, when {
-                progress != null -> if (progress > 0f && share <= progress) 1f else 0f
-                wave == null -> .5f
-                else -> bump(share - wave.value)
-            })
-        }
+    Canvas(
+        modifier.height(12.dp).padding(vertical = 3.dp).clip(RoundedCornerShape(3.dp)).background(off)
+            .then(if (progress == null) Modifier.progressSemantics() else Modifier.progressSemantics(progress)),
+    ) {
+        val from = if (progress != null) 0f else run?.value ?: .3f
+        val width = (progress ?: .35f).coerceIn(0f, 1f) * size.width
+        if (width > 0f) drawRoundRect(blue, Offset(from * size.width, 0f), Size(width, size.height), CornerRadius(size.height / 2))
     }
 }
 
 /** 1 at 0, falling away on both sides. */
 private fun bump(away: Float) = exp(-away * away * 60)
 
-private fun DrawScope.strokes(count: Int, step: Float, width: Float, color: (Float) -> Color) {
-    val run = (size.height - width) * SLOPE
-    for (i in 0 until count) {
-        val x = width / 2 + i * step
-        drawLine(color(if (count == 1) 1f else i / (count - 1f)), Offset(x + run, width / 2), Offset(x, size.height - width / 2), width, StrokeCap.Round)
-    }
-}
-
-/** Pull to refresh with the logo's three bars filling up as the page comes down. */
+/** Pull to refresh: three dots fill up as the page comes down. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun Refreshable(isRefreshing: Boolean, onRefresh: () -> Unit, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
@@ -380,18 +273,20 @@ fun Refreshable(isRefreshing: Boolean, onRefresh: () -> Unit, modifier: Modifier
                     translationY = (state.distanceFraction.coerceAtMost(1.4f) * 56 - 40).dp.toPx()
                     alpha = (state.distanceFraction * 2).coerceIn(0f, 1f)
                 }.background(lumus.nang, RoundedCornerShape(14.dp)).border(1.dp, lumus.line, RoundedCornerShape(14.dp))
-                    .padding(horizontal = 13.dp, vertical = 11.dp).size(28.dp, 18.dp).then(if (isRefreshing) Modifier.progressSemantics() else Modifier),
+                    .padding(horizontal = 13.dp, vertical = 11.dp).size(30.dp, 8.dp).then(if (isRefreshing) Modifier.progressSemantics() else Modifier),
             ) {
-                strokes(3, 8.dp.toPx(), 4.dp.toPx()) { share ->
-                    lerp(off, blue, if (wave != null) bump((share - wave.value) * .5f)
+                for (i in 0..2) {
+                    val share = i / 2f
+                    val color = lerp(off, blue, if (wave != null) bump((share - wave.value) * .5f)
                     else (state.distanceFraction * 3 - share * 2).coerceIn(0f, 1f))
+                    drawCircle(color, size.height / 2, Offset(size.height / 2 + share * (size.width - size.height), size.height / 2))
                 }
             }
         }
     }, content = content)
 }
 
-/** A page that comes up from the bottom edge; its handle is the logo's three bars. */
+/** A page that comes up from the bottom edge. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LumusSheet(
@@ -402,10 +297,7 @@ fun LumusSheet(
 ) = ModalBottomSheet(
     onDismissRequest = dismiss, sheetState = state, properties = properties,
     shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp), containerColor = lumus.sheet,
-    dragHandle = {
-        val mark = lumus.ink3
-        Canvas(Modifier.padding(top = 14.dp, bottom = 12.dp).size(26.dp, 12.dp)) { strokes(3, 9.dp.toPx(), 3.dp.toPx()) { mark } }
-    },
+    dragHandle = { Box(Modifier.padding(top = 12.dp, bottom = 14.dp).size(36.dp, 5.dp).background(lumus.ink3, RoundedCornerShape(3.dp))) },
     content = content,
 )
 

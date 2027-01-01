@@ -39,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -260,8 +261,7 @@ fun SlidingPillTrack(
                     val w = (drawW - hx * 2f).coerceAtLeast(0f)
                     val h = (size.height - vy * 2f).coerceAtLeast(0f)
                     if (w > 0f && h > 0f) {
-                        val lean = (1 + pillX.velocity / density * .0012f).coerceIn(-.4f, 1.7f)
-                        drawPath(leanPath(Size(w, h), 9.dp.toPx(), lean, Offset(drawX + hx, vy)), pillColor)
+                        drawRoundRect(pillColor, Offset(drawX + hx, vy), Size(w, h), CornerRadius(11.dp.toPx()))
                     }
                 }
             }

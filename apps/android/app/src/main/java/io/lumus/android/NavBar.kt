@@ -1,5 +1,6 @@
 package io.lumus.android
 
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.ui.platform.LocalConfiguration
@@ -32,6 +33,7 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
@@ -49,7 +51,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
 
-/** The five destinations, always labelled, fixed to the bottom edge. The logo's bar leans over to the open one. */
+/** The five destinations, always labelled, fixed to the bottom edge. A blue block slides to the open one. */
 @Composable
 fun BottomBar(selected: Tab, choose: (Tab) -> Unit) {
     val view = LocalView.current
@@ -70,11 +72,11 @@ fun BottomBar(selected: Tab, choose: (Tab) -> Unit) {
                 Modifier.fillMaxWidth().wrapContentWidth().widthIn(max = 640.dp)
                     .padding(start = 6.dp, end = 6.dp, top = if (low) 0.dp else 10.dp, bottom = maxOf(inset, if (low) 0.dp else 12.dp))
                     .then(if (low) Modifier else Modifier.drawBehind {
-                        val bar = Size(62.dp.toPx(), 34.dp.toPx())
                         val cell = size.width / Tab.entries.size
-                        // It leans into its way, then stands at the logo's slant again.
-                        val lean = (1 + at.velocity * .07f).coerceIn(-.4f, 1.7f)
-                        drawPath(leanPath(bar, 9.dp.toPx(), lean, Offset(cell * (at.value + .5f) - bar.width / 2, 0f)), blue)
+                        // It stretches and gets lower on its way, like something soft.
+                        val rush = (abs(at.velocity) * .05f).coerceAtMost(.35f)
+                        val bar = Size(60.dp.toPx() * (1 + rush), 34.dp.toPx() * (1 - rush * .5f))
+                        drawRoundRect(blue, Offset(cell * (at.value + .5f) - bar.width / 2, 17.dp.toPx() - bar.height / 2), bar, CornerRadius(12.dp.toPx()))
                     })
                     .selectableGroup(),
             ) {
@@ -90,7 +92,7 @@ fun BottomBar(selected: Tab, choose: (Tab) -> Unit) {
                     val covered by remember(tab, low, active) { derivedStateOf { if (low) active else abs(at.value - tab.ordinal) < .4f } }
                     val turn by animateFloatAsState(if (active) 1f else 0f, if (reduced) snap() else spring(.55f, 260f), label = "tab")
                     @Composable fun mark() = Box(
-                        Modifier.size(if (low) 46.dp else 62.dp, if (low) 30.dp else 34.dp).clip(Lean(9.dp))
+                        Modifier.pressScale(press, .92f).size(if (low) 46.dp else 60.dp, if (low) 30.dp else 34.dp).clip(RoundedCornerShape(12.dp))
                             .background(if (active && low) blue else Color.Transparent).indication(press, LocalIndication.current),
                         contentAlignment = Alignment.Center,
                     ) {

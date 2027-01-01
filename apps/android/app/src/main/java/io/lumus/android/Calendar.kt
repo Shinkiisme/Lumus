@@ -1,5 +1,6 @@
 package io.lumus.android
 
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
@@ -107,7 +108,7 @@ fun CalendarGrid(days: List<LocalDate>, selected: LocalDate?, events: Map<LocalD
                             .semantics { contentDescription = calendarDayDescription(date, entries.size, types, isToday) },
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                     ) {
-                        Box(Modifier.size(46.dp, 28.dp).then(if (on) Modifier.background(lumus.blue, Lean(8.dp)) else Modifier), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(46.dp, 28.dp).then(if (on) Modifier.background(lumus.blue, RoundedCornerShape(10.dp)) else Modifier), contentAlignment = Alignment.Center) {
                             Text(
                                 date.dayOfMonth.toString(),
                                 color = if (on) lumus.onBlue else if (isToday) colors.primary else if (outOfMonth) colors.onSurfaceVariant else colors.onSurface,

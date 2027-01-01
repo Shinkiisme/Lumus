@@ -402,10 +402,10 @@ fun AlertsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
         val need = if (exam) listOf("Enabled", "Exams", "DueExam") else listOf("Enabled", "Deadline", "DueTask")
         val hours = if (exam) s.examHours else s.taskHours
         SectionHeader(title, top = 8.dp)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy((-6).dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for ((h, label) in if (exam) examHours else taskHours) {
                 val selected = s.flags.containsAll(need) && h in hours
-                LeanChip(label, selected) {
+                BlockChip(label, selected) {
                     val (flags, next) = pickAhead(s.flags, hours, need, h)
                     save(if (exam) s.copy(flags = flags, examHours = next) else s.copy(flags = flags, taskHours = next))
                 }
@@ -503,9 +503,9 @@ fun AlertsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
             Group {
                 Column(Modifier.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Muted("Chế độ tiết kiệm pin có thể làm chậm cập nhật.")
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy((-6).dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         for (m in remember { syncChoices() }) {
-                            LeanChip("$m phút", s.syncMinutes == m) { save(s.copy(syncMinutes = m)) }
+                            BlockChip("$m phút", s.syncMinutes == m) { save(s.copy(syncMinutes = m)) }
                         }
                     }
                 }

@@ -173,7 +173,7 @@ enum class TextScale(val label: String, val detail: String, val factor: Float) {
 fun scaledFontScale(systemFontScale: Float, scale: TextScale): Float =
     (systemFontScale * scale.factor).coerceIn(0.75f, 2.5f)
 
-private val touch = Pencil()
+private val touch = Press()
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

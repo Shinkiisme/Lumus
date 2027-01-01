@@ -368,7 +368,7 @@ fun SubmitSheet(session: SubmitSession, model: LumusModel, sample: Boolean) {
             Muted(d.title)
             val outcome = (session.step as? SubmitStep.Done)?.outcome
             if ((info == null && session.error == null) || session.busy) {
-                Strokes(Modifier.fillMaxWidth())
+                WorkBar(Modifier.fillMaxWidth())
             }
             when {
                 outcome != null -> {
@@ -480,7 +480,7 @@ private fun CoursesWebLoginDialog(siteKey: String, info: SubmitInfo, onDone: () 
         ) { padding ->
             Column(Modifier.padding(padding).fillMaxSize()) {
                 if (verifying) {
-                    Strokes(Modifier.fillMaxWidth())
+                    WorkBar(Modifier.fillMaxWidth())
                 }
                 if (blockedNav) {
                     Column(Modifier.padding(vertical = Gutter), verticalArrangement = Arrangement.spacedBy(8.dp)) {

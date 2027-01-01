@@ -241,7 +241,7 @@ fun ExamsTab(ui: UiState, modifier: Modifier, model: LumusModel) {
                 item(key = "loading") {
                     if (ui.examsLoading) {
                         Column(Modifier.padding(horizontal = Edge).padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Strokes(Modifier.fillMaxWidth())
+                            WorkBar(Modifier.fillMaxWidth())
                             Note("Đang tải lịch thi…")
                         }
                     } else {
@@ -513,7 +513,7 @@ fun NewsTab(ui: UiState, modifier: Modifier, model: LumusModel, search: @Composa
             if (book == null) {
                 item(key = "loading") {
                     Column {
-                        if (ui.newsLoading) Strokes(side.fillMaxWidth().padding(top = 8.dp))
+                        if (ui.newsLoading) WorkBar(side.fillMaxWidth().padding(top = 8.dp))
                         Note(if (ui.newsLoading) "Đang tải tin trường…" else "Kéo xuống để tải tin trường.")
                     }
                 }
@@ -535,7 +535,7 @@ fun NewsTab(ui: UiState, modifier: Modifier, model: LumusModel, search: @Composa
                             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Strokes(Modifier.width(38.dp))
+                            WorkBar(Modifier.width(38.dp))
                             Text(
                                 "Đang tải thêm tin cũ…",
                                 style = MaterialTheme.typography.bodySmall,

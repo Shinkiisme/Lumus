@@ -54,7 +54,7 @@ internal fun WeekTimetableGrid(
                     Muted(label, small = true)
                     Spacer(Modifier.height(3.dp))
                     Box(
-                        Modifier.size(50.dp, 36.dp).then(if (on) Modifier.background(lumus.blue, Lean(9.dp)) else Modifier),
+                        Modifier.size(50.dp, 36.dp).then(if (on) Modifier.background(lumus.blue, RoundedCornerShape(12.dp)) else Modifier),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(date.dayOfMonth.toString(), Modifier.clearAndSetSemantics {
