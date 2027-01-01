@@ -15,9 +15,9 @@
 | Windows 10 hoặc 11, 64 bit | [Lumus-Setup.exe](https://github.com/Shinkiisme/Lumus/releases/latest/download/Lumus-Setup.exe) |
 | macOS 12 trở lên, chip Apple từ M1 | [Lumus-macOS.dmg](https://github.com/Shinkiisme/Lumus/releases/latest/download/Lumus-macOS.dmg) |
 | Linux x86_64 | [Flatpak](https://shinkiisme.github.io/Lumus/Lumus.flatpakref) hoặc [tar.gz](https://github.com/Shinkiisme/Lumus/releases/latest/download/Lumus-Linux-x86_64.tar.gz) |
-| Android 8.0 trở lên | [APK arm64](https://github.com/Shinkiisme/Lumus/releases/download/android-v0.12.0/lumus-android-0.12.0-arm64-v8a.apk) cho đa số điện thoại, [bản x86_64](https://github.com/Shinkiisme/Lumus/releases/tag/android-v0.12.0) |
+| Android 8.0 trở lên | [APK arm64](https://github.com/Shinkiisme/Lumus/releases/download/android-v0.13.0/lumus-android-0.13.0-arm64-v8a.apk) cho đa số điện thoại, [bản x86_64](https://github.com/Shinkiisme/Lumus/releases/tag/android-v0.13.0) |
 
-Bản phát hành cho [máy tính](https://github.com/Shinkiisme/Lumus/releases/latest) và [android-v0.12.0](https://github.com/Shinkiisme/Lumus/releases/tag/android-v0.12.0) có tệp `SHA256SUMS` để đối chiếu. Windows và macOS có thể cảnh báo về nhà phát hành. APK được cài trực tiếp ngoài Google Play. Nếu mã kiểm tra khác, đừng mở tệp.
+Bản phát hành cho [máy tính](https://github.com/Shinkiisme/Lumus/releases/latest) và [android-v0.13.0](https://github.com/Shinkiisme/Lumus/releases/tag/android-v0.13.0) có tệp `SHA256SUMS` để đối chiếu. Windows và macOS có thể cảnh báo về nhà phát hành. APK được cài trực tiếp ngoài Google Play. Nếu mã kiểm tra khác, đừng mở tệp.
 
 Xem [hướng dẫn cài trên máy tính](apps/desktop/README.md#cài-đặt) hoặc [cài trên Android](apps/android/README.md#cài-đặt) nếu máy hiện cảnh báo.
 

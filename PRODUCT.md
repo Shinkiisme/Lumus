@@ -58,7 +58,7 @@ Lumus chạy trực tiếp trên thiết bị của sinh viên, đăng nhập Co
 ## Evidence on Hand
 
 - Ảnh máy tính và Android trong `docs/` dùng chung dữ liệu mẫu. Bản WebP cho trang chủ nằm trong `site/assets/app/`.
-- Bản cài nằm ở `https://github.com/Shinkiisme/Lumus/releases/latest/download/` + `Lumus-Setup.exe`, `Lumus-macOS.dmg`, `Lumus-Linux-x86_64.tar.gz` và `https://github.com/Shinkiisme/Lumus/releases/download/android-v0.12.0/lumus-android-0.12.0-arm64-v8a.apk`.
+- Bản cài nằm ở `https://github.com/Shinkiisme/Lumus/releases/latest/download/` + `Lumus-Setup.exe`, `Lumus-macOS.dmg`, `Lumus-Linux-x86_64.tar.gz` và `https://github.com/Shinkiisme/Lumus/releases/download/android-v0.13.0/lumus-android-0.13.0-arm64-v8a.apk`.
 - Không có số người dùng, đánh giá hay lời chứng thực. Không được bịa.
 
 ## Product Principles
