@@ -23,7 +23,6 @@ jobs:
       LUMUS_TEST_ORT_DIR: ${{ github.workspace }}/apps/desktop/target/release
     steps:
       - uses: actions/checkout@v7
-      - run: python3 scripts/command/runtime.py --host --out apps/desktop/target/release
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -50,6 +49,8 @@ jobs:
         with:
           key: android
           workspaces: . -> apps/desktop/target
+      # After the cache, which empties the folder when the lock file has changed.
+      - run: python3 scripts/command/runtime.py --host --out apps/desktop/target/release
       - uses: taiki-e/install-action@81b89d44df846439960c6ad4e5581e1a72ab5ba7 # v2.91.16
         with:
           tool: cargo-ndk,cargo-audit
