@@ -1,0 +1,3 @@
+question	tuần sau nữa thi gì
+end_course	môn này hết học rồi bỏ đi
+end_course	môn này hết học rồi bỏ diiii
