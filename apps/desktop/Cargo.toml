@@ -6,8 +6,7 @@ publish = false
 license = "Apache-2.0"
 
 [dependencies]
-ort.workspace = true
-tokenizers.workspace = true
+lumus-shared.workspace = true
 pdf-extract.workspace = true
 getrandom.workspace = true
 sha2.workspace = true
@@ -30,7 +29,6 @@ rpassword = "7"
 serde.workspace = true
 serde_json.workspace = true
 roxmltree.workspace = true
-tinyasr.workspace = true
 wry = "0.58.2"
 tao = "0.38.0"
 
@@ -78,5 +76,5 @@ windows-sys = { version = "0.61", features = [
 [target.'cfg(windows)'.build-dependencies]
 winresource = { version = "0.1", default-features = false }
 
-[build-dependencies]
-sha2.workspace = true
+[dev-dependencies]
+lumus-shared = { workspace = true, features = ["testing"] }

@@ -1,10 +1,10 @@
 // What a student can ask Lumus to do in words. This module only reads a sentence and prepares
 // cards. It changes nothing, reads no files and knows no screens, so both apps share it.
-use crate::agenda::normalize as flat;
+use crate::normalize as flat;
 use chrono::{NaiveDate, NaiveDateTime, NaiveTime};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
-pub(crate) enum Kind {
+pub enum Kind {
     Lesson,
     Exam,
     // Work handed in on a course site. Its deadline belongs to the course.
@@ -15,7 +15,7 @@ pub(crate) enum Kind {
 
 // One thing on the student's calendar that a sentence can be about.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
-pub(crate) struct Thing {
+pub struct Thing {
     // Opaque here; the app that made it finds the thing again with it.
     pub id: String,
     pub kind: Kind,
@@ -33,7 +33,7 @@ pub(crate) struct Thing {
     pub done: bool,
 }
 
-pub(crate) struct World<'a> {
+pub struct World<'a> {
     pub now: NaiveDateTime,
     pub things: &'a [Thing],
     // Every course the student takes, also those without a lesson in sight.
@@ -45,7 +45,7 @@ pub(crate) struct World<'a> {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub(crate) enum Place {
+pub enum Place {
     Today,
     Calendar,
     Deadlines,
@@ -56,7 +56,7 @@ pub(crate) enum Place {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub(crate) enum Act {
+pub enum Act {
     MoveLesson,
     CancelLesson,
     ChangeExam,
@@ -83,7 +83,7 @@ pub(crate) enum Act {
 
 // What the student did not say, so the card leaves it blank and asks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub(crate) enum Blank {
+pub enum Blank {
     // Which lesson, exam, deadline or task.
     Target,
     // A new day, time or room.
@@ -94,7 +94,7 @@ pub(crate) enum Blank {
 
 // One way to understand a request.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
-pub(crate) struct Card {
+pub struct Card {
     pub act: Act,
     // Ids of `Thing`s. Several only when the student clearly named several ("nghỉ hết thứ năm").
     pub targets: Vec<String>,
@@ -118,7 +118,7 @@ pub(crate) struct Card {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) enum Reply {
+pub enum Reply {
     // Not a request Lumus can carry out: a question for Hỏi Lumus, small talk, or "đừng đổi".
     Nothing,
     // One or two requests, each with its readings, the likeliest first (at most four).
@@ -131,6 +131,7 @@ pub(crate) enum Reply {
     Change(Card),
 }
 
+#[macro_export]
 macro_rules! re {
     ($pattern:expr) => {{
         static RE: std::sync::LazyLock<regex_lite::Regex> =
@@ -138,29 +139,19 @@ macro_rules! re {
         &*RE
     }};
 }
-pub(crate) use re;
+pub use re;
 
-#[path = "command/ask.rs"]
 mod ask;
-#[path = "command/e5.rs"]
 mod e5;
-#[cfg(lumus_mobile)]
-pub(crate) use e5::release_reader;
-#[path = "command/ending.rs"]
+pub use e5::release_reader;
 mod ending;
-pub(crate) use ending::{Which, about_ending, ending};
-#[path = "command/follow.rs"]
+pub use ending::{Which, about_ending, ending};
 mod follow;
-#[path = "command/matching.rs"]
 mod matching;
-#[path = "command/plan.rs"]
 mod plan;
-#[path = "command/read.rs"]
 mod read;
-#[path = "command/refuse.rs"]
 mod refuse;
 #[cfg(test)]
-#[path = "command/tests.rs"]
 mod tests;
 
 impl Act {
@@ -213,7 +204,7 @@ impl Act {
 }
 
 impl Card {
-    pub(crate) fn new(act: Act) -> Self {
+    pub fn new(act: Act) -> Self {
         Self {
             act,
             targets: vec![],
@@ -305,7 +296,7 @@ fn outside(words: &[String], f: &str) -> bool {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Way {
+pub struct Way {
     pub cards: Vec<Card>,
     pub p: f64,
 }
@@ -322,7 +313,7 @@ fn polite(original: &[String]) -> bool {
                 .is_match(&said))
 }
 
-pub(crate) fn understand(text: &str, world: &World) -> Reply {
+pub fn understand(text: &str, world: &World) -> Reply {
     let (words, stops) = read::tokens(text);
     if words.is_empty() {
         return Reply::Nothing;
@@ -372,7 +363,7 @@ pub(crate) fn names_an_action(text: &str) -> bool {
 }
 
 // The courses a sentence names, and the ids of the work it names, the surest first.
-pub(crate) fn named(text: &str, world: &World) -> (Vec<String>, Vec<String>) {
+pub fn named(text: &str, world: &World) -> (Vec<String>, Vec<String>) {
     let words: Vec<_> = (read::tokens(text).0.iter()).map(|w| flat(w)).collect();
     let mut hits = matching::courses(&words, world);
     hits.sort_by(|a, b| b.score.total_cmp(&a.score));
@@ -397,13 +388,13 @@ pub(crate) fn named(text: &str, world: &World) -> (Vec<String>, Vec<String>) {
 }
 
 // "Thôi bỏ hết", with several requests waiting.
-pub(crate) fn drops_all(text: &str) -> bool {
+pub fn drops_all(text: &str) -> bool {
     re!(
         r"^(?:(?:a|ma|khoan) )*(?:thoi|bo|huy|khoi|dep)(?: \w+){0,3} (?:het|tat ca|ca (?:hai|ba|2|3))(?: (?:di|nha|nhe|luon|a|may cai (?:do|nay)))*$"
     )
     .is_match(&flat(&read::tokens(text).0.join(" ")))
 }
 
-pub(crate) fn refine(text: &str, card: &Card, world: &World) -> Reply {
+pub fn refine(text: &str, card: &Card, world: &World) -> Reply {
     follow::refine(text, card, world)
 }

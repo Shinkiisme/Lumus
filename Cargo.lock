@@ -3639,6 +3639,7 @@ dependencies = [
  "iced_runtime",
  "image",
  "libc",
+ "lumus-shared",
  "md5",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
@@ -3648,7 +3649,6 @@ dependencies = [
  "objc2-user-notifications 0.3.2",
  "objc2-vision",
  "oo7",
- "ort",
  "pdf-extract",
  "percent-encoding",
  "regex-lite",
@@ -3661,8 +3661,6 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "tao",
- "tinyasr",
- "tokenizers",
  "tokio",
  "unicode-normalization",
  "wayland-backend",
@@ -3685,8 +3683,8 @@ dependencies = [
  "chrono",
  "flate2",
  "getrandom 0.4.4",
+ "lumus-shared",
  "md5",
- "ort",
  "pdf-extract",
  "percent-encoding",
  "regex-lite",
@@ -3695,11 +3693,26 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
- "tinyasr",
- "tokenizers",
  "unicode-normalization",
  "uniffi",
  "zip",
+]
+
+[[package]]
+name = "lumus-shared"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "flate2",
+ "ort",
+ "regex-lite",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tinyasr",
+ "tokenizers",
+ "unicode-normalization",
 ]
 
 [[package]]

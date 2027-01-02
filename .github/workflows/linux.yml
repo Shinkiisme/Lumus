@@ -41,6 +41,12 @@ jobs:
       - name: Check desktop dependencies for known vulnerabilities
         working-directory: .
         run: cargo audit
+      - name: Check the code both apps share
+        working-directory: apps/shared
+        run: |
+          cargo +stable fmt --check
+          cargo +stable clippy --locked --all-targets -- -D warnings
+          cargo +stable test --locked
       - name: Check Android Rust core
         working-directory: apps/android/core
         run: |

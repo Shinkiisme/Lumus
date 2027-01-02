@@ -1,11 +1,11 @@
 // Shared offline analysis. Findings are evidence for review, never commands.
-use crate::agenda::normalize;
+use crate::normalize;
 use chrono::{Datelike, NaiveDate, NaiveTime};
 use regex_lite::Regex;
 use std::sync::LazyLock;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Finding {
+pub struct Finding {
     pub kind: String,
     pub title: String,
     pub quote: String,
@@ -14,52 +14,40 @@ pub(crate) struct Finding {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Fact {
+pub struct Fact {
     pub kind: String,
     pub text: String,
     pub date: String,
     pub time: String,
 }
 
-#[path = "intelligence/chat.rs"]
-pub(crate) mod chat;
-#[path = "intelligence/dialogue.rs"]
-pub(crate) mod dialogue;
-#[path = "intelligence/faculty.rs"]
+pub mod chat;
+pub mod dialogue;
 mod faculty;
-#[path = "intelligence/hybrid.rs"]
 pub(crate) mod hybrid;
-#[path = "intelligence/runtime.rs"]
 mod runtime;
-#[cfg(all(test, not(lumus_mobile)))]
-pub(crate) fn notices_enabled() -> bool {
+#[cfg(any(test, feature = "testing"))]
+pub fn notices_enabled() -> bool {
     runtime::active()
 }
-#[cfg(any(test, lumus_mobile))]
-pub(crate) use runtime::edge_ai_ready;
-pub(crate) use runtime::set_edge_ai_enabled;
+pub use runtime::edge_ai_ready;
+pub use runtime::set_edge_ai_enabled;
 #[cfg(test)]
-#[path = "intelligence/bench_v13.rs"]
 mod bench_v13;
-#[path = "intelligence/ood.rs"]
-pub(crate) mod ood;
-#[path = "intelligence/query.rs"]
+pub mod ood;
 mod query;
-#[path = "intelligence/requirements.rs"]
 mod requirements;
-pub(crate) use query::{
+pub use query::{
     When, ask_at, asked_when, asks_requirements, availability_at, follow_up, is_follow_up,
     lesson_window, query_kind,
 };
 #[cfg(test)]
 pub(crate) use query::{ask, availability};
-pub(crate) use requirements::checklist;
+pub use requirements::checklist;
 
 #[cfg(test)]
-#[path = "intelligence/tests.rs"]
 mod tests;
 
-#[path = "intelligence/time.rs"]
 mod time;
 
 fn has(text: &str, phrase: &str) -> bool {
@@ -1094,7 +1082,7 @@ fn notice_time(
     )
 }
 
-pub(crate) fn analyze(text: &str, posted: Option<NaiveDate>) -> Vec<Finding> {
+pub fn analyze(text: &str, posted: Option<NaiveDate>) -> Vec<Finding> {
     let mut results = Vec::new();
     let mut lines = sentences(text).take(256).peekable();
     while let Some(mut s) = lines.next() {
@@ -1202,7 +1190,7 @@ pub(crate) fn analyze(text: &str, posted: Option<NaiveDate>) -> Vec<Finding> {
     results
 }
 
-pub(crate) fn schedule_hint(
+pub fn schedule_hint(
     normalized: &str,
     posted: NaiveDate,
     allow_model: bool,

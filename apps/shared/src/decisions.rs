@@ -1,15 +1,15 @@
 // Explicit local preferences and aggregate votes only.
 // Never store raw source URLs, images or entire conversations.
-use crate::{platform, read_optional, reminders};
+use crate::store::{self, data_dir, read_optional};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::sync::Mutex;
+use std::{path::Path, sync::Mutex};
 
 static WRITER: Mutex<()> = Mutex::new(());
 const FILE: &str = "intelligence-decisions.json";
 
 #[derive(Default, Deserialize, Serialize)]
-pub(crate) struct Decisions {
+pub struct Decisions {
     hidden: Vec<String>,
     #[serde(default)]
     nicknames: Vec<(String, String)>,
@@ -23,14 +23,22 @@ pub(crate) struct Decisions {
 fn digest(key: &str) -> String {
     format!("{:x}", Sha256::digest(key.as_bytes()))
 }
-pub(crate) fn load() -> crate::Result<Decisions> {
-    Ok(read_optional(platform::data_dir().join(FILE))?.unwrap_or_default())
+pub fn load() -> crate::Result<Decisions> {
+    load_from(&data_dir())
+}
+fn load_from(dir: &Path) -> crate::Result<Decisions> {
+    Ok(read_optional(dir.join(FILE))?.unwrap_or_default())
 }
 fn update(f: impl FnOnce(&mut Decisions)) -> bool {
+    update_in(&data_dir(), f)
+}
+fn update_in(dir: &Path, f: impl FnOnce(&mut Decisions)) -> bool {
     let Ok(_guard) = WRITER.lock() else {
         return false;
     };
-    let Ok(mut data) = load() else { return false };
+    let Ok(mut data) = load_from(dir) else {
+        return false;
+    };
     f(&mut data);
     data.hidden.drain(..data.hidden.len().saturating_sub(500));
     data.requirements
@@ -38,7 +46,7 @@ fn update(f: impl FnOnce(&mut Decisions)) -> bool {
     let Ok(bytes) = serde_json::to_vec(&data) else {
         return false;
     };
-    reminders::save(&platform::data_dir().join(FILE), &bytes).is_ok()
+    store::save(&dir.join(FILE), &bytes).is_ok()
 }
 impl Decisions {
     pub(crate) fn course(&self, nickname: &str) -> Option<&str> {
@@ -53,10 +61,10 @@ impl Decisions {
             self.nicknames.push((name.into(), c.into()));
         }
     }
-    pub(crate) fn dismissed(&self, key: &str) -> bool {
+    pub fn dismissed(&self, key: &str) -> bool {
         self.hidden.contains(&digest(key))
     }
-    pub(crate) fn attached(&self, site: &str, id: u64) -> Vec<String> {
+    pub fn attached(&self, site: &str, id: u64) -> Vec<String> {
         self.requirements
             .iter()
             .filter(|(s, i, _)| s == site && *i == id)
@@ -65,11 +73,10 @@ impl Decisions {
     }
 }
 // What the student calls their courses: (the name they use, the course).
-pub(crate) fn nicknames() -> Vec<(String, String)> {
+pub fn nicknames() -> Vec<(String, String)> {
     load().map(|d| d.nicknames).unwrap_or_default()
 }
-#[cfg(lumus_mobile)]
-pub(crate) fn dismissed(key: &str) -> bool {
+pub fn dismissed(key: &str) -> bool {
     load().is_ok_and(|d| d.dismissed(key))
 }
 pub(crate) fn nickname(name: &str, course: Option<&str>) -> bool {
@@ -107,10 +114,10 @@ impl Decisions {
         }
     }
 }
-pub(crate) fn vote(kind: &str, correct: bool) -> bool {
+pub fn vote(kind: &str, correct: bool) -> bool {
     update(|data| data.record_vote(kind, correct))
 }
-pub(crate) fn dismiss(key: &str) -> bool {
+pub fn dismiss(key: &str) -> bool {
     let id = digest(key);
     update(|d| {
         if !d.hidden.contains(&id) {
@@ -118,11 +125,10 @@ pub(crate) fn dismiss(key: &str) -> bool {
         }
     })
 }
-#[cfg(lumus_mobile)]
-pub(crate) fn attached(site: &str, id: u64) -> Vec<String> {
+pub fn attached(site: &str, id: u64) -> Vec<String> {
     load().unwrap_or_default().attached(site, id)
 }
-pub(crate) fn attach(site: &str, id: u64, quote: &str) -> bool {
+pub fn attach(site: &str, id: u64, quote: &str) -> bool {
     if !crate::SITES.iter().any(|s| s.key == site)
         || quote.trim().is_empty()
         || quote.chars().count() > 240
@@ -136,11 +142,12 @@ pub(crate) fn attach(site: &str, id: u64, quote: &str) -> bool {
         }
     })
 }
-pub(crate) fn forget(site: &str) -> crate::Result<()> {
-    if !platform::data_dir().join(FILE).exists() {
+// Takes the folder from its caller: signing out also runs where `set_data_dir` was not called.
+pub fn forget(dir: &Path, site: &str) -> crate::Result<()> {
+    if !dir.join(FILE).exists() {
         return Ok(());
     }
-    update(|d| {
+    update_in(dir, |d| {
         d.requirements.retain(|(s, _, _)| s != site);
         d.nicknames.clear();
         d.votes = [0; 2];

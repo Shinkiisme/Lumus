@@ -763,7 +763,7 @@ pub(super) fn query(t: &str, kind: &str) -> bool {
     )
 }
 
-pub(crate) fn background(t: &str) -> bool {
+pub fn background(t: &str) -> bool {
     any(
         t,
         &[

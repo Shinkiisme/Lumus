@@ -97,7 +97,7 @@ def main():
     args = p.parse_args()
     args.out.mkdir(parents=True, exist_ok=False)
     names = range(1, 6) if args.split == "dev" else range(6, 11)
-    data = ROOT / "apps/desktop/src/command/e5/data"
+    data = ROOT / "apps/shared/src/command/e5/data"
     paths = [args.binary, data / "SHA256SUMS", data / "h1.onnx", data / "h2.onnx"]
     runtime = Path(os.environ["LUMUS_TEST_ORT_DIR"])
     paths.extend(runtime.glob("*onnxruntime*"))

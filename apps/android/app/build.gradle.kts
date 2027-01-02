@@ -87,10 +87,10 @@ androidComponents.onVariants { variant ->
     }
 }
 
-// The Rust core in ../core reuses the desktop sources, so rebuild when either changes.
+// The Rust core in ../core reuses the desktop and shared sources, so rebuild when any changes.
 val core = rootProject.file("core")
 val coreInputs = files(file("build.gradle.kts"), core.resolve("build.rs"), core.resolve("src"), core.resolve("Cargo.toml"), rootProject.file("../../Cargo.toml"), rootProject.file("../../Cargo.lock"),
-    rootProject.file("../../.cargo"), rootProject.file("../desktop/src"), rootProject.file("../desktop/vendor/tinyasr"))
+    rootProject.file("../../.cargo"), rootProject.file("../shared"), rootProject.file("../desktop/src"), rootProject.file("../desktop/vendor/tinyasr"))
 val ndkDir = androidComponents.sdkComponents.ndkDirectory
 
 val buildRustCore = tasks.register<Exec>("buildRustCore") {

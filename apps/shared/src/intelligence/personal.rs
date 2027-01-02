@@ -10,7 +10,7 @@ fn response(message: impl Into<String>) -> Plan {
     }
 }
 
-pub(crate) fn personalized(
+pub fn personalized(
     text: &str,
     previous: &str,
     courses: &[String],

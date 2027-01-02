@@ -901,7 +901,7 @@ pub(super) fn deadline_topic(text: &str) -> Option<(String, &'static str)> {
     Some((title.to_owned(), other))
 }
 
-pub(crate) fn query_kind(text: &str) -> String {
+pub fn query_kind(text: &str) -> String {
     if deadline_topic(text).is_some() {
         return "open".into();
     }
@@ -1093,7 +1093,7 @@ pub(crate) fn ask(text: &str, today: NaiveDate, facts: &[Fact]) -> Vec<usize> {
     ask_at(text, today.and_time(NaiveTime::MIN), facts)
 }
 
-pub(crate) fn ask_at(text: &str, now: chrono::NaiveDateTime, facts: &[Fact]) -> Vec<usize> {
+pub fn ask_at(text: &str, now: chrono::NaiveDateTime, facts: &[Fact]) -> Vec<usize> {
     let today = now.date();
     // Whole bilingual assignment titles may themselves contain an intent
     // word or date. Protect the topic before classifying a bare deadline.
@@ -1232,17 +1232,17 @@ fn continuation(text: &str) -> Option<FollowUp> {
     })
 }
 
-pub(crate) fn is_follow_up(text: &str) -> bool {
+pub fn is_follow_up(text: &str) -> bool {
     continuation(text).is_some()
 }
 
-pub(crate) fn asks_requirements(text: &str) -> bool {
+pub fn asks_requirements(text: &str) -> bool {
     matches!(continuation(text), Some(FollowUp::Requirements))
 }
 
 // The UI resolves the preceding results by stable assignment IDs against
 // the current account. A follow-up may only narrow this slice.
-pub(crate) fn follow_up(text: &str, now: chrono::NaiveDateTime, facts: &[Fact]) -> Vec<usize> {
+pub fn follow_up(text: &str, now: chrono::NaiveDateTime, facts: &[Fact]) -> Vec<usize> {
     use chrono::Timelike;
     match continuation(text) {
         Some(FollowUp::Nearest) => {
@@ -1271,12 +1271,7 @@ pub(crate) fn follow_up(text: &str, now: chrono::NaiveDateTime, facts: &[Fact]) 
 #[cfg(test)]
 fn fixture(name: &str) -> std::path::PathBuf {
     std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join(if env!("CARGO_PKG_NAME") == "lumus-core" {
-            "../../../scripts"
-        } else {
-            "../../scripts"
-        })
-        .join("intelligence/fixtures")
+        .join("../../scripts/intelligence/fixtures")
         .join(name)
 }
 
@@ -1666,7 +1661,7 @@ fn single_course(
 
 // Lesson times include the end of the period. Exams follow the calendar's
 // 90-minute estimate. Only report gaps for days with a known timetable.
-pub(crate) fn lesson_window(text: &str, today: NaiveDate) -> (NaiveDate, u32) {
+pub fn lesson_window(text: &str, today: NaiveDate) -> (NaiveDate, u32) {
     let mut t = query_text(text);
     query_time::Window::parse(text, &mut t, today)
         .and_then(|w| w.bounds())
@@ -1674,7 +1669,7 @@ pub(crate) fn lesson_window(text: &str, today: NaiveDate) -> (NaiveDate, u32) {
 }
 
 // The days a question is about, and the part of the day.
-pub(crate) struct When {
+pub struct When {
     pub from: NaiveDate,
     pub to: NaiveDate,
     // Nothing else is said: "chiều thứ ba".
@@ -1682,7 +1677,7 @@ pub(crate) struct When {
     window: Option<query_time::Window>,
 }
 impl When {
-    pub(crate) fn days(from: NaiveDate, to: NaiveDate) -> Self {
+    pub fn days(from: NaiveDate, to: NaiveDate) -> Self {
         Self {
             from,
             to,
@@ -1690,21 +1685,21 @@ impl When {
             window: None,
         }
     }
-    pub(crate) fn day(day: NaiveDate) -> Self {
+    pub fn day(day: NaiveDate) -> Self {
         Self::days(day, day)
     }
     // "chiều ", or nothing for the whole day.
-    pub(crate) fn part(&self) -> &'static str {
+    pub fn part(&self) -> &'static str {
         self.window.as_ref().map_or("", |w| w.part())
     }
-    pub(crate) fn holds(&self, day: NaiveDate, at: NaiveTime) -> bool {
+    pub fn holds(&self, day: NaiveDate, at: NaiveTime) -> bool {
         (self.from..=self.to).contains(&day)
             && self.window.as_ref().is_none_or(|w| {
                 w.accepts_date(&day.to_string()) && w.accepts_time(&at.format("%H:%M").to_string())
             })
     }
 }
-pub(crate) fn asked_when(text: &str, today: NaiveDate) -> Option<When> {
+pub fn asked_when(text: &str, today: NaiveDate) -> Option<When> {
     static MONTH: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"\bthang (nay|sau|1[0-2]|[1-9])\b").unwrap());
     static FILLER: LazyLock<Regex> = LazyLock::new(|| {
@@ -1764,7 +1759,7 @@ pub(crate) fn asked_when(text: &str, today: NaiveDate) -> Option<When> {
 pub(crate) fn availability(text: &str, today: NaiveDate, facts: &[Fact]) -> String {
     availability_at(text, today.and_time(NaiveTime::MIN), facts)
 }
-pub(crate) fn availability_at(text: &str, now: chrono::NaiveDateTime, facts: &[Fact]) -> String {
+pub fn availability_at(text: &str, now: chrono::NaiveDateTime, facts: &[Fact]) -> String {
     use chrono::Timelike;
     let today = now.date();
     let t = query_text(text);

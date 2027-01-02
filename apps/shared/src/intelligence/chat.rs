@@ -5,8 +5,9 @@ use std::collections::HashMap;
 mod catalog;
 #[path = "personal.rs"]
 mod personal;
-pub(crate) use catalog::{Catalog, catalogued};
-pub(crate) use personal::personalized;
+pub use catalog::Catalog;
+pub(crate) use catalog::catalogued;
+pub use personal::personalized;
 
 #[derive(serde::Deserialize)]
 struct Model {
@@ -135,7 +136,7 @@ impl Model {
 
 // Fill slots only after decoding, so neither a course name nor a time can
 // influence generation. The platform keeps the original rows and links.
-pub(crate) fn reply(
+pub fn reply(
     kind: &str,
     count: usize,
     course: &str,
@@ -200,7 +201,7 @@ pub(crate) fn reply(
 }
 
 #[derive(Default)]
-pub(crate) struct Plan {
+pub struct Plan {
     pub query: String,
     pub course: String,
     pub course_code: String,
@@ -210,14 +211,8 @@ pub(crate) struct Plan {
     pub kind: String,
 }
 
-#[cfg(any(not(lumus_mobile), test))]
 impl Plan {
-    pub(crate) fn matches_course(
-        &self,
-        names: &[String],
-        name: &str,
-        lesson_code: Option<&str>,
-    ) -> bool {
+    pub fn matches_course(&self, names: &[String], name: &str, lesson_code: Option<&str>) -> bool {
         if self.course.is_empty() {
             return true;
         }
@@ -261,7 +256,7 @@ fn ordinal(t: &str) -> Option<(u32, &str)> {
 
 // If the user corrects a selection after opening a row, use the most
 // recent numbered list, not the one-row answer that replaced it.
-pub(crate) fn reselect(text: &str) -> bool {
+pub fn reselect(text: &str) -> bool {
     let t = query::query_text(text);
     let correction = personal::correction(&t, "open");
     ordinal(correction.as_deref().unwrap_or(&t)).is_some()
@@ -386,9 +381,9 @@ fn date_change(t: &str) -> Option<&str> {
 // Date-only turns inherit the last search, never the list of links (it can
 // be empty or incomplete). Keep the topic through repeated changes of week.
 // The kind of an answer given by `Book::tell`.
-pub(crate) const TOLD: &str = "told";
+pub const TOLD: &str = "told";
 
-pub(crate) fn contextual_query(text: &str, previous: &str, prior_query: &str) -> String {
+pub fn contextual_query(text: &str, previous: &str, prior_query: &str) -> String {
     if !matches!(
         previous,
         "news"
@@ -479,7 +474,7 @@ fn clarification(text: &str, pending: &str) -> Option<String> {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn plan_turn(
+pub fn plan_turn(
     text: &str,
     previous: &str,
     prior_query: &str,
@@ -530,7 +525,7 @@ pub(crate) fn plan_turn(
     plan
 }
 
-pub(crate) fn source_note(text: &str, kind: &str, count: usize, note: String) -> String {
+pub fn source_note(text: &str, kind: &str, count: usize, note: String) -> String {
     let t = query::query_text(text);
     if kind == "news" && any(&t, &["con han", "het han", "han nop", "con dang ky"]) {
         return format!(
@@ -557,13 +552,7 @@ pub(crate) fn source_note(text: &str, kind: &str, count: usize, note: String) ->
 
 // Positions are in display order, never the order of a set of source IDs.
 // A prompt suspends its question until a number or a course is supplied.
-pub(crate) fn plan(
-    text: &str,
-    previous: &str,
-    courses: &[String],
-    pending: &str,
-    focus: &str,
-) -> Plan {
+pub fn plan(text: &str, previous: &str, courses: &[String], pending: &str, focus: &str) -> Plan {
     let corrected = personal::correction(&normalize(text), previous);
     let text = corrected.as_deref().unwrap_or(text);
     let normalized = query::query_text(text);
@@ -850,19 +839,18 @@ pub(crate) fn plan(
 
 // An unqualified date change should not inherit a subject just because
 // the last day happened to have only one course.
-pub(crate) fn explicit_course(question: &str, course: &str) -> bool {
+pub fn explicit_course(question: &str, course: &str) -> bool {
     !course.is_empty() && has(&query::course_name(question), &query::course_name(course))
 }
 
-pub(crate) fn ambiguous(query: &str, count: usize) -> bool {
+pub fn ambiguous(query: &str, count: usize) -> bool {
     count > 1 && query::LAB_NUMBER.is_match(&normalize(query))
 }
 
 // Keep selection IDs in the adapters. The source can change between a
 // displayed list and the next turn, including a deadline becoming submitted.
 // An attachment may enrich the description without changing the item.
-#[cfg(any(not(lumus_mobile), test))]
-pub(crate) fn same_record(before: &Fact, current: &Fact) -> bool {
+pub fn same_record(before: &Fact, current: &Fact) -> bool {
     before.kind == current.kind
         && before.date == current.date
         && before.time == current.time
@@ -872,7 +860,7 @@ pub(crate) fn same_record(before: &Fact, current: &Fact) -> bool {
 // Compare with unfiltered records too. A "pending only" or time filter can
 // otherwise hide a conflicting copy and make an answer look definitive.
 // `ready`: the school's side of this kind was fetched at least once.
-pub(crate) fn review_answer(
+pub fn review_answer(
     kind: &str,
     facts: &[Fact],
     hits: &[usize],
@@ -964,7 +952,7 @@ fn task_identity(f: &Fact) -> Option<(&str, &str)> {
 
 // A local cache with no relevant rows cannot prove the user is free.
 // Never merge two incompatible versions of what looks like the same item.
-pub(crate) fn evidence_note<'a>(
+pub fn evidence_note<'a>(
     kind: &str,
     available: bool,
     rows: impl IntoIterator<Item = &'a Fact>,
@@ -1031,7 +1019,7 @@ pub(crate) fn evidence_note<'a>(
     None
 }
 
-pub(crate) fn relevant(kind: &str, record: &str) -> bool {
+pub fn relevant(kind: &str, record: &str) -> bool {
     match kind {
         "lessons" => record == "lesson",
         "exams" => record == "exam",

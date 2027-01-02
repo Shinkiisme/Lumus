@@ -200,7 +200,7 @@ pub(super) fn reference(t: &str) -> Option<&'static str> {
     }
 }
 
-pub(crate) fn source_label(kind: &str) -> &'static str {
+pub fn source_label(kind: &str) -> &'static str {
     match kind {
         "lesson" => "Lịch học",
         "exam" => "Lịch thi",
@@ -239,7 +239,7 @@ fn remaining(now: chrono::NaiveDateTime, row: &Fact) -> String {
 
 // Return a grounded answer only when a single source supports the claim.
 // This runs after the cross-record conflict check in both clients.
-pub(crate) fn specific_reply(
+pub fn specific_reply(
     kind: &str,
     query: &str,
     count: usize,
@@ -300,7 +300,7 @@ pub(crate) fn specific_reply(
     })
 }
 
-pub(crate) fn freshness(kind: &str, age_minutes: Option<i64>) -> Option<&'static str> {
+pub fn freshness(kind: &str, age_minutes: Option<i64>) -> Option<&'static str> {
     if !matches!(
         kind,
         "open"

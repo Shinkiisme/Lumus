@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 // Constructed from the active user's current data on each request. Curriculum
 // entries can supply a code but can never introduce a new source record.
 #[derive(Default)]
-pub(crate) struct Catalog {
+pub struct Catalog {
     entries: BTreeMap<String, Vec<String>>,
     exams: BTreeMap<String, (String, String)>,
 }
@@ -92,7 +92,7 @@ fn course_code(code: &str) -> bool {
 
 impl Catalog {
     // Register only visible scheduled slots, after Portal and curriculum aliases.
-    pub(crate) fn add_exam(&mut self, slot: &str, name: &str) {
+    pub fn add_exam(&mut self, slot: &str, name: &str) {
         let title = course_title(name);
         let raw = slot.rsplit('-').nth(1).unwrap_or(slot);
         let code = if course_code(raw) {
@@ -109,7 +109,7 @@ impl Catalog {
         self.exams.insert(slot.into(), (name.into(), code));
     }
 
-    pub(crate) fn exam_keys(&self, plan: &mut Plan, text: &str) -> Vec<String> {
+    pub fn exam_keys(&self, plan: &mut Plan, text: &str) -> Vec<String> {
         if plan.kind != "exams" || plan.course.is_empty() || plan.pick.is_some() {
             return vec![];
         }
@@ -161,7 +161,7 @@ impl Catalog {
 
     // Different sources use different titles. A shared code is stronger
     // evidence than a title, and conflicting codes block title-only joins.
-    pub(crate) fn course_names(&self, plan: &mut Plan, text: &str) -> Vec<String> {
+    pub fn course_names(&self, plan: &mut Plan, text: &str) -> Vec<String> {
         if plan.course.is_empty()
             || plan.kind == "exams"
             || plan.pick.is_some()
@@ -239,7 +239,7 @@ impl Catalog {
         names
     }
 
-    pub(crate) fn add(&mut self, name: &str, code: &str) {
+    pub fn add(&mut self, name: &str, code: &str) {
         if name.trim().is_empty() || name.len() > 512 {
             return;
         }
@@ -254,7 +254,7 @@ impl Catalog {
         }
     }
 
-    pub(crate) fn link(&mut self, titles: &[(String, String)]) {
+    pub fn link(&mut self, titles: &[(String, String)]) {
         let mut aliases: BTreeMap<String, Vec<String>> = BTreeMap::new();
         for (title, code) in titles {
             aliases.entry(key(title)).or_default().push(key(code));

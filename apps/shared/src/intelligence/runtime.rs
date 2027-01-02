@@ -2,23 +2,23 @@
 // from different releases or fall back to loading from a writable directory.
 use sha2::{Digest, Sha256};
 use std::sync::LazyLock;
-#[cfg(not(test))]
+#[cfg(not(any(test, feature = "testing")))]
 use std::sync::atomic::{AtomicBool, Ordering};
 
-#[cfg(not(test))]
+#[cfg(not(any(test, feature = "testing")))]
 static ENABLED: AtomicBool = AtomicBool::new(true);
 
 // None preserves legacy rule fixtures and explicit pilot tests. Each test
 // opting into the release runtime has an isolated switch.
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 thread_local! {
     static ENABLED: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
 }
 
-pub(crate) fn set_edge_ai_enabled(value: bool) {
-    #[cfg(not(test))]
+pub fn set_edge_ai_enabled(value: bool) {
+    #[cfg(not(any(test, feature = "testing")))]
     ENABLED.store(value, Ordering::Relaxed);
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     ENABLED.set(Some(value));
 }
 
@@ -43,7 +43,7 @@ pub(super) fn verified(name: &str, data: &[u8]) -> bool {
     digest(name).is_some_and(|expected| Sha256::digest(data)[..] == expected)
 }
 
-pub(crate) fn edge_ai_ready() -> bool {
+pub fn edge_ai_ready() -> bool {
     static READY: LazyLock<bool> = LazyLock::new(|| {
         macro_rules! verify {
             ($($file:literal),+) => { $(verified($file, include_bytes!($file)))&&+ };
@@ -66,15 +66,15 @@ pub(crate) fn edge_ai_ready() -> bool {
 }
 
 pub(super) fn active() -> bool {
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     let enabled = ENABLED.get() == Some(true);
-    #[cfg(not(test))]
+    #[cfg(not(any(test, feature = "testing")))]
     let enabled = ENABLED.load(Ordering::Relaxed);
     enabled && edge_ai_ready()
 }
 
 pub(super) fn rules_only() -> bool {
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     if ENABLED.get().is_none() {
         return false;
     }

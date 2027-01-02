@@ -38,6 +38,7 @@ struct Setup {
 static SETUP: OnceLock<Setup> = OnceLock::new();
 
 pub(crate) fn init(config: PathBuf, data: PathBuf, host: Arc<dyn Host>) {
+    lumus_shared::store::set_data_dir(data_dir);
     // A second init from a restarted activity keeps the first; both point at the same app.
     let _ = SETUP.set(Setup { config, data, host });
 }

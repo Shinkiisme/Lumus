@@ -16,7 +16,6 @@ fn both_required() {
 
 use super::World;
 use std::{collections::HashMap, sync::Mutex};
-#[path = "e5/runtime.rs"]
 mod runtime;
 use runtime::{Reader, pair};
 
@@ -29,8 +28,7 @@ pub(super) enum ReadError {
 }
 type ReadResult<T> = Result<T, ReadError>;
 static READER: Mutex<Option<Reader>> = Mutex::new(None);
-#[cfg(lumus_mobile)]
-pub(crate) fn release_reader() -> bool {
+pub fn release_reader() -> bool {
     READER
         .lock()
         .unwrap_or_else(|broken| broken.into_inner())
@@ -65,18 +63,13 @@ fn room_spans() {
     assert_eq!(source_field(text, 0..text.len()).unwrap(), text);
 }
 type Beam = Vec<(f64, String)>;
-#[path = "e5/decode.rs"]
 mod decode;
-#[path = "e5/input.rs"]
 mod input;
 #[cfg(test)]
 use input::{source_field, spans};
 
-#[path = "e5/cards.rs"]
 mod cards;
-#[path = "e5/ranking.rs"]
 mod ranking;
-#[path = "e5/settle.rs"]
 mod settle;
 pub(super) use cards::understand;
 #[cfg(test)]

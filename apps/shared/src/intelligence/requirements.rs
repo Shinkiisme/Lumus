@@ -257,7 +257,7 @@ fn status(text: &str, files: &[String]) -> &'static str {
     }
 }
 
-pub(crate) fn checklist(text: &str, names: &[String]) -> Vec<String> {
+pub fn checklist(text: &str, names: &[String]) -> Vec<String> {
     let files: Vec<_> = names.iter().map(|name| normalize(name)).collect();
     let mut rows = Vec::new();
     for sentence in sentences(text).take(256) {

@@ -73,6 +73,7 @@ if [ "$bump" -eq 1 ]; then
   sed -i -E "s/^([[:space:]]*versionCode = )[0-9]+/\1$next_code/; s/^([[:space:]]*versionName = \")[^\"]+(\")/\1$version\2/" "$gradle"
 fi
 
+(cd apps/shared && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked)
 (cd apps/android/core && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked)
 if [ -z "${JAVA_HOME:-}" ] && [ -d /opt/android-studio/jbr ]; then
   export JAVA_HOME=/opt/android-studio/jbr

@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'apps/desktop/**'
+      - 'apps/shared/**'
       - 'Cargo.toml'
       - 'Cargo.lock'
       - '.cargo/**'

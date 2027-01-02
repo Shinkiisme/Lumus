@@ -58,6 +58,12 @@ jobs:
         with:
           # The open-source cache; the default one has its own terms of use.
           cache-provider: basic
+      - name: Check the code both apps share
+        working-directory: apps/shared
+        run: |
+          cargo +stable fmt --check
+          cargo +stable clippy --locked --all-targets -- -D warnings
+          cargo +stable test --locked
       - name: Test Android Rust core
         working-directory: apps/android/core
         run: |

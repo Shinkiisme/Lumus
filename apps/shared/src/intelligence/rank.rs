@@ -458,7 +458,7 @@ fn train_ranker() {
         "seed":0,"optimizer":"deterministic full batch logistic + pairwise logistic, zero init","epochs":EPOCHS,
         "learning_rate":LR,"l2":L2,"weights":w,"checkpoint":root.join("rank_weights.in"),"output":root,
         "pair_wins":samples.iter().filter(|(x,_)|x[0]==0. && dot(*x,w)>0.).count(),
-        "command":"LUMUS_RANK_RUN=<new-output-dir> cargo test --locked --manifest-path apps/android/core/Cargo.toml --lib intelligence::query::rank::train_ranker -- --ignored --exact"
+        "command":"LUMUS_RANK_RUN=<new-output-dir> cargo test --locked -p lumus-shared --lib intelligence::query::rank::train_ranker -- --ignored --exact"
     });
     write("metrics.json", metrics.to_string());
     eprintln!("{metrics}");

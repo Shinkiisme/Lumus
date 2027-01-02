@@ -51,6 +51,7 @@ awk -v v="$version" '
   hit && /^version = / { $0 = "version = \"" v "\""; hit = 0 }
   { print }' "$lock" >"$lock.new" && mv "$lock.new" "$lock"
 
+(cd apps/shared && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked)
 (cd apps/desktop && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked)
 (cd apps/android/core && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked)
 

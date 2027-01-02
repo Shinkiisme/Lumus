@@ -98,8 +98,9 @@ Từ `apps/android`, dùng JDK 21, Android SDK 37.1, Build Tools 36.0.0, NDK 30.
 rustup target add aarch64-linux-android x86_64-linux-android
 python3 ../../scripts/command/runtime.py --host --out ../desktop/target/ort
 export LUMUS_TEST_ORT_DIR="$PWD/../desktop/target/ort"
-(cd core && cargo fmt --check && cargo test --locked)
-(cd core && cargo clippy --locked --all-targets -- -D warnings)
+for dir in ../shared core; do
+  (cd "$dir" && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked)
+done
 ./gradlew :app:testDebugUnitTest :app:assembleDebug
 ```
 

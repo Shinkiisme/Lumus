@@ -4,7 +4,7 @@ from pathlib import Path
 from zipfile import ZipFile
 from runtime import CRT_FILES
 
-COMMAND = Path(__file__).resolve().parents[2] / "apps/desktop/src/command"
+COMMAND = Path(__file__).resolve().parents[2] / "apps/shared/src/command"
 
 
 def verify_core(data):
