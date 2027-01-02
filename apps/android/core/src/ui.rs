@@ -44,7 +44,7 @@ pub fn capture_ocr(bytes: Vec<u8>) -> Option<String> {
     {
         return None;
     }
-    news::pdf::exam_text(bytes)
+    news::pdf::exam_text(bytes).map(|s| crate::intelligence::join_lines(&s))
 }
 
 pub(crate) fn extend_chat_catalog(catalog: &mut crate::intelligence::chat::Catalog) {

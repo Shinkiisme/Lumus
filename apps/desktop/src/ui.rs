@@ -905,6 +905,11 @@ pub fn run(preview: bool, open: Option<String>) -> Result<()> {
                         {
                             Some(Msg::Guide(guide::Action::Next))
                         }
+                        keyboard::Key::Character("v")
+                            if !repeat && modifiers == keyboard::Modifiers::COMMAND =>
+                        {
+                            Some(Msg::Insight(intelligence_ui::Action::PasteImage))
+                        }
                         keyboard::Key::Named(keyboard::key::Named::ArrowDown) => {
                             Some(Msg::MoveSuggestion(1))
                         }

@@ -210,6 +210,7 @@ pub(super) enum Action {
     Edit(text_editor::Action),
     Date(String),
     Pick(Option<PathBuf>),
+    PasteImage,
     Ocr(u64, Result<Option<String>>),
     Scan,
     Findings(u64, Result<Vec<Suggestion>>),
@@ -267,6 +268,11 @@ fn ocr_image(bytes: Vec<u8>) -> Result<String> {
     let orientation = decoder.orientation().map_err(|_| BAD)?;
     let mut image = DynamicImage::from_decoder(decoder).map_err(|_| BAD)?;
     image.apply_orientation(orientation);
+    read_image(image)
+}
+fn read_image(mut image: ::image::DynamicImage) -> Result<String> {
+    use ::image::ImageFormat;
+    const BAD: &str = "Không đọc được ảnh. Chọn ảnh nhỏ hơn hoặc dán chữ.";
     let (w, h) = (image.width(), image.height());
     if w * h > 2_000_000 {
         let factor = (2_000_000.0 / (w * h) as f64).sqrt();
@@ -279,7 +285,24 @@ fn ocr_image(bytes: Vec<u8>) -> Result<String> {
         .map_err(|_| BAD)?;
     news::pdf::exam_text(output.into_inner())
         .filter(|s| !s.trim().is_empty())
+        .map(|s| intelligence::join_lines(&s))
         .ok_or("Chưa nhận dạng được chữ. Kiểm tra OCR tiếng Việt trên máy hoặc dán văn bản.")
+}
+
+// None when there is text to paste, which is the field's business.
+fn pasted_image() -> Result<Option<String>> {
+    const NONE: &str = "Chưa thấy ảnh nào đã sao chép. Bạn chọn ảnh hoặc thả ảnh vào đây nhé.";
+    let mut clip = arboard::Clipboard::new().map_err(|_| NONE)?;
+    if let Ok([path]) = clip.get().file_list().as_deref() {
+        return pick_image(Some(path.clone()));
+    }
+    if clip.get_text().is_ok_and(|t| !t.trim().is_empty()) {
+        return Ok(None);
+    }
+    let found = clip.get_image().map_err(|_| NONE)?;
+    let (w, h) = (found.width as u32, found.height as u32);
+    let image = ::image::RgbaImage::from_raw(w, h, found.bytes.into_owned()).ok_or(NONE)?;
+    read_image(image.into()).map(Some)
 }
 
 fn pick_image(path: Option<PathBuf>) -> Result<Option<String>> {
@@ -757,6 +780,17 @@ impl App {
                 let key = self.insight.request;
                 self.insight.pending = Some("Đang đọc ảnh…");
                 return worker(move || pick_image(path), move |r| msg(Ocr(key, r)));
+            }
+            // Text has been pasted by the field itself by now, which ends `scanning_image`.
+            PasteImage => {
+                if !self.scanning_image() {
+                    return Task::none();
+                }
+                let st = &mut self.insight;
+                st.invalidate();
+                let key = st.request;
+                st.pending = Some("Đang đọc ảnh…");
+                return worker(pasted_image, move |r| msg(Ocr(key, r)));
             }
             Ocr(key, r) if key == st.request => {
                 st.pending = None;
@@ -1656,7 +1690,7 @@ impl App {
                 } else {
                     body = body
                         .push(label(
-                            "Dán thông báo hoặc thả ảnh PNG, JPEG vào đây.",
+                            "Dán chữ, dán ảnh hoặc thả tệp ảnh vào đây.",
                             14,
                             p.muted,
                         ))
@@ -2272,6 +2306,53 @@ mod tests {
             .map(|row| row.title.split_whitespace().last().unwrap())
             .collect();
         assert_eq!(titles, ["L3", "L1"]);
+    }
+
+    #[test]
+    fn the_week_after_next_is_not_next_week() {
+        let now = NaiveDate::from_ymd_opt(2027, 1, 2).unwrap();
+        let data = || {
+            [("L1", "2027-01-05"), ("L2", "2027-01-12")]
+                .into_iter()
+                .map(|(id, date)| {
+                    (
+                        Fact {
+                            kind: "exam".into(),
+                            text: "Nhập môn tư duy thuật toán".into(),
+                            date: date.into(),
+                            time: "15:30".into(),
+                        },
+                        Answer {
+                            course: "Nhập môn tư duy thuật toán".into(),
+                            lesson_code: None,
+                            exam_key: None,
+                            event: None,
+                            title: id.into(),
+                            source: None,
+                        },
+                    )
+                })
+                .collect::<Vec<_>>()
+        };
+        for (text, id) in [
+            ("tuần sau thi gì", "L1"),
+            ("tuần sau nữa thi gì", "L2"),
+            ("thi gì tuần sau nữa", "L2"),
+            ("thứ ba tuần sau nữa có thi không", "L2"),
+        ] {
+            let (_, rows) = answer(text, now.into(), data(), false);
+            assert_eq!(rows.len(), 1, "{text}");
+            assert!(rows[0].title.contains(id), "{text}: {}", rows[0].title);
+        }
+        let (note, rows) = answer(
+            "tuần sau nữa thi gì",
+            now.into(),
+            data()[..1].to_vec(),
+            false,
+        );
+        assert!(rows.is_empty(), "{note}");
+        let next = chat::plan("còn tuần sau nữa thì sao", "exams", &[], "", "");
+        assert_eq!(next.query, "Lịch thi tuan sau nua");
     }
 
     #[test]

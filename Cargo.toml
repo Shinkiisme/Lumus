@@ -34,6 +34,7 @@ opt-level = 3
 softbuffer = { path = "apps/desktop/vendor/softbuffer" }
 iced_wgpu = { path = "apps/desktop/vendor/iced_wgpu" }
 iced_tiny_skia = { path = "apps/desktop/vendor/iced_tiny_skia" }
+winit = { path = "apps/desktop/vendor/winit" }
 
 [profile.release]
 # Without a usable GPU the window is drawn on the CPU, so build for speed, and drop symbols.

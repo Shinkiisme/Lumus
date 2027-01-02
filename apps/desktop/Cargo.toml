@@ -11,6 +11,8 @@ pdf-extract.workspace = true
 getrandom.workspace = true
 sha2.workspace = true
 rfd = "0.15"
+# Pictures only; iced pastes text by itself.
+arboard = { version = "3.7", features = ["wayland-data-control"] }
 chrono.workspace = true
 regex-lite.workspace = true
 calamine.workspace = true

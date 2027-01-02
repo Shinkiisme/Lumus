@@ -1,5 +1,6 @@
 package io.lumus.android
 
+import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -84,6 +85,7 @@ internal fun ImageInput(screen: Screen.Assistant) {
     val context = LocalContext.current
     var pending by screen.imagePending
     var error by remember { mutableStateOf(false) }
+    var missing by remember { mutableStateOf(false) }
     var cameraPath by rememberSaveable { mutableStateOf<String?>(null) }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
         cameraPath?.let {
@@ -101,6 +103,7 @@ internal fun ImageInput(screen: Screen.Assistant) {
     LaunchedEffect(pending) {
         val uri = pending ?: return@LaunchedEffect
         error = false
+        missing = false
         val captured = cameraPath
         val value = captureLock.withLock {
             withContext(Dispatchers.IO) {
@@ -141,8 +144,15 @@ internal fun ImageInput(screen: Screen.Assistant) {
                 error = true
             }
         }, height = 44.dp)
+        Pill("Dán ảnh", {
+            val clip = runCatching {
+                context.getSystemService(ClipboardManager::class.java).primaryClip?.getItemAt(0)?.uri
+            }.getOrNull()
+            if (clip != null) pending = clip else missing = true
+        }, height = 44.dp)
     }
     when {
+        missing -> Text("Chưa thấy ảnh nào đã sao chép. Bạn sao chép ảnh rồi bấm lại, hoặc chọn ảnh.")
         error -> Text("Chưa đọc được ảnh. Hãy chọn PNG hoặc JPEG tối đa 10 MiB, hoặc dán chữ.")
         pending != null -> Muted("Đang đọc chữ trên máy…")
         !enabled -> Muted("Kiểm tra ngày giờ. Xoá nội dung để chọn ảnh khác.", small = true)

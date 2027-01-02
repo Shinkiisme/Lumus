@@ -70,6 +70,21 @@ fn limited(text: &str) -> &str {
         .nth(16_000)
         .map_or(text, |(i, _)| &text[..i])
 }
+// A sentence in a picture goes on over several lines, but `analyze` reads line by line.
+// shortcut: a line that goes on with a capital or a number stays apart, as it may be a new item.
+pub fn join_lines(text: &str) -> String {
+    let mut joined = String::new();
+    for line in text.lines().map(str::trim) {
+        let goes_on = line.starts_with(char::is_lowercase)
+            && !joined.is_empty()
+            && !joined.ends_with(['\n', '.', '!', '?', ':', ';']);
+        if !joined.is_empty() {
+            joined.push(if goes_on { ' ' } else { '\n' });
+        }
+        joined.push_str(line);
+    }
+    joined
+}
 // Keep original offsets even when combining accents disappear during normalization.
 fn sentences(text: &str) -> impl Iterator<Item = &str> {
     static BREAK: LazyLock<Regex> =
@@ -1214,6 +1229,22 @@ pub fn schedule_hint(
 #[cfg(test)]
 mod fusion_tests {
     use super::*;
+    #[test]
+    fn a_sentence_over_two_lines_of_a_picture_is_read_whole() {
+        let text = "THÔNG BÁO\n\nCơ sở dữ liệu: nộp phiếu chọn đề tài\ntrước 11:00 ngày 06/01/2027.\nMang theo thẻ";
+        let joined = join_lines(text);
+        assert_eq!(
+            joined,
+            "THÔNG BÁO\n\nCơ sở dữ liệu: nộp phiếu chọn đề tài trước 11:00 ngày 06/01/2027.\nMang theo thẻ"
+        );
+        let found = analyze(&joined, None);
+        assert!(
+            found
+                .iter()
+                .any(|f| f.date == "2027-01-06" && f.time == "11:00"),
+            "{found:?}"
+        );
+    }
     #[test]
     fn corroboration_and_conflicting_actions_have_different_floors() {
         let mut p = hybrid::Prediction {
