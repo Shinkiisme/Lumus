@@ -2,6 +2,33 @@ use super::*;
 pub(super) fn enc(s: &str) -> String {
     percent_encoding::utf8_percent_encode(s, percent_encoding::NON_ALPHANUMERIC).to_string()
 }
+// Google says 403 both for "too fast" and for "not yours": only the reason tells them apart.
+fn limited(status: u16, body: &Value) -> bool {
+    status == 429
+        || status == 403
+            && body["error"]["errors"].as_array().is_some_and(|errors| {
+                errors.iter().any(|e| {
+                    matches!(
+                        e["reason"].as_str(),
+                        Some("rateLimitExceeded" | "userRateLimitExceeded" | "quotaExceeded")
+                    )
+                })
+            })
+}
+// A write's answer. `LIMITED` means no further write can pass for now.
+fn written(r: reqwest::blocking::Response) -> Result<Value> {
+    let status = r.status().as_u16();
+    if matches!(status, 403 | 429) {
+        let body = r.json().unwrap_or(Value::Null);
+        return Err(if limited(status, &body) {
+            LIMITED
+        } else {
+            REFUSED
+        });
+    }
+    ok(status)?;
+    r.json().map_err(|_| OFFLINE)
+}
 pub(super) struct Remote<'a> {
     pub http: crate::Http,
     pub token: &'a str,
@@ -91,22 +118,28 @@ impl Remote<'_> {
                     .bearer_auth(self.token)
                     .send()
                     .map_err(|_| OFFLINE)?;
-                ok(r.status().as_u16())?;
-                r.json().map_err(|_| OFFLINE)
+                written(r)
             }
             409 | 412 => {
                 Err("Sự kiện này vừa được sửa ở nơi khác. Đồng bộ lại để lấy bản mới nhất.")
             }
-            n => {
-                ok(n)?;
-                r.json().map_err(|_| OFFLINE)
-            }
+            _ => written(r),
         }
     }
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_rate_limits_stop_the_pass() {
+        let reason = |r: &str| json!({"error":{"errors":[{"reason":r}]}});
+        assert!(limited(429, &Value::Null));
+        assert!(limited(403, &reason("userRateLimitExceeded")));
+        assert!(limited(403, &reason("rateLimitExceeded")));
+        assert!(!limited(403, &reason("forbiddenForNonOrganizer")));
+        assert!(!limited(403, &Value::Null));
+        assert!(!limited(500, &reason("rateLimitExceeded")));
+    }
     #[test]
     fn incomplete() {
         assert!(

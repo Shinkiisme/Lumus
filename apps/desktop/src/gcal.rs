@@ -355,11 +355,13 @@ fn call(
     let value = response.json().unwrap_or(Value::Null);
     Ok((status, value))
 }
+const LIMITED: &str = "Google tạm chặn vì cập nhật quá nhiều lần. Lumus sẽ thử lại sau.";
+const REFUSED: &str = "Google không nhận cập nhật lịch lần này. Lumus sẽ thử lại sau.";
 fn ok(status: u16) -> Result<()> {
     match status {
         200..=299 => Ok(()),
-        403 | 429 => Err("Google tạm chặn vì cập nhật quá nhiều lần. Lumus sẽ thử lại sau."),
-        _ => Err("Google không nhận cập nhật lịch lần này. Lumus sẽ thử lại sau."),
+        403 | 429 => Err(LIMITED),
+        _ => Err(REFUSED),
     }
 }
 

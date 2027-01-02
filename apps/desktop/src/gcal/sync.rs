@@ -863,6 +863,11 @@ fn reconcile(api: &Remote, s: &mut State, events: &[Event], rows: &mut Vec<RowDa
         }
         let v = match api.write(s, &id, &l.etag, body) {
             Ok(v) => v,
+            // The rest stay pending: asking on would only prolong the block.
+            Err(LIMITED) => {
+                failed = Some(LIMITED);
+                break;
+            }
             Err(e) => {
                 // One failing event must not block the rest.
                 failed.get_or_insert(e);
