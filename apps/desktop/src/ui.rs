@@ -670,7 +670,7 @@ fn avoid_software_gpu() {
     drop(instance);
     if software {
         eprintln!("Không có card đồ hoạ, vẽ bằng CPU.");
-        // SAFETY: the instance is gone and the app has not started a thread of its own.
+        // SAFETY: only `run` calls this, before it starts any thread, and the instance is gone.
         unsafe { std::env::set_var("ICED_BACKEND", "tiny-skia") };
     }
 }
@@ -691,11 +691,14 @@ fn shot_window_size(preview: bool) -> Option<(f32, f32)> {
 }
 
 pub fn run(preview: bool, open: Option<String>) -> Result<()> {
+    if !preview && !platform::single_instance(open.as_deref())? {
+        week::login::ensure_running();
+        return Ok(());
+    }
+    // Before everything below: it may set an environment variable, and that code starts threads.
+    avoid_software_gpu();
     if !preview {
         week::login::ensure_running();
-    }
-    if !preview && !platform::single_instance(open.as_deref())? {
-        return Ok(());
     }
     #[cfg(target_os = "macos")]
     if !preview {
@@ -711,7 +714,6 @@ pub fn run(preview: bool, open: Option<String>) -> Result<()> {
     if !preview {
         std::thread::spawn(crate::academic::refresh);
     }
-    avoid_software_gpu();
     let boot = move || {
         let (mut app, mut task) = App::new(preview);
         if preview {
