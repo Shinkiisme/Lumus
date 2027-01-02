@@ -378,6 +378,16 @@ function copyCommands() {
   });
 }
 
+// The page already states a number that holds; this only raises it, in round hundreds.
+async function downloads() {
+  const shown = document.getElementById("downloads");
+  try {
+    const reply = await fetch("/api/downloads");
+    const hundreds = Math.floor((await reply.json()).total / 100) * 100;
+    if (hundreds > Number(shown.textContent)) shown.textContent = hundreds.toLocaleString("vi-VN");
+  } catch {}
+}
+
 // Links such as #iphone and #os-linux open the answer they point at.
 function openTarget() {
   const target = document.getElementById(location.hash.slice(1));
@@ -398,6 +408,7 @@ if (document.getElementById("app")) {
   fileCheck();
   film();
   copyCommands();
+  downloads();
   openTarget();
   addEventListener("hashchange", openTarget);
 } else {
