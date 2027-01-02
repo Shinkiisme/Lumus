@@ -71,6 +71,7 @@ pub(crate) fn lock() -> Result<MutexGuard<'static, ()>> {
     let guard = WRITER.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(update) = read_optional::<Option<Update>>(journal())?.flatten() {
         strict_load()?;
+        let _tasks = personal::lock()?;
         update.finish(&mut personal::load()?)?;
         exams::mobile::forget();
     }
@@ -84,6 +85,7 @@ fn update(
     let _guard = lock()?;
     let prefs = crate::alerts::Preferences::load()?;
     let portal::Data { classes, exams, .. } = portal::strict_load()?;
+    let _tasks = personal::lock()?;
     let mut entries = personal::load()?;
     let now = Local::now().naive_local();
     let old = strict_load()?;
@@ -267,6 +269,11 @@ pub(crate) fn verify_recovery() {
     assert_eq!(fs::read(path()).unwrap(), b"broken");
     assert_eq!(fs::read(&tasks).unwrap(), old);
     fs::write(path(), b"[]").unwrap();
+    {
+        let _pruning = personal::lock().unwrap();
+        assert!(lock().is_err());
+        assert_eq!(fs::read(&tasks).unwrap(), old);
+    }
     drop(lock().unwrap());
     assert_eq!(
         personal::mobile::linked(&personal::load().unwrap()[0])

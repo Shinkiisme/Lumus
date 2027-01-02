@@ -26,6 +26,7 @@ pub fn classroom_mode(id: String, mode: String) -> Result<String, LumusError> {
 
 #[uniffi::export]
 pub fn classroom_disconnect() -> Result<(), LumusError> {
+    let _pass = crate::reminders::lock()?;
     classroom::disconnect()?;
     crate::ui::subjects::mobile::forget();
     Ok(())

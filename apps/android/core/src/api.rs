@@ -1078,6 +1078,11 @@ mod tests {
         for name in files {
             fs::write(dir.join(name), "{}").unwrap();
         }
+        {
+            let _pass = crate::reminders::lock().unwrap();
+            assert!(classroom_disconnect().is_err());
+            assert!(dir.join("classroom.json").exists());
+        }
         classroom_disconnect().unwrap();
         assert!(files.iter().all(|name| !dir.join(name).exists()));
         assert!(cached_deadlines().is_none());

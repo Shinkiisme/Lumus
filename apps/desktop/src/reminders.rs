@@ -1082,9 +1082,8 @@ fn write(path: &std::path::Path, bytes: &[u8], settled: bool) -> Result<()> {
     Ok(())
 }
 
-fn lock_file() -> Result<File> {
-    let dir = data_dir();
-    fs::create_dir_all(&dir).map_err(|_| STATE_ERROR)?;
+fn lock_file(dir: &std::path::Path) -> Result<File> {
+    fs::create_dir_all(dir).map_err(|_| STATE_ERROR)?;
     File::options()
         .create(true)
         .truncate(false)
@@ -1099,7 +1098,7 @@ pub(crate) fn wait_lock(
     longest: std::time::Duration,
     wanted: impl Fn() -> bool,
 ) -> Result<Option<File>> {
-    let lock = lock_file()?;
+    let lock = lock_file(&data_dir())?;
     let end = std::time::Instant::now() + longest;
     loop {
         match lock.try_lock() {
@@ -1115,7 +1114,11 @@ pub(crate) fn wait_lock(
 }
 
 pub(crate) fn lock() -> Result<File> {
-    let lock = lock_file()?;
+    lock_in(&data_dir())
+}
+
+pub(crate) fn lock_in(dir: &std::path::Path) -> Result<File> {
+    let lock = lock_file(dir)?;
     lock.try_lock()
         .map_err(|_| "Lumus đang kiểm tra nhắc hạn ở nền. Đợi một chút rồi thử lại.")?;
     Ok(lock)
