@@ -783,10 +783,15 @@ pub fn run_reminders() -> Result<()> {
     Ok(crate::reminders::run()?)
 }
 
-/// Exact Doze alarm wakeup pass: checks Moodle regardless of sync interval cooldown.
+#[uniffi::export(with_foreign)]
+pub trait AlarmWork: Send + Sync {
+    fn active(&self) -> bool;
+}
+
+/// False when the alarm could not acquire the reminder lock.
 #[uniffi::export]
-pub fn run_alarm_reminders() -> Result<()> {
-    Ok(crate::reminders::run_alarm()?)
+pub fn run_alarm_reminders(work: Arc<dyn AlarmWork>) -> Result<bool> {
+    Ok(crate::reminders::run_alarm(|| work.active())?)
 }
 
 #[derive(uniffi::Record)]
@@ -1104,6 +1109,15 @@ mod tests {
             fake.clone(),
             1,
         );
+        let held = crate::reminders::lock().unwrap();
+        assert!(!crate::reminders::run_alarm(|| false).unwrap());
+        let release = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            drop(held);
+        });
+        assert!(crate::reminders::run_alarm(|| true).unwrap());
+        release.join().unwrap();
+        assert!(!platform::data_dir().join("last-check").exists());
         assert!(!studies().ready);
         assert!(save_studies("cntt".into(), None, Some("bogus".into())).is_err());
         // An IT student needs a program before the sites are known.
