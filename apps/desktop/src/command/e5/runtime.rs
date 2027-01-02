@@ -98,21 +98,31 @@ fn weights(blob: &[u8], index: &str) -> ReadResult<HashMap<String, Vec<f32>>> {
         .collect()
 }
 
+fn environment() -> ReadResult<&'static ort::environment::Environment> {
+    // The runtime starts once per process, even when Android drops both sessions.
+    static ENV: std::sync::OnceLock<ort::environment::Environment> = std::sync::OnceLock::new();
+    if let Some(env) = ENV.get() {
+        return Ok(env);
+    }
+    let path = runtime_path()
+        .inspect_err(|_| crate::shared::errlog::write("Command reader, no runtime path"))?;
+    let env = ort::init_from(path)
+        .map_err(failed("runtime", ReadError::Unavailable))?
+        .build()
+        .map_err(failed("runtime", ReadError::Unavailable))?;
+    Ok(ENV.get_or_init(|| env))
+}
+
 impl Reader {
     pub fn load() -> ReadResult<Self> {
         use ReadError::{Invalid, Unavailable};
-        let path = runtime_path()
-            .inspect_err(|_| crate::shared::errlog::write("Command reader, no runtime path"))?;
-        let env = ort::init_from(path)
-            .map_err(failed("runtime", Unavailable))?
-            .build()
-            .map_err(failed("runtime", Unavailable))?;
+        let env = environment()?;
         let models: [&[u8]; 2] = [
             include_bytes!("data/h1.onnx"),
             include_bytes!("data/h2.onnx"),
         ];
         let nets = pair(|i| {
-            Session::builder(&env)
+            Session::builder(env)
                 .map_err(failed("session", Unavailable))?
                 .with_intra_threads(2)
                 .map_err(failed("session", Unavailable))?

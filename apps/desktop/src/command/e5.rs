@@ -29,9 +29,17 @@ pub(super) enum ReadError {
 }
 type ReadResult<T> = Result<T, ReadError>;
 static READER: Mutex<Option<Reader>> = Mutex::new(None);
+#[cfg(lumus_mobile)]
+pub(crate) fn release_reader() -> bool {
+    READER
+        .lock()
+        .unwrap_or_else(|broken| broken.into_inner())
+        .take()
+        .is_some()
+}
+
 fn with_reader<T>(f: impl FnOnce(&mut Reader) -> ReadResult<T>) -> ReadResult<T> {
-    // Reading changes nothing in the reader, so it stays good after a panic. It cannot be
-    // loaded again either: the runtime starts once per process.
+    // Reading changes nothing in the reader, so it stays good after a panic.
     let mut slot = READER.lock().unwrap_or_else(|broken| broken.into_inner());
     if slot.is_none() {
         *slot = Some(Reader::load()?);

@@ -144,6 +144,8 @@ pub(crate) use re;
 mod ask;
 #[path = "command/e5.rs"]
 mod e5;
+#[cfg(lumus_mobile)]
+pub(crate) use e5::release_reader;
 #[path = "command/ending.rs"]
 mod ending;
 pub(crate) use ending::{Which, about_ending, ending};

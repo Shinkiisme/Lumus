@@ -3,6 +3,8 @@ package io.lumus.android
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN
+import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -84,6 +86,11 @@ class LumusApp : Application() {
         preferences.edit().clear().commit()
     }
 
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(base)
+        Thread.setDefaultUncaughtExceptionHandler(CrashLog(Thread.getDefaultUncaughtExceptionHandler()) { errorLog })
+    }
+
     override fun onCreate() {
         super.onCreate()
         dom = preferences.getBoolean("dom", true)
@@ -110,6 +117,12 @@ class LumusApp : Application() {
             // Alarms do not survive a reboot or an update; the periodic pass also re-arms it.
             ReminderAlarm.schedule(this)
         }.start()
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        // Releasing waits for any current command and leaves its preview intact.
+        if (level >= TRIM_MEMORY_UI_HIDDEN) Thread { uniffi.lumus_core.releaseCommandReader() }.start()
     }
 
     companion object {
