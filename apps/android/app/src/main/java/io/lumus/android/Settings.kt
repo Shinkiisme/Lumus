@@ -19,10 +19,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import uniffi.lumus_core.AlertMode
 import uniffi.lumus_core.AlertSettings
 import uniffi.lumus_core.alertPreset
@@ -102,7 +104,16 @@ fun SettingsScreen(ui: UiState, modifier: Modifier, model: LumusModel) {
         Setting("dom", "Đóm", switch = app.dom) { app.showDom(!app.dom) }
         Spacer(Modifier.height(12.dp))
         Setting("book", "Hướng dẫn sử dụng") { model.go(GuideScreen.Topics) }
-        if (!ui.sample) FeedbackRow { model.notify("Đã gửi góp ý. Cảm ơn bạn!") }
+        if (!ui.sample) {
+            FeedbackRow { model.notify("Đã gửi góp ý. Cảm ơn bạn!") }
+            val context = LocalContext.current
+            val scope = rememberCoroutineScope()
+            if (remember { context.errorLog.isFile }) Setting("file", "Nhật ký lỗi") {
+                scope.launch {
+                    runCatching { context.shareErrorLog() }.onFailure { model.notify("Không mở được nhật ký lỗi.") }
+                }
+            }
+        }
         FlowRow(Modifier.fillMaxWidth().padding(horizontal = Edge - RowPad, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             LButton("Quyền riêng tư", { model.go(GuideScreen.Privacy) }, kind = Kind.Quiet)
             if (!ui.sample) {

@@ -2,6 +2,7 @@
 <paths>
     <files-path name="materials" path="data/materials/" />
     <files-path name="school" path="data/school/" />
+    <cache-path name="reports" path="reports/" />
     <cache-path name="updates" path="updates/" />
     <cache-path name="captures" path="captures/" />
 </paths>

@@ -3,6 +3,7 @@ package io.lumus.android
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -82,6 +83,11 @@ class LumusApp : Application() {
         textScale = TextScale.Normal
         applyEdgeAi(true)
         preferences.edit().clear().commit()
+    }
+
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(base)
+        Thread.setDefaultUncaughtExceptionHandler(CrashLog(Thread.getDefaultUncaughtExceptionHandler()) { errorLog })
     }
 
     override fun onCreate() {

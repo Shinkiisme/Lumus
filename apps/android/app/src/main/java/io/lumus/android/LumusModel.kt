@@ -808,6 +808,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
             loginOpsLock.withLock {
                 io {
                     coreSignOutAndWipe()
+                    app.sharedLog.delete()
                     app.loginSync.cancelAll()
                     WorkManager.getInstance(app).cancelUniqueWork("reminder-alarm")
                 }

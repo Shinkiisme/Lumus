@@ -142,6 +142,13 @@ jobs:
             # The app refuses larger updates (MAX_APK in Release.kt).
             if find apps/android/app/build/outputs/apk/release -name "*-$abi*.apk" -size +200M | grep .; then echo "::error::APK vượt quá 200 MiB"; exit 1; fi
           done
+      - name: Save the release stack trace mapping
+        if: inputs.sign
+        uses: actions/upload-artifact@v7
+        with:
+          name: Lumus-Android-mapping
+          path: apps/android/app/build/outputs/mapping/release/mapping.txt
+          if-no-files-found: error
       - name: Clean up keystore files
         if: always() && inputs.sign
         run: rm -f "${RUNNER_TEMP}/release.jks" "${RUNNER_TEMP}/keystore.properties"
