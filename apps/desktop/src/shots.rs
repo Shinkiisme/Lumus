@@ -1088,7 +1088,12 @@ fn frame_times() {
             println!("{line}");
             if let (Some(dir), Some(rgba)) = (&pictures, last) {
                 let mut ppm = format!("P6 {} {} 255\n", pixels.width, pixels.height).into_bytes();
-                ppm.extend(rgba.chunks_exact(4).flat_map(|p| [p[0], p[1], p[2]]));
+                ppm.extend(
+                    rgba.as_chunks::<4>()
+                        .0
+                        .iter()
+                        .flat_map(|p| [p[0], p[1], p[2]]),
+                );
                 let name = what.replace([' ', ','], "-");
                 let set = if crowded { "big" } else { "small" };
                 fs::write(dir.join(format!("{set}-{name}.ppm")), ppm).unwrap();
