@@ -1341,7 +1341,8 @@ fn run_with(alarm_lock: Option<File>) -> Result<()> {
     // Android runs calendar sync in ReminderWorker after acquiring a Google grant.
     #[cfg(not(lumus_mobile))]
     if let Err(e) = crate::ui::gcal::background(std::mem::take(&mut pending.courses)) {
-        result = Err(e);
+        // A broken cache is rewritten by the window; failing here would ask Courses every pass.
+        eprintln!("{e}");
     }
     #[cfg(lumus_mobile)]
     {

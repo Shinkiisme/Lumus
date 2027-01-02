@@ -24,9 +24,14 @@ pub fn classroom_mode(id: String, mode: String) -> Result<String, LumusError> {
     classroom_data()
 }
 
+// Background passes finish within this time; the test only checks that a busy one is respected.
+const DISCONNECT_WAIT: std::time::Duration =
+    std::time::Duration::from_secs(if cfg!(test) { 0 } else { 60 });
+
 #[uniffi::export]
 pub fn classroom_disconnect() -> Result<(), LumusError> {
-    let _pass = crate::reminders::lock()?;
+    let _pass = crate::reminders::wait_lock(DISCONNECT_WAIT, || true)?
+        .ok_or("Lumus đang đồng bộ. Đợi một chút rồi thử lại.")?;
     classroom::disconnect()?;
     crate::ui::subjects::mobile::forget();
     Ok(())
