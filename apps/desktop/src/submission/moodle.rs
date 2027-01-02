@@ -1444,7 +1444,7 @@ impl Session {
     pub(super) fn new(site: Site, id: u64) -> Result<Self> {
         Ok(Self {
             client: crate::client()?,
-            transfer: crate::client_with_timeout(Duration::from_secs(240))?,
+            transfer: crate::client_with_timeout(Duration::from_secs(600))?,
             token: login::saved(site)?.ok_or(crate::INVALID_TOKEN)?,
             site,
             id,
