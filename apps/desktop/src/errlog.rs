@@ -7,7 +7,6 @@ const LIMIT: u64 = 256 << 10;
 static DIR: OnceLock<PathBuf> = OnceLock::new();
 
 // Until this is called, messages only go to stderr, as in tests.
-#[cfg_attr(lumus_mobile, allow(dead_code))]
 pub(crate) fn init(dir: PathBuf) {
     if DIR.set(dir).is_err() {
         return;
@@ -27,7 +26,10 @@ pub(crate) fn write(message: impl Display) {
     let text = message.to_string();
     // Unlike eprintln!, this does not panic when stderr is gone.
     let _ = writeln!(std::io::stderr(), "{text}");
-    if let Some(dir) = DIR.get() {
+    // Being offline is no fault, and every background pass would say it again.
+    if let Some(dir) = DIR.get()
+        && !text.contains("Kiểm tra mạng")
+    {
         append(dir, &text);
     }
 }

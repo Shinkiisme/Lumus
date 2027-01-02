@@ -212,7 +212,7 @@ fn read(
                 Ok(None)
             }
             Err(e) => {
-                eprintln!("Classroom: {e}");
+                crate::shared::errlog::write(format_args!("Classroom: {e}"));
                 Ok(kept.cloned())
             }
         }

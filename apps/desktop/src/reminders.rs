@@ -1295,13 +1295,13 @@ fn run_with(alarm_lock: Option<File>) -> Result<()> {
                 Ok(())
             }
         }) {
-            eprintln!("{}: {e}", site.name);
+            crate::shared::errlog::write(format_args!("{}: {e}", site.name));
             result = Err(e);
             if let Ok(Some(token)) = login::saved(*site) {
                 let completed = agenda::completed().unwrap_or_default();
                 match saved_reminders(&dir, *site, &token, &completed, &prefs, quiet, None) {
                     Ok(saved) => pending.merge(index, saved),
-                    Err(e) => eprintln!("{}: {e}", site.name),
+                    Err(e) => crate::shared::errlog::write(format_args!("{}: {e}", site.name)),
                 }
             }
         }
@@ -1313,7 +1313,7 @@ fn run_with(alarm_lock: Option<File>) -> Result<()> {
         && !alarm
         && let Err(e) = crate::ui::news::alerts(&studies, &active, &prefs, quiet, &mut pending)
     {
-        eprintln!("Tin trường: {e}");
+        crate::shared::errlog::write(format_args!("Tin trường: {e}"));
     }
     if !current() {
         return Ok(());
@@ -1325,14 +1325,14 @@ fn run_with(alarm_lock: Option<File>) -> Result<()> {
             pending.silent.iter().chain(&pending.notices).cloned(),
         )
     {
-        eprintln!("Lịch học: {e}");
+        crate::shared::errlog::write(format_args!("Lịch học: {e}"));
     }
     if ready
         && current()
         && let Err(e) =
             crate::ui::exams::alerts(&studies, &active, &prefs, quiet, !alarm, &mut pending)
     {
-        eprintln!("Lịch thi: {e}");
+        crate::shared::errlog::write(format_args!("Lịch thi: {e}"));
     }
     if lock.set_len(mask).is_err() {
         result = Err(STATE_ERROR);
@@ -1342,7 +1342,7 @@ fn run_with(alarm_lock: Option<File>) -> Result<()> {
     #[cfg(not(lumus_mobile))]
     if let Err(e) = crate::ui::gcal::background(std::mem::take(&mut pending.courses)) {
         // A broken cache is rewritten by the window; failing here would ask Courses every pass.
-        eprintln!("{e}");
+        crate::shared::errlog::write(e);
     }
     #[cfg(lumus_mobile)]
     {
@@ -1387,7 +1387,7 @@ fn run_with(alarm_lock: Option<File>) -> Result<()> {
     // and history commit even if the user disconnects in another process.
     let classroom_guard = if ready {
         crate::classroom::guard()
-            .inspect_err(|e| eprintln!("Classroom: {e}"))
+            .inspect_err(|e| crate::shared::errlog::write(format_args!("Classroom: {e}")))
             .ok()
     } else {
         None
@@ -1403,7 +1403,7 @@ fn run_with(alarm_lock: Option<File>) -> Result<()> {
                     .extend(batch.details.assignments);
                 pending.files.extend(batch.files);
             }
-            Err(e) => eprintln!("Classroom: {e}"),
+            Err(e) => crate::shared::errlog::write(format_args!("Classroom: {e}")),
         }
     }
     // State is saved only after the popup, so a failed one is retried next run.
@@ -1415,7 +1415,7 @@ fn run_with(alarm_lock: Option<File>) -> Result<()> {
         return Ok(());
     }
     let mut groups = grouping::Index::load(&dir)
-        .inspect_err(|e| eprintln!("{e}"))
+        .inspect_err(|e| crate::shared::errlog::write(e))
         .ok();
     let mut popups = match &mut groups {
         Some(index) => index.prepare(&pending),
@@ -1423,10 +1423,10 @@ fn run_with(alarm_lock: Option<File>) -> Result<()> {
     };
     let offset = pending.notices.len();
     if let Err(e) = crate::ui::personal::alerts(&prefs, quiet, &mut pending) {
-        eprintln!("{e}");
+        crate::shared::errlog::write(e);
     }
     if let Err(e) = crate::ui::edits::alerts(&prefs, quiet, &mut pending) {
-        eprintln!("{e}");
+        crate::shared::errlog::write(e);
     }
     for n in &pending.notices[offset..] {
         if let Some(idx) = &mut groups {
@@ -1715,7 +1715,7 @@ fn forums(
                 Err(crate::INVALID_TOKEN) => return Err(crate::INVALID_TOKEN),
                 // One closed forum must not hide the others.
                 Err(e) => {
-                    eprintln!("{e}");
+                    crate::shared::errlog::write(e);
                     continue;
                 }
             };
@@ -1985,7 +1985,7 @@ fn classroom_pass(prefs: &Preferences, quiet: bool) -> Result<Pending> {
         )
     }) {
         Ok(state) => pending.files.extend(state),
-        Err(e) => eprintln!("Classroom: {e}"),
+        Err(e) => crate::shared::errlog::write(format_args!("Classroom: {e}")),
     }
     for n in pending.notices.iter_mut().chain(&mut pending.silent) {
         n.2.insert_str(0, "Classroom · ");
@@ -2187,7 +2187,7 @@ fn sync(
         match forums(site, dir, account, &list, forum_list, fetch, &mut pending) {
             Err(crate::INVALID_TOKEN) => return Err(crate::INVALID_TOKEN),
             Err(e) => {
-                eprintln!("Diễn đàn: {e}");
+                crate::shared::errlog::write(format_args!("Diễn đàn: {e}"));
                 None
             }
             Ok(state) => Some(state),
@@ -2243,7 +2243,7 @@ fn sync(
             &mut |item| match agenda::lookup(item.id, item.team, fetch) {
                 Err(crate::INVALID_TOKEN) => Err(crate::INVALID_TOKEN),
                 Err(e) => {
-                    eprintln!("{e}");
+                    crate::shared::errlog::write(e);
                     Ok(Status::Unknown)
                 }
                 found => found,
@@ -2283,7 +2283,7 @@ fn sync(
             &mut pending,
         ) {
             Err(crate::INVALID_TOKEN) => return Err(crate::INVALID_TOKEN),
-            Err(e) => eprintln!("Tài liệu: {e}"),
+            Err(e) => crate::shared::errlog::write(format_args!("Tài liệu: {e}")),
             Ok(state) => files.extend(state),
         }
     }

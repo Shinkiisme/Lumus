@@ -514,7 +514,7 @@ mod desktop {
             && load().is_some()
             && let Err(e) = sync(false)
         {
-            eprintln!("Google Calendar: {e}");
+            crate::shared::errlog::write(format_args!("Google Calendar: {e}"));
         }
         Ok(())
     }

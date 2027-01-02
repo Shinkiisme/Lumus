@@ -32,6 +32,7 @@ pub fn init(
     installed_at: i64,
 ) {
     crate::reminders::set_installed(installed_at);
+    crate::shared::errlog::init(PathBuf::from(&data_dir));
     platform::init(PathBuf::from(config_dir), PathBuf::from(data_dir), host);
     for site in SITES {
         let _ = login::migrate_legacy_moodle_pair(site);
