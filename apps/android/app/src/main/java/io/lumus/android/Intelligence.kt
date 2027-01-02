@@ -135,6 +135,9 @@ private fun Suggestion.course(): String {
     }
 }
 
+// The card is a lazy list item: without this, every scroll back reads every notice again.
+private val readings = Memo<Pair<String, String>, List<InsightRow>>(128) { (text, posted) -> analyzeText(text, posted) }
+
 private fun findSuggestions(ui: UiState): List<Suggestion> {
     val now = LocalDateTime.now()
     val today = now.toLocalDate().toString()
@@ -144,13 +147,13 @@ private fun findSuggestions(ui: UiState): List<Suggestion> {
         .distinctBy { it.link.ifBlank { noticeKey(it) } }.take(40)
         .flatMap { n ->
             val day = n.analysisDate()
-            analyzeText((n.body.substringBefore('\n') + "\n" + n.content).take(16000), day?.toString().orEmpty())
+            readings[(n.body.substringBefore('\n') + "\n" + n.content).take(16000) to day?.toString().orEmpty()]
                 .map { Suggestion(it, notice = n) }
         }
     val fromItems = ui.agenda?.items.orEmpty().asSequence()
         .filter { canSubmit(it.site, it.quiz) && it.status != DeadlineStatus.SUBMITTED && it.completionKey() !in ui.completed }
         .take(40).flatMap { d ->
-            analyzeText(d.description.take(16000), "").filter { row ->
+            readings[d.description.take(16000) to ""].filter { row ->
                 val due = d.real ?: d.due
                 row.date.isNotEmpty() && (row.date != dayOf(due).toString() ||
                     row.time.isNotEmpty() && row.time != clockText(due))
