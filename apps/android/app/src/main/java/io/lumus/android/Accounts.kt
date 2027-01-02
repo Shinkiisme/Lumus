@@ -38,7 +38,7 @@ fun AccountsScreen(modifier: Modifier, model: LumusModel) {
 
     fun run(block: suspend () -> String?) = scope.launch {
         busy = true
-        val err = block()
+        val err = withContext(kotlinx.coroutines.NonCancellable) { block() }
         error = err
         if (err == null) reload()
         busy = false
@@ -82,6 +82,9 @@ fun AccountsScreen(modifier: Modifier, model: LumusModel) {
         )
     }
 
+    if (busy) {
+        LumusDialog({}, "Đang xử lý…", {}) { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+    }
     val current = ask ?: return
     val (title, text, action) = when (current) {
         Ask.All -> Triple("Đăng xuất tất cả?", "Xoá mọi phiên Courses, Google Calendar và Classroom, dữ liệu bài tập, lịch thi và thông báo liên quan. Giữ tài liệu đã tải, việc cá nhân và tin trường.", "Đăng xuất")

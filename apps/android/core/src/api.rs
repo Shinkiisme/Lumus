@@ -1408,7 +1408,7 @@ mod tests {
         assert_eq!(queued.len(), 2);
         assert_eq!(queued[0].1, crate::reminders::FORUM_NEW);
         assert_eq!(queued[1].1, crate::reminders::FORUM_EDIT);
-        crate::account::sign_out_all().unwrap();
+        crate::account::verify_busy_sign_out();
         let mut old = Item {
             site: SITES[1],
             id: 1,
