@@ -207,6 +207,7 @@ enum Msg {
     Back,
     Settings,
     SettingsTab(usize),
+    OpenLogs,
     Uninstall,
     Pick(Picker),
     ConfirmUninstall,
@@ -670,7 +671,7 @@ fn avoid_software_gpu() {
     drop(instance);
     if software {
         eprintln!("Không có card đồ hoạ, vẽ bằng CPU.");
-        // SAFETY: the instance is gone and the app has not started a thread of its own.
+        // SAFETY: only `run` calls this, before it starts any thread, and the instance is gone.
         unsafe { std::env::set_var("ICED_BACKEND", "tiny-skia") };
     }
 }
@@ -691,11 +692,14 @@ fn shot_window_size(preview: bool) -> Option<(f32, f32)> {
 }
 
 pub fn run(preview: bool, open: Option<String>) -> Result<()> {
+    if !preview && !platform::single_instance(open.as_deref())? {
+        week::login::ensure_running();
+        return Ok(());
+    }
+    // Before everything below: it may set an environment variable, and that code starts threads.
+    avoid_software_gpu();
     if !preview {
         week::login::ensure_running();
-    }
-    if !preview && !platform::single_instance(open.as_deref())? {
-        return Ok(());
     }
     #[cfg(target_os = "macos")]
     if !preview {
@@ -711,7 +715,6 @@ pub fn run(preview: bool, open: Option<String>) -> Result<()> {
     if !preview {
         std::thread::spawn(crate::academic::refresh);
     }
-    avoid_software_gpu();
     let boot = move || {
         let (mut app, mut task) = App::new(preview);
         if preview {
@@ -2859,6 +2862,16 @@ impl App {
             Msg::Detail(id) => {
                 self.detail_menu = false;
                 return self.capture(Overlay::Detail(id));
+            }
+            Msg::OpenLogs => {
+                // The folder is there before the first error, so it can always be opened.
+                let dir = platform::data_dir();
+                if std::fs::create_dir_all(&dir).is_err()
+                    || dir.to_str().is_none_or(|d| subjects::launch(d).is_err())
+                {
+                    self.error = Some("Chưa mở được thư mục nhật ký lỗi.".into());
+                }
+                return Task::none();
             }
             Msg::Uninstall => {
                 if self.page == Page::Settings && !crate::flatpak() {
@@ -6194,7 +6207,15 @@ impl App {
             .padding([6, 10])
             .into()
         };
+        let logs = link(
+            row![label("Nhật ký lỗi", 13, p.blue), icon("open", 13, p.blue)]
+                .spacing(6)
+                .align_y(Center)
+                .into(),
+            Msg::OpenLogs,
+        );
         let actions = row![
+            logs,
             link(
                 row![
                     label(

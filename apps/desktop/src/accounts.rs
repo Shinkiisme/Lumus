@@ -138,6 +138,9 @@ fn purge_inner(choice: Choice) -> Result<()> {
         clear(data.join("portal.json"))?;
         clear(data.join("portal-tcta.json"))?;
         clear(data.join("portal-apcs.json"))?;
+        for file in crate::shared::errlog::FILES {
+            clear(data.join(file))?;
+        }
         // The Portal and Courses WebView profiles, with their sign-ins.
         for dir in ["portal-webview", "courses-webview"] {
             match fs::remove_dir_all(data.join(dir)) {

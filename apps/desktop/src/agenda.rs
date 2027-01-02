@@ -538,7 +538,7 @@ fn statuses_with(
                 Ok(s) => Ok((id, s)),
                 Err(crate::INVALID_TOKEN) => Err(crate::INVALID_TOKEN),
                 Err(e) => {
-                    eprintln!("{e}");
+                    crate::shared::errlog::write(e);
                     Ok((id, Status::Unknown))
                 }
             })
@@ -554,7 +554,7 @@ fn statuses_with(
                     Ok(s) => Ok((id, s)),
                     Err(crate::INVALID_TOKEN) => Err(crate::INVALID_TOKEN),
                     Err(e) => {
-                        eprintln!("{e}");
+                        crate::shared::errlog::write(e);
                         Ok((id, Status::Unknown))
                     }
                 })

@@ -2,6 +2,17 @@ use super::*;
 use ort::{session::Session, value::Tensor};
 use std::path::PathBuf;
 
+// The reader reports two codes only, so the cause goes to the log.
+fn failed<E: std::fmt::Display>(
+    step: &'static str,
+    code: ReadError,
+) -> impl FnOnce(E) -> ReadError {
+    move |cause| {
+        crate::shared::errlog::write(format_args!("Command reader, {step}: {cause}"));
+        code
+    }
+}
+
 pub(super) fn pair<T>(mut load: impl FnMut(usize) -> ReadResult<T>) -> ReadResult<[T; 2]> {
     Ok([load(0)?, load(1)?])
 }
@@ -89,26 +100,29 @@ fn weights(blob: &[u8], index: &str) -> ReadResult<HashMap<String, Vec<f32>>> {
 
 impl Reader {
     pub fn load() -> ReadResult<Self> {
-        let env = ort::init_from(runtime_path()?)
-            .map_err(|_| ReadError::Unavailable)?
+        use ReadError::{Invalid, Unavailable};
+        let path = runtime_path()
+            .inspect_err(|_| crate::shared::errlog::write("Command reader, no runtime path"))?;
+        let env = ort::init_from(path)
+            .map_err(failed("runtime", Unavailable))?
             .build()
-            .map_err(|_| ReadError::Unavailable)?;
+            .map_err(failed("runtime", Unavailable))?;
         let models: [&[u8]; 2] = [
             include_bytes!("data/h1.onnx"),
             include_bytes!("data/h2.onnx"),
         ];
         let nets = pair(|i| {
             Session::builder(&env)
-                .map_err(|_| ReadError::Unavailable)?
+                .map_err(failed("session", Unavailable))?
                 .with_intra_threads(2)
-                .map_err(|_| ReadError::Unavailable)?
+                .map_err(failed("session", Unavailable))?
                 .with_config_entry("session.intra_op.allow_spinning", "0")
-                .map_err(|_| ReadError::Unavailable)?
+                .map_err(failed("session", Unavailable))?
                 // Newest ARM chips would use kernels that no test here runs on.
                 .with_config_entry("mlas.disable_kleidiai", "1")
-                .map_err(|_| ReadError::Unavailable)?
+                .map_err(failed("session", Unavailable))?
                 .commit_from_memory(models[i])
-                .map_err(|_| ReadError::Invalid)
+                .map_err(failed("model", Invalid))
         })?;
         #[derive(serde::Deserialize)]
         struct Ranker {
@@ -117,15 +131,17 @@ impl Reader {
         Ok(Self {
             nets,
             weights: [
-                weights(include_bytes!("data/h1.bin"), include_str!("data/h1.json"))?,
-                weights(include_bytes!("data/h2.bin"), include_str!("data/h2.json"))?,
+                weights(include_bytes!("data/h1.bin"), include_str!("data/h1.json"))
+                    .inspect_err(|_| crate::shared::errlog::write("Command reader, weights 1"))?,
+                weights(include_bytes!("data/h2.bin"), include_str!("data/h2.json"))
+                    .inspect_err(|_| crate::shared::errlog::write("Command reader, weights 2"))?,
             ],
             tokenizer: tokenizers::Tokenizer::from_bytes(include_bytes!("data/tokenizer.json"))
-                .map_err(|_| ReadError::Invalid)?,
+                .map_err(failed("tokenizer", Invalid))?,
             labels: serde_json::from_str(include_str!("data/labels.json"))
-                .map_err(|_| ReadError::Invalid)?,
+                .map_err(failed("labels", Invalid))?,
             rank: serde_json::from_str::<Ranker>(include_str!("data/ranker.json"))
-                .map_err(|_| ReadError::Invalid)?
+                .map_err(failed("ranker", Invalid))?
                 .weights,
         })
     }

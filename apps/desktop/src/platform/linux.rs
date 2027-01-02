@@ -340,6 +340,17 @@ fn store_get(path: &std::path::Path, id: &str) -> Res<Option<String>, &'static s
 // `None` removes the entry, and the file itself once it is empty.
 fn store_put(path: &std::path::Path, id: &str, token: Option<&str>) -> Res<(), &'static str> {
     use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+    let dir = path.parent().ok_or(WALLET_ERROR)?;
+    ensure_dir(dir)?;
+    // Held only in here, so a caller that already holds `login.lock` cannot deadlock.
+    let lock = fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .mode(0o600)
+        .open(path.with_extension("lock"))
+        .map_err(|_| WALLET_ERROR)?;
+    lock.lock().map_err(|_| WALLET_ERROR)?;
     let mut all = store_load(path)?;
     match token {
         Some(token) => all.insert(id.to_owned(), token.to_owned()),
@@ -348,8 +359,6 @@ fn store_put(path: &std::path::Path, id: &str, token: Option<&str>) -> Res<(), &
     if all.is_empty() {
         return store_wipe(path);
     }
-    let dir = path.parent().ok_or(WALLET_ERROR)?;
-    ensure_dir(dir)?;
     let temp = path.with_extension(format!("tmp{}", std::process::id()));
     let write = fs::OpenOptions::new()
         .write(true)
@@ -1963,7 +1972,8 @@ mod tests {
         assert_eq!(mode(&path), 0o600);
         assert_eq!(mode(path.parent().unwrap()), 0o700);
         assert_eq!(store_get(&path, &a), Ok(Some("three".into())));
-        assert_eq!(fs::read_dir(path.parent().unwrap()).unwrap().count(), 1);
+        // The login file and its lock, no leftover temporary.
+        assert_eq!(fs::read_dir(path.parent().unwrap()).unwrap().count(), 2);
         store_put(&path, &a, None).unwrap();
         assert_eq!(store_get(&path, &b), Ok(Some("two".into())));
         store_put(&path, &b, None).unwrap();
@@ -1972,6 +1982,24 @@ mod tests {
         store_wipe(&path).unwrap();
         store_wipe(&path).unwrap();
         assert_eq!(store_get(&path, &a), Ok(None));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn login_file_keeps_every_concurrent_write() {
+        let root = std::env::temp_dir().join(format!("lumus-writers-{}", std::process::id()));
+        let path = root.join("logins.json");
+        std::thread::scope(|scope| {
+            for writer in 0..8 {
+                let path = &path;
+                scope.spawn(move || {
+                    for n in 0..10 {
+                        store_put(path, &format!("{writer} {n}"), Some("t")).unwrap();
+                    }
+                });
+            }
+        });
+        assert_eq!(store_load(&path).unwrap().len(), 80);
         fs::remove_dir_all(root).unwrap();
     }
 

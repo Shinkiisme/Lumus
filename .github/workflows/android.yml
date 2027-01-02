@@ -44,7 +44,20 @@ jobs:
           rustup update stable --no-self-update
           rustup default stable
           rustup target add aarch64-linux-android x86_64-linux-android
-          cargo +stable install cargo-ndk --locked
+      # Releases reach this workflow on a tag and build from source alone, so no cache can change them.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        with:
+          key: android
+          workspaces: apps/android/core
+      - uses: taiki-e/install-action@81b89d44df846439960c6ad4e5581e1a72ab5ba7 # v2.91.16
+        with:
+          tool: cargo-ndk,cargo-audit
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        with:
+          # The open-source cache; the default one has its own terms of use.
+          cache-provider: basic
       - name: Test Android Rust core
         working-directory: apps/android/core
         run: |
@@ -53,9 +66,7 @@ jobs:
           cargo +stable test --locked
       - name: Check Android Rust dependencies for known vulnerabilities
         working-directory: apps/android/core
-        run: |
-          cargo +stable install cargo-audit --locked
-          cargo audit
+        run: cargo audit
       - name: Prepare signing keystore
         if: inputs.sign
         env:

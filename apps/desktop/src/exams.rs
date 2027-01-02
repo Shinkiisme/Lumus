@@ -1413,7 +1413,7 @@ fn queue_save(write: impl FnOnce() + Send + 'static) {
         tx
     });
     if SAVES.send(Box::new(write)).is_err() {
-        eprintln!("Không lưu được dữ liệu lịch thi.")
+        crate::shared::errlog::write("Không lưu được dữ liệu lịch thi.")
     }
 }
 // User choices are term-specific. Only an explicit edit may change them.
@@ -1505,7 +1505,7 @@ fn save_cache(profile: String, stamp: i64, slots: &[Slot]) {
         && (fs::create_dir_all(platform::data_dir()).is_err()
             || reminders::save(&cache_path(), &bytes).is_err())
     {
-        eprintln!("Không lưu được lịch thi.");
+        crate::shared::errlog::write("Không lưu được lịch thi.");
     }
 }
 // Every course on the signed-in Courses sites, whether any site was signed in, and whether one failed.

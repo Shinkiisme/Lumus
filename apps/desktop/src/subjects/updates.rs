@@ -241,7 +241,7 @@ pub(crate) fn check(
                 Err(crate::INVALID_TOKEN) => return Err(crate::INVALID_TOKEN),
                 // This course keeps what it had; the others go on.
                 Err(e) => {
-                    eprintln!("{e}");
+                    crate::shared::errlog::write(e);
                     continue;
                 }
             };
@@ -376,7 +376,7 @@ fn mark(
         .map_err(|_| DISK)
         .and_then(|_| reminders::save(&path, &serde_json::to_vec(&history).map_err(|_| DISK)?));
     if let Err(e) = saved {
-        eprintln!("{e}");
+        crate::shared::errlog::write(e);
     }
     marks
 }

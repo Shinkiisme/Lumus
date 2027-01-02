@@ -78,13 +78,9 @@ impl Cache {
     }
 
     fn fonts(&mut self) -> Arc<usvg::fontdb::Database> {
-        // TODO: Reuse `cosmic-text` font database
+        // Lumus: its SVGs hold no text, and reading every system font stalls the drawing thread.
         self.fontdb
-            .get_or_insert_with(|| {
-                let mut fontdb = usvg::fontdb::Database::new();
-                fontdb.load_system_fonts();
-                Arc::new(fontdb)
-            })
+            .get_or_insert_with(|| Arc::new(usvg::fontdb::Database::new()))
             .clone()
     }
 
@@ -359,6 +355,11 @@ impl std::fmt::Debug for Svg {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_no_system_fonts() {
+        assert!(Cache::default().fonts().is_empty());
+    }
 
     #[test]
     fn keeps_what_was_steady_and_fits() {
