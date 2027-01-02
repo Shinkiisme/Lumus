@@ -343,14 +343,8 @@ class AndroidHost(context: Context) : Host {
                 val scale = 3508f / maxOf(p.width, p.height).coerceAtLeast(1)
                 val w = (p.width * scale).toInt().coerceAtLeast(1)
                 val h = (p.height * scale).toInt().coerceAtLeast(1)
-                val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-                try {
-                    bitmap.eraseColor(Color.WHITE)
+                tess.readPage(w, h) { bitmap ->
                     p.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
-                    tess.setImage(bitmap)
-                    tess.getUTF8Text()
-                } finally {
-                    bitmap.recycle()
                 }
             }
         } catch (e: Exception) {
@@ -368,4 +362,18 @@ class AndroidHost(context: Context) : Host {
         const val AES = "AES/GCM/NoPadding"
         const val IV = 12
     }
+}
+
+internal inline fun TessBaseAPI.readPage(width: Int, height: Int, render: (Bitmap) -> Unit): String? {
+    // Tesseract retains the last page and makes its own copy of the next bitmap.
+    clear()
+    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    try {
+        bitmap.eraseColor(Color.WHITE)
+        render(bitmap)
+        setImage(bitmap)
+    } finally {
+        bitmap.recycle()
+    }
+    return getUTF8Text()
 }
