@@ -1277,7 +1277,9 @@ fn run_with(force: bool) -> Result<()> {
     // Before the popup, whose failure ends the run; a calendar error never stops reminders.
     // Android runs calendar sync in ReminderWorker after acquiring a Google grant.
     #[cfg(not(lumus_mobile))]
-    crate::ui::gcal::background(std::mem::take(&mut pending.courses));
+    if let Err(e) = crate::ui::gcal::background(std::mem::take(&mut pending.courses)) {
+        result = Err(e);
+    }
     #[cfg(lumus_mobile)]
     {
         if crate::account::epoch() != account_ep {
@@ -1413,12 +1415,9 @@ fn run_with(force: bool) -> Result<()> {
             Local::now().timestamp().to_string().as_bytes(),
         );
     }
+    drop(lock);
     #[cfg(not(lumus_mobile))]
-    if due
-        && studies
-            .faculty
-            .is_some_and(|f| f.key != crate::FACULTIES[0].key || studies.program.is_some())
-    {
+    if due && ready {
         crate::ui::school::background(&studies);
     }
     result
@@ -2715,6 +2714,49 @@ mod tests {
         for due in [91000, 3600] {
             assert_eq!(plan(Some((90000, 24)), due, 0), Some("Hạn nộp đã thay đổi"));
         }
+    }
+
+    #[cfg(all(target_os = "linux", not(lumus_mobile)))]
+    #[test]
+    fn background_updates_the_week_without_calendar() {
+        // GLib caches XDG paths, so isolate the cache writer in its own process.
+        if std::env::var_os("LUMUS_WEEK_TEST").is_none() {
+            let root = std::env::temp_dir().join(format!("lumus-week-{}", std::process::id()));
+            let status = std::process::Command::new(std::env::current_exe().unwrap())
+                .arg("background_updates_the_week_without_calendar")
+                .env("LUMUS_WEEK_TEST", "1")
+                .env("XDG_DATA_HOME", &root)
+                .env("XDG_CONFIG_HOME", &root)
+                .env("XDG_CACHE_HOME", &root)
+                .status()
+                .unwrap();
+            assert!(status.success());
+            fs::remove_dir_all(root).unwrap();
+            return;
+        }
+        let _pass = lock().unwrap();
+        let _busy = crate::ui::gcal::lock().unwrap();
+        let now = Local::now().naive_local();
+        let mut item = lab(now + chrono::Duration::days(1));
+        item.status = Status::Submitted;
+        let path = data_dir().join(SAVED_ITEMS);
+        save(&path, &agenda::pack(now, &[item.clone()])).unwrap();
+        item.due += chrono::Duration::days(1);
+        item.status = Status::Pending;
+        crate::ui::gcal::background(vec![(
+            item.site,
+            agenda::Loaded {
+                items: vec![item.clone()],
+                quiz_missing: false,
+            },
+        )])
+        .unwrap();
+        let (_, rows) = agenda::unpack(&fs::read(path).unwrap()).unwrap();
+        assert_eq!(
+            rows[0].due.and_utc().timestamp(),
+            item.due.and_utc().timestamp()
+        );
+        assert_eq!(rows[0].status, Status::Submitted);
     }
 
     #[cfg(not(lumus_mobile))]

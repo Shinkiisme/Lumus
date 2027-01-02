@@ -507,14 +507,16 @@ mod desktop {
         result.map(|()| state)
     }
 
-    // The background task's turn: quiet when Google is not connected.
-    pub(crate) fn background(fresh: Vec<(Site, agenda::Loaded)>) {
+    // The caller holds reminders.lock, like the window's cache writer.
+    pub(crate) fn background(fresh: Vec<(Site, agenda::Loaded)>) -> Result<()> {
+        refresh_background(fresh)?;
         if available()
             && load().is_some()
-            && let Err(e) = refresh_background(fresh)
+            && let Err(e) = sync(false)
         {
             eprintln!("Google Calendar: {e}");
         }
+        Ok(())
     }
     fn merge_courses(items: &mut Vec<Item>, site: Site, mut fresh: agenda::Loaded) {
         let statuses: BTreeMap<_, _> = items
@@ -533,7 +535,6 @@ mod desktop {
         items.extend(fresh.items);
     }
     fn refresh_background(fresh: Vec<(Site, agenda::Loaded)>) -> Result<()> {
-        let _guard = lock()?;
         if !fresh.is_empty() {
             let mut items = read_courses()?;
             for (site, rows) in fresh {
@@ -544,7 +545,7 @@ mod desktop {
             items.sort_by_key(Item::cursor);
             reminders::save(&cache_path(), &agenda::pack(now, &items))?;
         }
-        sync_locked(false).map(|_| ())
+        Ok(())
     }
 
     fn random(bytes: usize) -> Result<String> {
