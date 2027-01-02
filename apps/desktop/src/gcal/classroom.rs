@@ -86,8 +86,10 @@ pub(crate) fn background() {
 
 // The caller holds the reminder lock while clearing the pending notifications.
 pub(crate) fn disconnect() -> Result<()> {
+    let grant = desktop::classroom_grant();
     let cleared = core::disconnect();
     platform::clear_web(CLASSROOM)?;
+    desktop::revoke(grant);
     cleared
 }
 
