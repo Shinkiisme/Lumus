@@ -192,7 +192,8 @@ fn picture(w: f32, h: f32, p: Paint, s: Shape) -> svg::Handle {
     // Everything the drawing depends on.
     type Key = ([u32; 11], [[u8; 4]; 3]);
     thread_local! {
-        static CACHE: RefCell<HashMap<Key, svg::Handle>> = RefCell::default();
+        // Each with the draw it was last used in.
+        static CACHE: RefCell<(u64, HashMap<Key, (u64, svg::Handle)>)> = RefCell::default();
     }
     let (wide, tall) = (crate::icons::pixels(w), crate::icons::pixels(h));
     let key = (
@@ -202,12 +203,13 @@ fn picture(w: f32, h: f32, p: Paint, s: Shape) -> svg::Handle {
         .map(f32::to_bits),
         [p.g1, p.g2, p.text].map(Color::into_rgba8),
     );
-    CACHE.with_borrow_mut(|cache| {
+    CACHE.with_borrow_mut(|(clock, cache)| {
         // A window being resized makes a new size on every frame.
         if cache.len() > 128 {
-            cache.clear();
+            drop_oldest(cache);
         }
-        cache
+        *clock += 1;
+        let (used, handle) = cache
             .entry(key)
             .or_insert_with(|| {
                 // CSS angle 150deg: along (0.5, 0.866), centred, ending at 82%.
@@ -239,10 +241,19 @@ fn picture(w: f32, h: f32, p: Paint, s: Shape) -> svg::Handle {
                     (r - 0.5).max(0.),
                     p.ring,
                 );
-                svg::Handle::from_memory(svg.into_bytes())
-            })
-            .clone()
+                (0, svg::Handle::from_memory(svg.into_bytes()))
+            });
+        *used = *clock;
+        handle.clone()
     })
+}
+
+// Drops the half that was used longest ago, so the pictures on screen stay.
+fn drop_oldest<K, V>(cache: &mut HashMap<K, (u64, V)>) {
+    let mut used: Vec<u64> = cache.values().map(|v| v.0).collect();
+    let half = used.len() / 2;
+    let cut = *used.select_nth_unstable(half).1;
+    cache.retain(|_, v| v.0 >= cut);
 }
 
 // The decorative timetable uses the same inks and hatch as the live courses.
@@ -907,6 +918,15 @@ mod tests {
                 assert!(contrast(edge, p.paper) >= 3., "{dark}");
             }
         }
+    }
+
+    #[test]
+    fn a_full_cache_keeps_what_was_used_last() {
+        let mut cache: HashMap<u64, (u64, ())> = (0..10).map(|n| (n, (n, ()))).collect();
+        drop_oldest(&mut cache);
+        let mut kept: Vec<_> = cache.into_keys().collect();
+        kept.sort();
+        assert_eq!(kept, [5, 6, 7, 8, 9]);
     }
 
     #[test]
