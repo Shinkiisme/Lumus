@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 toml=apps/desktop/Cargo.toml
-lock=apps/desktop/Cargo.lock
+lock=Cargo.lock
 iss=apps/desktop/windows/lumus.iss
 die() { echo "Lỗi: $*" >&2; exit 1; }
 

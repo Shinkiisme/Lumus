@@ -8,4 +8,4 @@ trap 'rm -rf "$env"' EXIT
 python3 -m venv "$env/venv"
 "$env/venv/bin/pip" -q install aiohttp tomlkit PyYAML
 curl -fsSL "https://raw.githubusercontent.com/flatpak/flatpak-builder-tools/$tools/cargo/flatpak-cargo-generator.py" -o "$env/gen.py"
-"$env/venv/bin/python" "$env/gen.py" ../Cargo.lock -o cargo-sources.json
+"$env/venv/bin/python" "$env/gen.py" ../../../Cargo.lock -o cargo-sources.json

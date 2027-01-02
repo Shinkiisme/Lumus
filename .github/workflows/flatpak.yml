@@ -5,6 +5,9 @@ on:
     branches: [main]
     paths:
       - 'apps/desktop/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - '.cargo/**'
       - '.github/workflows/flatpak.yml'
   workflow_dispatch:
   workflow_call:
@@ -50,7 +53,7 @@ jobs:
           manifest-path: apps/desktop/flatpak/io.github.Shinkiisme.Lumus.yml
           # Releases run on a tag and build from source alone.
           cache: ${{ !startsWith(github.ref, 'refs/tags/') }}
-          cache-key: flatpak-builder-${{ hashFiles('apps/desktop/Cargo.lock', 'apps/desktop/onnx-runtime.lock.json', 'apps/desktop/flatpak/cargo-sources.json', 'apps/desktop/flatpak/io.github.Shinkiisme.Lumus.yml') }}
+          cache-key: flatpak-builder-${{ hashFiles('Cargo.lock', 'apps/desktop/onnx-runtime.lock.json', 'apps/desktop/flatpak/cargo-sources.json', 'apps/desktop/flatpak/io.github.Shinkiisme.Lumus.yml') }}
           upload-artifact: false
       - name: Check the bundled command reader
         run: |

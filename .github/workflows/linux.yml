@@ -30,9 +30,7 @@ jobs:
         if: ${{ !startsWith(github.ref, 'refs/tags/') }}
         with:
           key: linux
-          workspaces: |
-            apps/desktop
-            apps/android/core
+          workspaces: . -> apps/desktop/target
       - run: cargo +stable fmt --check
       - run: python3 ../../scripts/command/runtime.py --host --out target/release
       - run: cargo +stable test --locked
@@ -41,6 +39,7 @@ jobs:
         with:
           tool: cargo-audit
       - name: Check desktop dependencies for known vulnerabilities
+        working-directory: .
         run: cargo audit
       - name: Check Android Rust core
         working-directory: apps/android/core

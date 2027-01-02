@@ -6,32 +6,31 @@ publish = false
 license = "Apache-2.0"
 
 [dependencies]
-ort = { version = "=2.0.0-rc.15", default-features = false, features = ["load-dynamic", "api-31"] }
-tokenizers = { version = "0.23", default-features = false, features = ["fancy-regex"] }
-pdf-extract = "0.12.1"
-getrandom = "0.4"
-sha2 = "0.10"
+ort.workspace = true
+tokenizers.workspace = true
+pdf-extract.workspace = true
+getrandom.workspace = true
+sha2.workspace = true
 rfd = "0.15"
-chrono = { version = "0.4", features = ["serde"] }
-regex-lite = "0.1"
-calamine = { version = "0.40", features = ["dates"] }
+chrono.workspace = true
+regex-lite.workspace = true
+calamine.workspace = true
 iced = { version = "0.14", default-features = false, features = ["wgpu", "tiny-skia", "svg", "image-without-codecs", "wayland", "x11", "tokio", "advanced-shaping", "advanced", "crisp"] }
 # Only for uploading a picture ahead of time; `iced` offers it behind the codecs feature.
 iced_runtime = "0.14"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 tokio = { version = "1", features = ["rt"] }
-unicode-normalization = "0.1"
-zip = { version = "9.10", default-features = false }
-base64 = "0.22"
-percent-encoding = "2"
-reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls", "rustls-tls-native-roots", "gzip", "json", "multipart"] }
-flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
+unicode-normalization.workspace = true
+zip.workspace = true
+base64.workspace = true
+percent-encoding.workspace = true
+reqwest = { workspace = true, features = ["rustls-tls-native-roots"] }
+flate2.workspace = true
 rpassword = "7"
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-roxmltree = "0.21"
-# Speech to text. The copy on crates.io is older and under another licence; see vendor/tinyasr/README.md.
-tinyasr = { path = "vendor/tinyasr" }
+serde.workspace = true
+serde_json.workspace = true
+roxmltree.workspace = true
+tinyasr.workspace = true
 wry = "0.58.2"
 tao = "0.38.0"
 
@@ -63,11 +62,11 @@ objc2-core-graphics = "0.3"
 objc2-user-notifications = "0.3"
 objc2-pdf-kit = "0.3"
 objc2-vision = "0.3"
-md5 = "0.8"
+md5.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 windows-registry = "0.6"
-md5 = "0.8"
+md5.workspace = true
 windows = { version = "0.62", features = ["Data_Xml_Dom", "UI_Notifications"] }
 windows-sys = { version = "0.61", features = [
     "Win32_Graphics_Dwm", "Win32_Security_Authorization", "Win32_Security_Credentials", "Win32_Storage_FileSystem",
@@ -76,24 +75,8 @@ windows-sys = { version = "0.61", features = [
     "Win32_UI_WindowsAndMessaging",
 ] }
 
-# Unusably slow without it, also in a debug build.
-[profile.dev.package.tinyasr]
-opt-level = 3
-
-# Small changes the released versions do not have; see vendor/README.md.
-[patch.crates-io]
-softbuffer = { path = "vendor/softbuffer" }
-iced_wgpu = { path = "vendor/iced_wgpu" }
-iced_tiny_skia = { path = "vendor/iced_tiny_skia" }
-
-[profile.release]
-# Without a usable GPU the window is drawn on the CPU, so build for speed, and drop symbols.
-lto = "thin"
-codegen-units = 1
-strip = true
-
 [target.'cfg(windows)'.build-dependencies]
 winresource = { version = "0.1", default-features = false }
 
 [build-dependencies]
-sha2 = "0.10"
+sha2.workspace = true

@@ -102,7 +102,7 @@ Phát hành `target/Lumus-Setup.exe` cùng `target/Lumus-Windows-PDF-Sources.zip
 
 ### Phát hành
 
-Để phát hành, chạy `./release.sh` ở thư mục gốc. Script nâng phiên bản trong `Cargo.toml`, `Cargo.lock` và `windows/lumus.iss`, kiểm tra, rồi tạo và đẩy tag `vX.Y.Z`. Workflow [Release](https://github.com/Shinkiisme/Lumus/actions/workflows/release.yml) chỉ đăng lên GitHub Releases khi cả ba hệ điều hành build và kiểm thử đạt.
+Để phát hành, chạy `./release.sh` ở thư mục gốc. Script nâng phiên bản trong `apps/desktop/Cargo.toml`, `Cargo.lock` ở thư mục gốc và `apps/desktop/windows/lumus.iss`, kiểm tra, rồi tạo và đẩy tag `vX.Y.Z`. Workflow [Release](https://github.com/Shinkiisme/Lumus/actions/workflows/release.yml) chỉ đăng lên GitHub Releases khi cả ba hệ điều hành build và kiểm thử đạt.
 
 ## Giao diện
 

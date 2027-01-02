@@ -1478,7 +1478,7 @@ mod tests {
         }
 
         fn temp() -> PathBuf {
-            let dir = PathBuf::from("target").join(format!(
+            let dir = std::env::temp_dir().join(format!(
                 "tar-{}-{:?}",
                 std::process::id(),
                 std::thread::current().id()
