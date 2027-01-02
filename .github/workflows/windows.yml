@@ -21,6 +21,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: rustup update stable --no-self-update
+      # Releases reach this workflow on a tag and build from source alone, so no cache can change them.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        with:
+          key: windows
+          workspaces: apps/desktop
       - run: cargo +stable fmt --check
       - run: python ../../scripts/command/runtime.py --host --out target/release
       - run: cargo +stable test --locked
