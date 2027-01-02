@@ -271,7 +271,9 @@ impl App {
                 iced::Padding::new(0.)
                     .top(if short { 24 } else { 44 })
                     .bottom(32)
-                    .left(side),
+                    .left(side)
+                    // Clear of the scroll thread, 14 in from the edge.
+                    .right(32.),
             )
             .width(Fill);
         let sheet = vertical_scroll(p, form)
