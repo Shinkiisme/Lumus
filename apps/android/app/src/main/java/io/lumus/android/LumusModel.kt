@@ -29,7 +29,6 @@ import uniffi.lumus_core.FitNhomChoice
 import uniffi.lumus_core.SubmitConsent
 import uniffi.lumus_core.SubmitOutcome
 import uniffi.lumus_core.accountEpoch
-import uniffi.lumus_core.cancelAllLogins
 import uniffi.lumus_core.cancelLogin
 import uniffi.lumus_core.registerLogin
 import uniffi.lumus_core.removeDownloadedSubject
@@ -330,7 +329,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     private var submitJob: Job? = null
     private var startingSample = false
 
-    private val inboxStore = InboxStore(app)
+    private val inboxStore = app.inboxStore
     private val alertLock = kotlinx.coroutines.sync.Mutex()
     private val inboxLock = kotlinx.coroutines.sync.Mutex()
     private val changesLock = kotlinx.coroutines.sync.Mutex()
@@ -775,13 +774,12 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         if (blocked()) return null
         sessionGen++
         cancelActiveWork(includeGoogleAndPersonal = true)
-        app.loginSync.cancelAll()
-        WorkManager.getInstance(app).cancelUniqueWork("reminder-alarm")
         return try {
             loginOpsLock.withLock {
                 io {
-                    cancelAllLogins()
                     coreSignOutAll()
+                    app.loginSync.cancelAll()
+                    WorkManager.getInstance(app).cancelUniqueWork("reminder-alarm")
                 }
             }
             app.cookieAuthority.clearAllWebData()
@@ -797,6 +795,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
             readGoogle()
             null
         } catch (e: LumusException) {
+            refresh()
             e.message ?: "Chưa xoá được."
         }
     }
@@ -805,13 +804,12 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
         if (blocked()) return null
         sessionGen++
         cancelActiveWork(includeGoogleAndPersonal = true)
-        app.loginSync.cancelAll()
-        WorkManager.getInstance(app).cancelUniqueWork("reminder-alarm")
         return try {
             loginOpsLock.withLock {
                 io {
-                    cancelAllLogins()
                     coreSignOutAndWipe()
+                    app.loginSync.cancelAll()
+                    WorkManager.getInstance(app).cancelUniqueWork("reminder-alarm")
                 }
             }
             app.cookieAuthority.clearAllWebData()
@@ -831,6 +829,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
             readGoogle()
             null
         } catch (e: LumusException) {
+            refresh()
             e.message ?: "Chưa xoá được."
         }
     }

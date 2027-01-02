@@ -3039,6 +3039,7 @@ pub(crate) fn alerts(
     sites: &[Site],
     p: &crate::alerts::Preferences,
     quiet: bool,
+    refresh: bool,
     pending: &mut reminders::Pending,
 ) -> Result<()> {
     use crate::alerts::Flag::*;
@@ -3065,7 +3066,8 @@ pub(crate) fn alerts(
     let checked: Option<(String, i64)> = fs::read(&retry)
         .ok()
         .and_then(|b| serde_json::from_slice(&b).ok());
-    if !(0..TTL).contains(&(now.timestamp() - stamp))
+    if refresh
+        && !(0..TTL).contains(&(now.timestamp() - stamp))
         && !checked.is_some_and(|(k, t)| k == key && (0..1800).contains(&(now.timestamp() - t)))
     {
         pending.store(retry, &(&key, now.timestamp()))?;

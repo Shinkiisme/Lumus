@@ -783,10 +783,15 @@ pub fn run_reminders() -> Result<()> {
     Ok(crate::reminders::run()?)
 }
 
-/// Exact Doze alarm wakeup pass: checks Moodle regardless of sync interval cooldown.
+#[uniffi::export(with_foreign)]
+pub trait AlarmWork: Send + Sync {
+    fn active(&self) -> bool;
+}
+
+/// False when the alarm could not acquire the reminder lock.
 #[uniffi::export]
-pub fn run_alarm_reminders() -> Result<()> {
-    Ok(crate::reminders::run_alarm()?)
+pub fn run_alarm_reminders(work: Arc<dyn AlarmWork>) -> Result<bool> {
+    Ok(crate::reminders::run_alarm(|| work.active())?)
 }
 
 #[derive(uniffi::Record)]
@@ -1078,6 +1083,11 @@ mod tests {
         for name in files {
             fs::write(dir.join(name), "{}").unwrap();
         }
+        {
+            let _pass = crate::reminders::lock().unwrap();
+            assert!(classroom_disconnect().is_err());
+            assert!(dir.join("classroom.json").exists());
+        }
         classroom_disconnect().unwrap();
         assert!(files.iter().all(|name| !dir.join(name).exists()));
         assert!(cached_deadlines().is_none());
@@ -1099,6 +1109,15 @@ mod tests {
             fake.clone(),
             1,
         );
+        let held = crate::reminders::lock().unwrap();
+        assert!(!crate::reminders::run_alarm(|| false).unwrap());
+        let release = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            drop(held);
+        });
+        assert!(crate::reminders::run_alarm(|| true).unwrap());
+        release.join().unwrap();
+        assert!(!platform::data_dir().join("last-check").exists());
         assert!(!studies().ready);
         assert!(save_studies("cntt".into(), None, Some("bogus".into())).is_err());
         // An IT student needs a program before the sites are known.
@@ -1389,7 +1408,7 @@ mod tests {
         assert_eq!(queued.len(), 2);
         assert_eq!(queued[0].1, crate::reminders::FORUM_NEW);
         assert_eq!(queued[1].1, crate::reminders::FORUM_EDIT);
-        crate::account::sign_out_all().unwrap();
+        crate::account::verify_busy_sign_out();
         let mut old = Item {
             site: SITES[1],
             id: 1,

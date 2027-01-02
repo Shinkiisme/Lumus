@@ -59,6 +59,7 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+    packaging.jniLibs.useLegacyPackaging = true
     buildFeatures {
         compose = true
     }
@@ -87,7 +88,7 @@ androidComponents.onVariants { variant ->
 
 // The Rust core in ../core reuses the desktop sources, so rebuild when either changes.
 val core = rootProject.file("core")
-val coreInputs = files(core.resolve("build.rs"), core.resolve("src"), core.resolve("Cargo.toml"), core.resolve("Cargo.lock"), rootProject.file("../desktop/src"),
+val coreInputs = files(file("build.gradle.kts"), core.resolve("build.rs"), core.resolve("src"), core.resolve("Cargo.toml"), core.resolve("Cargo.lock"), rootProject.file("../desktop/src"),
     rootProject.file("../desktop/vendor/tinyasr"))
 val ndkDir = androidComponents.sdkComponents.ndkDirectory
 
@@ -110,7 +111,7 @@ val bindRustCore = tasks.register<Exec>("bindRustCore") {
     commandLine(
         "sh", "-c",
         "cargo build -q --lib && cargo run -q --features uniffi/cli --bin uniffi-bindgen -- generate --no-format " +
-            "--library \"target/debug/$lib\" --language kotlin --out-dir \"$1\"",
+            "--library \"${'$'}{CARGO_TARGET_DIR:-target}/debug/$lib\" --language kotlin --out-dir \"$1\"",
         "sh", out.get().asFile.path,
     )
 }

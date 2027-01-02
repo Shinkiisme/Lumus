@@ -277,37 +277,62 @@ fn sign_out_everywhere() -> Result<(), LumusError> {
     Ok(())
 }
 
-/// Signs out of Courses and Google, and drops the data tied to those sessions.
-/// Keeps documents, personal tasks and saved news.
-#[uniffi::export]
-pub fn sign_out_all() -> Result<(), LumusError> {
+const SIGN_OUT_WAIT: std::time::Duration = std::time::Duration::from_secs(120);
+
+fn sign_out(
+    cleanup: fn(&Path, &Path) -> Result<(), LumusError>,
+    wait: std::time::Duration,
+) -> Result<(), LumusError> {
+    const BUSY: &str = "Lumus đang đồng bộ. Đợi một chút rồi thử lại.";
     let _login = LOGIN_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     bump_epoch();
-    clear_all_site_logins_locked()?;
-    let lock = retry_lock(reminders::lock)?;
-    let _ = lock.set_len(0);
-    let _gcal = retry_lock(crate::ui::gcal::lock)?;
+    let end = std::time::Instant::now() + wait;
+    let lock = reminders::wait_lock(wait, || true)?.ok_or(BUSY)?;
+    let _gcal = loop {
+        match crate::ui::gcal::lock() {
+            Ok(guard) => break guard,
+            Err(_) if std::time::Instant::now() >= end => return Err(BUSY.into()),
+            Err(_) => std::thread::sleep(std::time::Duration::from_millis(250)),
+        }
+    };
     let _adjust = crate::ui::adjust::mobile::lock()?;
+    clear_all_site_logins_locked()?;
+    let _ = lock.set_len(0);
     sign_out_everywhere()?;
-    let done = forget_account(&platform::data_dir(), &platform::config_dir());
+    let done = cleanup(&platform::data_dir(), &platform::config_dir());
     forget_memory();
     done
+}
+
+/// Signs out of Courses and Google, keeping documents, personal tasks and saved news.
+#[uniffi::export]
+pub fn sign_out_all() -> Result<(), LumusError> {
+    sign_out(forget_account, SIGN_OUT_WAIT)
 }
 
 /// Signs out and wipes everything of the student's on this phone. The app is left as on first run.
 #[uniffi::export]
 pub fn sign_out_and_wipe() -> Result<(), LumusError> {
-    let _login = LOGIN_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    bump_epoch();
-    clear_all_site_logins_locked()?;
-    let lock = retry_lock(reminders::lock)?;
-    let _ = lock.set_len(0);
-    let _gcal = retry_lock(crate::ui::gcal::lock)?;
-    let _adjust = crate::ui::adjust::mobile::lock()?;
-    sign_out_everywhere()?;
-    let done = wipe_local(&platform::data_dir(), &platform::config_dir());
-    forget_memory();
-    done
+    sign_out(wipe_local, SIGN_OUT_WAIT)
+}
+
+#[cfg(test)]
+pub(crate) fn verify_busy_sign_out() {
+    let site = SITES[0];
+    register_site_login(site, "pending").unwrap();
+    let before = crate::login::saved(site).unwrap().unwrap();
+    let guard = reminders::lock().unwrap();
+    let error = sign_out(wipe_local, std::time::Duration::ZERO).unwrap_err();
+    assert!(error.to_string().contains("thử lại"));
+    assert_eq!(active_site_login_locked(site).as_deref(), Some("pending"));
+    assert_eq!(crate::login::saved(site).unwrap(), Some(before));
+    let release = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(1100));
+        drop(guard);
+    });
+    sign_out_all().unwrap();
+    release.join().unwrap();
+    assert_eq!(crate::login::saved(site).unwrap(), None);
 }
 
 #[derive(uniffi::Record)]

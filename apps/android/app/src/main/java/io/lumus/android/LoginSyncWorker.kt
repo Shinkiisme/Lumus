@@ -559,7 +559,8 @@ class LoginSyncCoordinator(context: Context) {
 /** Completes Courses authentication and runs initial deadline sync in the background. */
 class LoginSyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
-        val coordinator = (applicationContext as LumusApp).loginSync
+        val app = applicationContext as LumusApp
+        val coordinator = app.loginSync
         val siteKey = inputData.getString(KEY_SITE) ?: return@withContext Result.failure()
         val siteName = inputData.getString(KEY_NAME) ?: siteKey.uppercase()
         val id = inputData.getString(KEY_ID) ?: return@withContext Result.failure()
@@ -572,7 +573,7 @@ class LoginSyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
                 runAttemptCount = runAttemptCount,
                 doFinishLogin = { s, u, e, reqId ->
                     finishLogin(s, u, e, reqId)?.let { url ->
-                        InboxStore(applicationContext).pruneAccountNotices(siteUrl = url)
+                        app.inboxStore.pruneAccountNotices(siteUrl = url)
                     }
                 },
                 doDeadlines = { deadlines() },
