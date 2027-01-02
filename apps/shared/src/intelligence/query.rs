@@ -917,7 +917,7 @@ fn terms(t: &str, kind: &str) -> Vec<String> {
             r"ngay \d{1,2} thang \d{1,2}(?: nam \d{4})?|",
             r"thu (?:hai|ba|tu|nam|sau|bay|[2-7])|chu nhat|cn|t[2-7]|",
             r"\d{1,2}[/.\-]\d{1,2}(?:[/.\-]\d{2,4})?|",
-            r"cuoi tuan (?:sau|toi|nay|truoc)|tuan (?:sau|toi|nay|truoc)|ngay (?:kia|mai|mot|hom nay|hom qua)|",
+            r"cuoi tuan (?:sau|toi|nay|truoc)|tuan (?:sau nua|sau|toi|nay|truoc)|ngay (?:kia|mai|mot|hom nay|hom qua)|",
             r"hom qua|bay gio|hien tai|hien nay|luc nay|buoi (?:sang|trua|chieu|toi)|cuoi tuan|",
             r"thong bao ve|thong bao|tin moi ve|tin truong|tin tuc|ve hoc bong|hoc bong|hoc ky|",
             r"kiem tra lai|kiem tra giup|kiem tra|giua ky|cuoi ky|van dap|",
@@ -1704,7 +1704,7 @@ pub fn asked_when(text: &str, today: NaiveDate) -> Option<When> {
         LazyLock::new(|| Regex::new(r"\bthang (nay|sau|1[0-2]|[1-9])\b").unwrap());
     static FILLER: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(concat!(
-            r"\b(?:hom (?:nay|qua|kia)|(?:cuoi )?tuan (?:nay|sau|toi|truoc)|cuoi tuan|ngay (?:mai|kia)|mai|",
+            r"\b(?:hom (?:nay|qua|kia)|(?:cuoi )?tuan (?:nay|sau nua|sau|toi|truoc)|cuoi tuan|ngay (?:mai|kia)|mai|",
             r"thu (?:hai|ba|tu|nam|sau|bay|[2-7])|t[2-7]|chu nhat|cn|\d{1,2}/\d{1,2}(?:/\d{2,4})?|",
             r"sang|trua|chieu|toi|dem|nay|buoi|ngay|con|thi|sao|vao|nhe|nha|a|ha|nhi)\b"
         ))

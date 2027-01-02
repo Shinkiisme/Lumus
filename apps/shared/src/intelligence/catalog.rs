@@ -607,7 +607,7 @@ fn natural_request(t: &str) -> Option<String> {
     }
     static DATE: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(
-        r"\b(?:hom nay|hom qua|ngay mai|mai|ngay kia|tuan nay|tuan toi|tuan sau|cuoi tuan|thu (?:[2-7]|hai|ba|tu|nam|sau|bay)|t[2-7](?: nay)?|chu nhat|sang|chieu|toi nay|toi mai|buoi toi|[0-9]{1,2}/[0-9]{1,2}(?:/[0-9]{4})?)\b"
+        r"\b(?:hom nay|hom qua|ngay mai|mai|ngay kia|tuan nay|tuan toi|tuan sau nua|tuan sau|cuoi tuan|thu (?:[2-7]|hai|ba|tu|nam|sau|bay)|t[2-7](?: nay)?|chu nhat|sang|chieu|toi nay|toi mai|buoi toi|[0-9]{1,2}/[0-9]{1,2}(?:/[0-9]{4})?)\b"
     ).unwrap()
     });
     static PADDING: LazyLock<Regex> = LazyLock::new(|| {

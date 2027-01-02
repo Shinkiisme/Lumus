@@ -985,6 +985,7 @@ fn courses_end_when_asked_in_many_words() {
     for (text, names) in [
         ("đánh dấu tất cả các môn đã kết thúc", &all[..]),
         ("kết thúc hết các môn giúp mình", &all),
+        ("đánh dấu hết học phần đã kết thúc", &all),
         ("danh dau het cac mon da ket thuc di", &all),
         ("lumus ơi kết thúc toàn bộ môn học luôn nha", &all),
         ("đánh dấu tất cả các môn đã kết thúc được không", &all),
@@ -1017,6 +1018,7 @@ fn courses_end_when_asked_in_many_words() {
         ("môn quang học nghỉ luôn rồi", &["Quang học"]),
         ("môn quang học không còn buổi nào nữa", &["Quang học"]),
         ("mình không còn học môn giải tích 2 nữa", &["Giải tích 2"]),
+        ("môn quang học hết học rồi bỏ điiii", &["Quang học"]),
         (
             "môn lịch sử cách mạng hết buổi học rồi",
             &["Lịch sử cách mạng"],
@@ -1054,6 +1056,9 @@ fn courses_end_when_asked_in_many_words() {
         "môn quang học nghỉ luôn chưa",
         "môn quang học còn buổi nào không",
         "buổi quang học hôm nay nghỉ rồi",
+        "môn quang học hết học phí chưa",
+        "đóng hết học phí môn quang học rồi",
+        "môn quang học hết học kỳ này mới thi",
         "môn quang học tuần này nghỉ rồi",
     ] {
         assert!(
@@ -1113,11 +1118,16 @@ fn an_ended_course_leaves_the_calendar_and_comes_back() {
     // "Môn này" is the one on screen.
     b.taken.as_mut().unwrap()[0].name = "Quang học - CNTN2024".into();
     let lesson = id(&b, Kind::Lesson);
-    let Answer::Look(view) = Talk::default().say("đánh dấu môn này kết thúc", &b, Some(&lesson))
-    else {
-        panic!()
-    };
-    assert_eq!(view.about, "Quang học - CNTN2024");
+    for text in [
+        "đánh dấu môn này kết thúc",
+        "môn này hết học rồi bỏ đi",
+        "môn này hết học rồi bỏ diiii",
+    ] {
+        let Answer::Look(view) = Talk::default().say(text, &b, Some(&lesson)) else {
+            panic!("{text}")
+        };
+        assert_eq!(view.about, "Quang học - CNTN2024");
+    }
     let both = ended_by("kết thúc môn quang học và giải tích", &b)
         .unwrap()
         .1;

@@ -645,6 +645,7 @@ fn when_words(when: &When, now: NaiveDateTime) -> String {
         match (from - monday).num_days() {
             0 => return format!("{}tuần này", when.part()),
             7 => return format!("{}tuần sau", when.part()),
+            14 => return format!("{}tuần sau nữa", when.part()),
             -7 => return format!("{}tuần trước", when.part()),
             _ => {}
         }

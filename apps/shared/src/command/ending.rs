@@ -38,6 +38,7 @@ pub fn about_ending(text: &str) -> bool {
         "nghi roi",
         "khong con buoi",
         "khong con hoc",
+        "het hoc",
         "het buoi",
     ]
     .iter()
@@ -106,7 +107,11 @@ pub fn ending(text: &str, world: &World) -> Option<Ending> {
             None => rest.push(w),
         }
     }
-    let line = rest.join(" ");
+    // "Hết học phần", "hết học phí": the "học" here is not the lessons.
+    let line = rest.join(" ").replace("hoc phan", "mon");
+    if super::re!(r"\bhoc (?:phi|bong|lieu)\b").is_match(&line) {
+        return None;
+    }
     // "Môn này nghỉ luôn rồi", "môn Quang học không còn buổi nào": no more lessons of the course.
     let none_left = super::re!(
         r"\b(?:khong con|het) (?:(?:buoi|hoc|nao|nua|roi) )*(?:buoi|hoc|nao|nua|roi)\b|\bnghi (?:hoc )?(?:luon|han|roi)\b"

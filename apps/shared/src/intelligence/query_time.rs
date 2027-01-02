@@ -48,6 +48,11 @@ fn dates(t: &mut String, today: NaiveDate) -> Option<Option<RangeInclusive<Naive
     static NEXT: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r"\b(?:trong )?(\d{1,2}) ngay (?:sap toi|toi|tiep theo|nua)\b").unwrap()
     });
+    // "Tuần sau nữa" is "tuần sau" said a week later.
+    if has(t, "tuan sau nua") {
+        *t = t.replace("tuan sau nua", "tuan sau");
+        return dates(t, shift(today, 7)?);
+    }
     let current = has(t, "tuan nay");
     let next = any(t, &["tuan sau", "tuan toi"]);
     let previous = has(t, "tuan truoc");
@@ -386,6 +391,17 @@ mod tests {
         );
         assert!(!parse("Thương mại điện tử").unwrap().dated());
         assert!(parse("Tư duy sáng tạo").unwrap().accepts_time("14:00"));
+    }
+    #[test]
+    fn the_week_after_next() {
+        let week = parse("tuần sau nữa thi gì").unwrap();
+        assert!(!week.accepts_date("2027-01-10"));
+        assert!(week.accepts_date("2027-01-11"));
+        assert!(week.accepts_date("2027-01-17"));
+        assert!(!week.accepts_date("2027-01-18"));
+        let day = parse("thứ sáu tuần sau nữa").unwrap();
+        assert!(day.accepts_date("2027-01-15"));
+        assert!(!day.accepts_date("2027-01-08"));
     }
     #[test]
     fn start_time_comparison() {

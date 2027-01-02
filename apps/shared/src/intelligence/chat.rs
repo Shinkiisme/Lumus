@@ -328,7 +328,7 @@ fn date_change(t: &str) -> Option<&str> {
     let date = if date == "ngay mot" { "ngay kia" } else { date };
     static SPECIFIC_DATE: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(
-        r"^(?:(?:ngay )?\d{1,2}/\d{1,2}(?:/\d{2,4})?|(?:thu (?:hai|ba|tu|nam|sau|bay|[2-7])|t[2-7]|chu nhat|cn) tuan (?:nay|sau|toi|truoc))$"
+        r"^(?:(?:ngay )?\d{1,2}/\d{1,2}(?:/\d{2,4})?|(?:thu (?:hai|ba|tu|nam|sau|bay|[2-7])|t[2-7]|chu nhat|cn) tuan (?:nay|sau nua|sau|toi|truoc))$"
     ).unwrap()
     });
     if SPECIFIC_DATE.is_match(date) {
@@ -353,6 +353,7 @@ fn date_change(t: &str) -> Option<&str> {
             | "toi nay"
             | "cuoi tuan"
             | "cuoi tuan sau"
+            | "cuoi tuan sau nua"
             | "thu hai"
             | "thu ba"
             | "thu tu"
@@ -370,6 +371,7 @@ fn date_change(t: &str) -> Option<&str> {
             | "ngay kia"
             | "tuan nay"
             | "tuan sau"
+            | "tuan sau nua"
             | "tuan toi"
             | "sang mai"
             | "chieu mai"
@@ -410,7 +412,7 @@ pub fn contextual_query(text: &str, previous: &str, prior_query: &str) -> String
     };
     static DATE: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(
-        r"\b(?:(?:sang|chieu|toi|trua) (?:nay|mai)|(?:cuoi )?tuan (?:nay|sau|toi|truoc)|cuoi tuan|hom (?:nay|qua|kia)|(?:ngay )?(?:mai|kia)|thu (?:hai|ba|tu|nam|sau|bay|[2-7])|t[2-7]|chu nhat|cn|\d{1,2}/\d{1,2}(?:/\d{2,4})?)\b"
+        r"\b(?:(?:sang|chieu|toi|trua) (?:nay|mai)|(?:cuoi )?tuan (?:nay|sau nua|sau|toi|truoc)|cuoi tuan|hom (?:nay|qua|kia)|(?:ngay )?(?:mai|kia)|thu (?:hai|ba|tu|nam|sau|bay|[2-7])|t[2-7]|chu nhat|cn|\d{1,2}/\d{1,2}(?:/\d{2,4})?)\b"
     ).unwrap()
     });
     let prior = query::query_text(prior_query);
