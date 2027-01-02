@@ -71,20 +71,22 @@ Sau bộ một, mã được sửa thêm về lời nhờ lịch sự và cách 
 ### Đối chiếu khi phát triển
 
 - Trên 200 câu phát triển, kết quả đứng đầu của Rust và bản tham chiếu Python trùng 200 lần. Danh sách ba cách theo thứ tự trùng 192 lần. Trên sáu câu đối chiếu chi tiết, điểm 192 phương án của hai mô hình khớp trong sai số 0,001.
-- Trong 139 đầu ra lưu từ bộ đọc nhỏ, 115 đầu ra trùng, 24 đầu ra khác được lưu riêng trong [reader-differences.json](../apps/desktop/src/command/fixtures/reader-differences.json). Bộ kiểm thử giữ cả 139 câu gốc và kiểm tra từng sai khác. Các đầu ra cũ là mốc so sánh hành vi, không đủ để kết luận 24 thay đổi đều đúng hoặc đều sai.
+- Trong 139 đầu ra lưu từ bộ đọc nhỏ, 115 đầu ra trùng, 24 đầu ra khác được lưu riêng trong [reader-differences.json](../apps/shared/src/command/fixtures/reader-differences.json). Bộ kiểm thử giữ cả 139 câu gốc và kiểm tra từng sai khác. Các đầu ra cũ là mốc so sánh hành vi, không đủ để kết luận 24 thay đổi đều đúng hoặc đều sai.
 
 ### Cách chạy lại
 
 Dữ liệu tổng hợp nằm ngoài kho mã. Mỗi thư mục lịch cần có `calendar.jsonl` và `test.jsonl`. Từ gốc kho trên Linux, dùng Python 3.10 trở lên và đặt `DATASET` trỏ đến thư mục chứa `t01`–`t10`. Chọn thư mục kết quả mới cho mỗi lần chạy. Chỉ lịch, câu và thời điểm được chuyển cho Rust. Python đọc đáp án để tính điểm. Không dùng seed ngẫu nhiên.
 
 ```sh
-python3 scripts/command/runtime.py --host --out apps/android/core/target/ort
-export LUMUS_TEST_ORT_DIR="$PWD/apps/android/core/target/ort"
-binary=$(cargo test --locked --manifest-path apps/android/core/Cargo.toml --lib --no-run --message-format=json |
-  python3 -c 'import json,sys; print(next(r["executable"] for r in map(json.loads,sys.stdin) if r.get("executable") and r["target"]["name"] == "lumus_core"))')
+python3 scripts/command/runtime.py --host --out apps/desktop/target/ort
+export LUMUS_TEST_ORT_DIR="$PWD/apps/desktop/target/ort"
+binary() {
+  cargo test --locked -p "$1" --lib --no-run --message-format=json |
+    python3 -c 'import json,sys; print(next(r["executable"] for r in map(json.loads,sys.stdin) if r.get("executable")))'
+}
 out=$(mktemp -d)
-python3 scripts/command/compare_e5.py --binary "$binary" --dataset "$DATASET" --split eval --out "$out/reader"
-python3 scripts/command/compare_e5.py --binary "$binary" --dataset "$DATASET" --split eval --book --out "$out/book"
+python3 scripts/command/compare_e5.py --binary "$(binary lumus-shared)" --dataset "$DATASET" --split eval --out "$out/reader"
+python3 scripts/command/compare_e5.py --binary "$(binary lumus-core)" --dataset "$DATASET" --split eval --book --out "$out/book"
 ```
 
 Dùng `--split dev` cho `t01`–`t05`. Hai tệp `config.json` và `metrics.json` ghi lại cấu hình, mã băm đầu vào và số liệu. Không so thời gian của bản kiểm thử debug với bản tối ưu hoá.

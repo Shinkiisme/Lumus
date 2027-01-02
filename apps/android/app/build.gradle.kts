@@ -87,10 +87,10 @@ androidComponents.onVariants { variant ->
     }
 }
 
-// The Rust core in ../core reuses the desktop sources, so rebuild when either changes.
+// The Rust core in ../core reuses the desktop and shared sources, so rebuild when any changes.
 val core = rootProject.file("core")
-val coreInputs = files(file("build.gradle.kts"), core.resolve("build.rs"), core.resolve("src"), core.resolve("Cargo.toml"), core.resolve("Cargo.lock"), rootProject.file("../desktop/src"),
-    rootProject.file("../desktop/vendor/tinyasr"))
+val coreInputs = files(file("build.gradle.kts"), core.resolve("build.rs"), core.resolve("src"), core.resolve("Cargo.toml"), rootProject.file("../../Cargo.toml"), rootProject.file("../../Cargo.lock"),
+    rootProject.file("../../.cargo"), rootProject.file("../shared"), rootProject.file("../desktop/src"), rootProject.file("../desktop/vendor/tinyasr"))
 val ndkDir = androidComponents.sdkComponents.ndkDirectory
 
 val buildRustCore = tasks.register<Exec>("buildRustCore") {
@@ -112,7 +112,7 @@ val bindRustCore = tasks.register<Exec>("bindRustCore") {
     commandLine(
         "sh", "-c",
         "cargo build -q --lib && cargo run -q --features uniffi/cli --bin uniffi-bindgen -- generate --no-format " +
-            "--library \"${'$'}{CARGO_TARGET_DIR:-target}/debug/$lib\" --language kotlin --out-dir \"$1\"",
+            "--library \"${'$'}{CARGO_TARGET_DIR:-../../desktop/target}/debug/$lib\" --language kotlin --out-dir \"$1\"",
         "sh", out.get().asFile.path,
     )
 }

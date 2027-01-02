@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 toml=apps/desktop/Cargo.toml
-lock=apps/desktop/Cargo.lock
+lock=Cargo.lock
 iss=apps/desktop/windows/lumus.iss
 die() { echo "Lỗi: $*" >&2; exit 1; }
 
@@ -51,6 +51,7 @@ awk -v v="$version" '
   hit && /^version = / { $0 = "version = \"" v "\""; hit = 0 }
   { print }' "$lock" >"$lock.new" && mv "$lock.new" "$lock"
 
+(cd apps/shared && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked)
 (cd apps/desktop && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked)
 (cd apps/android/core && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked)
 

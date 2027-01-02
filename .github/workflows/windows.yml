@@ -26,11 +26,17 @@ jobs:
         if: ${{ !startsWith(github.ref, 'refs/tags/') }}
         with:
           key: windows
-          workspaces: apps/desktop
+          workspaces: . -> apps/desktop/target
       - run: cargo +stable fmt --check
       - run: python ../../scripts/command/runtime.py --host --out target/release
       - run: cargo +stable test --locked
       - run: cargo +stable clippy --locked --all-targets -- -D warnings
+      - run: cargo +stable fmt --check
+        working-directory: apps/shared
+      - run: cargo +stable test --locked
+        working-directory: apps/shared
+      - run: cargo +stable clippy --locked --all-targets -- -D warnings
+        working-directory: apps/shared
       - run: cargo +stable build --release --locked
         # Empty when the secrets are not set, which hides Google Calendar in the build.
         env:

@@ -8,7 +8,7 @@ fn failed<E: std::fmt::Display>(
     code: ReadError,
 ) -> impl FnOnce(E) -> ReadError {
     move |cause| {
-        crate::shared::errlog::write(format_args!("Command reader, {step}: {cause}"));
+        crate::errlog::write(format_args!("Command reader, {step}: {cause}"));
         code
     }
 }
@@ -24,7 +24,7 @@ fn runtime_path() -> ReadResult<PathBuf> {
     {
         let exe = std::env::current_exe().map_err(|_| ReadError::Unavailable)?;
         let mut dir = exe.parent().ok_or(ReadError::Unavailable)?.to_owned();
-        #[cfg(test)]
+        #[cfg(any(test, feature = "testing"))]
         if let Some(p) = std::env::var_os("LUMUS_TEST_ORT_DIR") {
             dir = p.into();
         }
@@ -104,8 +104,8 @@ fn environment() -> ReadResult<&'static ort::environment::Environment> {
     if let Some(env) = ENV.get() {
         return Ok(env);
     }
-    let path = runtime_path()
-        .inspect_err(|_| crate::shared::errlog::write("Command reader, no runtime path"))?;
+    let path =
+        runtime_path().inspect_err(|_| crate::errlog::write("Command reader, no runtime path"))?;
     let env = ort::init_from(path)
         .map_err(failed("runtime", ReadError::Unavailable))?
         .build()
@@ -142,9 +142,9 @@ impl Reader {
             nets,
             weights: [
                 weights(include_bytes!("data/h1.bin"), include_str!("data/h1.json"))
-                    .inspect_err(|_| crate::shared::errlog::write("Command reader, weights 1"))?,
+                    .inspect_err(|_| crate::errlog::write("Command reader, weights 1"))?,
                 weights(include_bytes!("data/h2.bin"), include_str!("data/h2.json"))
-                    .inspect_err(|_| crate::shared::errlog::write("Command reader, weights 2"))?,
+                    .inspect_err(|_| crate::errlog::write("Command reader, weights 2"))?,
             ],
             tokenizer: tokenizers::Tokenizer::from_bytes(include_bytes!("data/tokenizer.json"))
                 .map_err(failed("tokenizer", Invalid))?,

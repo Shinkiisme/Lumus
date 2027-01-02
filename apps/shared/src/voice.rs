@@ -26,7 +26,7 @@ const BROKEN: &str = "Bộ nghe tải về bị lỗi. Hãy thử tải lại.";
 pub const SILENT: &str = "Lumus chưa nghe thấy gì. Kiểm tra micro rồi thử lại.";
 
 fn folder() -> PathBuf {
-    crate::platform::data_dir().join("voice")
+    crate::store::data_dir().join("voice")
 }
 
 pub fn ready() -> bool {

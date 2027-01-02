@@ -6,12 +6,14 @@ use crate::{
     check, client, login, request,
 };
 use chrono::{Local, Timelike};
+#[cfg(not(lumus_mobile))]
+pub(crate) use lumus_shared::store::save_quick;
+pub(crate) use lumus_shared::store::{STATE_ERROR, save};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs::{self, File},
-    io::Write,
 };
 
 // Per account, store only assignment IDs, due timestamps and the last reminder window.
@@ -139,9 +141,6 @@ pub(crate) fn filename(site: Site, kind: &str, account: u64) -> String {
     }
 }
 const KEPT: usize = 200;
-
-const STATE_ERROR: &str =
-    "Lumus chưa đọc hoặc ghi được lịch sử nhắc hạn. Kiểm tra quyền ghi trong thư mục dữ liệu.";
 
 fn decode_entities(input: &str) -> String {
     if !input.contains('&') {
@@ -1052,34 +1051,6 @@ fn record(path: &std::path::Path, batch: impl IntoIterator<Item = Notice>) -> Re
     newest_first(&mut all);
     all.truncate(KEPT);
     save(path, &serde_json::to_vec(&all).map_err(|_| STATE_ERROR)?)
-}
-
-static TMP_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-
-pub(crate) fn save(path: &std::path::Path, bytes: &[u8]) -> Result<()> {
-    write(path, bytes, true)
-}
-/// Without waiting for the disk, for choices made in the window: waiting would hold up the frame,
-/// and a power cut loses only the last choice.
-#[cfg(not(lumus_mobile))]
-pub(crate) fn save_quick(path: &std::path::Path, bytes: &[u8]) -> Result<()> {
-    write(path, bytes, false)
-}
-fn write(path: &std::path::Path, bytes: &[u8], settled: bool) -> Result<()> {
-    // The desktop and reminder service can refresh the exam cache concurrently.
-    let seq = TMP_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let temp = path.with_extension(format!("{}.{seq}.tmp", std::process::id()));
-    let mut file = File::create(&temp).map_err(|_| STATE_ERROR)?;
-    let write = file
-        .write_all(bytes)
-        .and_then(|_| file.flush())
-        .and_then(|_| if settled { file.sync_all() } else { Ok(()) });
-    drop(file);
-    if write.and_then(|_| fs::rename(&temp, path)).is_err() {
-        let _ = fs::remove_file(&temp);
-        return Err(STATE_ERROR);
-    }
-    Ok(())
 }
 
 fn lock_file(dir: &std::path::Path) -> Result<File> {

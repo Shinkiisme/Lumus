@@ -1,40 +1,10 @@
 // Shared by the desktop app and the Android core: sites, studies and Moodle requests.
-// Declared here so the Android core, which builds this file, has it too.
-#[path = "errlog.rs"]
-pub(crate) mod errlog;
 use crate::platform;
+pub(crate) use lumus_shared::{Result, SITES, Site, errlog, store::read_optional};
 use reqwest::{blocking::Client, redirect::Policy};
 use serde_json::Value;
 use std::time::Duration;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) struct Site {
-    pub(crate) key: &'static str,
-    pub(crate) url: &'static str,
-    pub(crate) name: &'static str,
-    // Link scheme the site sends the token back with; some sites ignore `urlscheme`.
-    pub(crate) scheme: &'static str,
-}
-pub(crate) const SITES: [Site; 3] = [
-    Site {
-        key: "fit",
-        url: "https://courses.fit.hcmus.edu.vn",
-        name: "FIT",
-        scheme: "lumus",
-    },
-    Site {
-        key: "hcmus",
-        url: "https://courses.hcmus.edu.vn",
-        name: "HCMUS",
-        scheme: "moodlemobile",
-    },
-    Site {
-        key: "ctda",
-        url: "https://courses.ctda.hcmus.edu.vn",
-        name: "CTĐA",
-        scheme: "moodlemobile",
-    },
-];
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Program {
     pub(crate) key: &'static str,
@@ -304,7 +274,6 @@ pub(crate) const STATUS: &str = "mod_assign_get_submission_status";
 pub(crate) const FORUMS: &str = "mod_forum_get_forums_by_courses";
 pub(crate) const DISCUSSIONS: &str = "mod_forum_get_forum_discussions";
 pub(crate) const CONTENTS: &str = "core_course_get_contents";
-pub(crate) type Result<T> = std::result::Result<T, &'static str>;
 
 // The configured list contains at most three independent Moodle hosts. Keep caller order.
 pub(crate) fn across_sites<T: Send>(sites: &[Site], f: impl Fn(Site) -> T + Sync) -> Vec<T> {
@@ -774,16 +743,6 @@ pub(crate) fn account(info: &Value) -> Result<u64> {
         .ok_or("Không nhận ra tài khoản Courses. Hãy đăng nhập lại.")
 }
 
-pub(crate) fn read_optional<T: serde::de::DeserializeOwned>(
-    path: std::path::PathBuf,
-) -> Result<Option<T>> {
-    const ERR: &str = "Không đọc được dữ liệu đã lưu trên máy. Lumus tạm dừng đồng bộ lịch.";
-    match std::fs::read(path) {
-        Ok(bytes) => serde_json::from_slice(&bytes).map(Some).map_err(|_| ERR),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(_) => Err(ERR),
-    }
-}
 pub(crate) static SAVE_FAILED: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
 

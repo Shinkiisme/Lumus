@@ -4,7 +4,7 @@
 use super::{World, flat, matching, polite, question, read, refuse};
 
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) enum Which {
+pub enum Which {
     // Every course but these.
     AllBut(Vec<String>),
     Named(Vec<String>),
@@ -15,7 +15,7 @@ pub(crate) enum Which {
     Unsaid,
 }
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Ending {
+pub struct Ending {
     // false opens the courses again.
     pub end: bool,
     pub which: Which,
@@ -27,7 +27,7 @@ pub(crate) struct Ending {
 const OWN: &str = "danh dau tat ca cac het moi nhung toan bo mon hoc phan da ket thuc xong roi giup minh gium dum ho nhe nha di luon voi cho bo go huy mo lai tru ngoai qua lumus oi a la nay con chua thi nghi han khong buoi nao nua hoc";
 
 // Cheap: whether the list of courses is worth loading for this sentence.
-pub(crate) fn about_ending(text: &str) -> bool {
+pub fn about_ending(text: &str) -> bool {
     let f = flat(text);
     [
         "ket thuc",
@@ -45,7 +45,7 @@ pub(crate) fn about_ending(text: &str) -> bool {
 }
 
 // `world.courses` are the courses of this term.
-pub(crate) fn ending(text: &str, world: &World) -> Option<Ending> {
+pub fn ending(text: &str, world: &World) -> Option<Ending> {
     if !about_ending(text) {
         return None;
     }

@@ -1,0 +1,28 @@
+[package]
+name = "lumus-shared"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "Apache-2.0"
+
+[features]
+# For the tests of the apps only, which cannot see `cfg(test)` of this crate: the switch of the
+# small models stays per test, and the command reader looks in LUMUS_TEST_ORT_DIR.
+testing = []
+
+[dependencies]
+chrono.workspace = true
+flate2.workspace = true
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["load-dynamic", "api-31"] }
+regex-lite.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+# Speech to text. The copy on crates.io is older and under another licence; see its README.md.
+tinyasr = { path = "../desktop/vendor/tinyasr" }
+tokenizers = { version = "0.23", default-features = false, features = ["fancy-regex"] }
+unicode-normalization.workspace = true
+
+[build-dependencies]
+sha2.workspace = true

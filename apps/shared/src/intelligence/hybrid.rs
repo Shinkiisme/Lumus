@@ -1,5 +1,5 @@
 //! Small CPU-only classifier shared by the desktop and Android cores.
-use crate::agenda::normalize;
+use crate::normalize;
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::sync::LazyLock;

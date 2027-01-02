@@ -19,7 +19,7 @@ from sklearn.linear_model import LogisticRegression
 
 ROOT = Path(__file__).resolve().parent
 TEACH = ROOT / "teach"
-OUTPUT = ROOT.parents[1] / "apps/desktop/src/command/models"
+OUTPUT = ROOT.parents[1] / "apps/shared/src/command/models"
 WIDTH = 32768
 VIEW = {"show", "free", "sessions"}
 VERBS = set(

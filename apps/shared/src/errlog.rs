@@ -2,12 +2,15 @@
 // Only pass fixed messages and technical causes, never what the student wrote or owns.
 use std::{fmt::Display, fs, io::Write, path::Path, path::PathBuf, sync::OnceLock};
 
-pub(crate) const FILES: [&str; 2] = ["lumus.log", "lumus.log.1"];
+pub const FILES: [&str; 2] = ["lumus.log", "lumus.log.1"];
 const LIMIT: u64 = 256 << 10;
 static DIR: OnceLock<PathBuf> = OnceLock::new();
+static VERSION: OnceLock<&str> = OnceLock::new();
 
 // Until this is called, messages only go to stderr, as in tests.
-pub(crate) fn init(dir: PathBuf) {
+// `version` is the app's own.
+pub fn init(dir: PathBuf, version: &'static str) {
+    let _ = VERSION.set(version);
     if DIR.set(dir).is_err() {
         return;
     }
@@ -22,7 +25,7 @@ pub(crate) fn init(dir: PathBuf) {
     }));
 }
 
-pub(crate) fn write(message: impl Display) {
+pub fn write(message: impl Display) {
     let text = message.to_string();
     // Unlike eprintln!, this does not panic when stderr is gone.
     let _ = writeln!(std::io::stderr(), "{text}");
@@ -54,7 +57,7 @@ fn append(dir: &Path, text: &str) {
     let line = format!(
         "{} {} {}\n",
         chrono::Local::now().format("%F %T"),
-        env!("CARGO_PKG_VERSION"),
+        VERSION.get().unwrap_or(&""),
         text.replace('\n', " ")
     );
     let path = dir.join(FILES[0]);
