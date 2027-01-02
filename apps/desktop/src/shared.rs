@@ -1,4 +1,7 @@
 // Shared by the desktop app and the Android core: sites, studies and Moodle requests.
+// Declared here so the Android core, which builds this file, has it too.
+#[path = "errlog.rs"]
+pub(crate) mod errlog;
 use crate::platform;
 use reqwest::{blocking::Client, redirect::Policy};
 use serde_json::Value;
@@ -659,7 +662,7 @@ pub(crate) fn request_fields(
         .send()
         .map_err(|_| OFFLINE)?;
     if !response.status().is_success() {
-        eprintln!("{method} HTTP {}", response.status());
+        errlog::write(format_args!("{method} HTTP {}", response.status()));
         return Err(DOWN);
     }
     response.json().map_err(|_| UNREADABLE)

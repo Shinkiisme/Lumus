@@ -197,6 +197,13 @@ fn run() -> Result<()> {
         #[cfg(target_os = "linux")]
         platform::ensure_private_dirs();
     }
+    // Not before the old folder has moved, and never while data is being removed.
+    if matches!(
+        env::args().nth(1).as_deref(),
+        None | Some("--open" | "--week" | "--widget" | "--remind" | "--remind-loop" | "--mcp")
+    ) {
+        shared::errlog::init(platform::data_dir());
+    }
     match env::args().nth(1).as_deref() {
         #[cfg(any(windows, target_os = "linux"))]
         Some("--migrate") => {
@@ -357,7 +364,7 @@ fn main() -> ExitCode {
     match run() {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("{error}");
+            shared::errlog::write(error);
             ExitCode::FAILURE
         }
     }

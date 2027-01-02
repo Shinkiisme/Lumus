@@ -207,6 +207,7 @@ enum Msg {
     Back,
     Settings,
     SettingsTab(usize),
+    OpenLogs,
     Uninstall,
     Pick(Picker),
     ConfirmUninstall,
@@ -2861,6 +2862,16 @@ impl App {
             Msg::Detail(id) => {
                 self.detail_menu = false;
                 return self.capture(Overlay::Detail(id));
+            }
+            Msg::OpenLogs => {
+                // The folder is there before the first error, so it can always be opened.
+                let dir = platform::data_dir();
+                if std::fs::create_dir_all(&dir).is_err()
+                    || dir.to_str().is_none_or(|d| subjects::launch(d).is_err())
+                {
+                    self.error = Some("Chưa mở được thư mục nhật ký lỗi.".into());
+                }
+                return Task::none();
             }
             Msg::Uninstall => {
                 if self.page == Page::Settings && !crate::flatpak() {
@@ -6196,7 +6207,15 @@ impl App {
             .padding([6, 10])
             .into()
         };
+        let logs = link(
+            row![label("Nhật ký lỗi", 13, p.blue), icon("open", 13, p.blue)]
+                .spacing(6)
+                .align_y(Center)
+                .into(),
+            Msg::OpenLogs,
+        );
         let actions = row![
+            logs,
             link(
                 row![
                     label(

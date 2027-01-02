@@ -328,8 +328,8 @@ pub fn notify(title: &str, body: &str, link: &str) -> Result<()> {
     autoreleasepool(|_| {
         let center = UNUserNotificationCenter::currentNotificationCenter();
         if authorization_status(&center).is_some_and(|s| s.0 == UNAuthorizationStatus::Denied.0) {
-            eprintln!(
-                "Lumus chưa được phép gửi thông báo. Bật trong Cài đặt hệ thống, mục Thông báo."
+            crate::shared::errlog::write(
+                "Lumus chưa được phép gửi thông báo. Bật trong Cài đặt hệ thống, mục Thông báo.",
             );
             return Ok(());
         }

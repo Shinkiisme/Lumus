@@ -1426,7 +1426,7 @@ impl App {
         }
         std::thread::spawn(move || {
             if let Err(e) = platform::notify(title, &body, "") {
-                eprintln!("{e}");
+                crate::shared::errlog::write(e);
             }
         });
     }

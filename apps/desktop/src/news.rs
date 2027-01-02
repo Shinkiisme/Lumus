@@ -395,11 +395,11 @@ fn save_snapshot(posts: &[Post], cursor: &sources::FeedCursor) {
     if fs::create_dir_all(platform::data_dir()).is_err()
         || reminders::save(&cache_path(), &pack(&snapshot)).is_err()
     {
-        eprintln!("Không lưu được tin trường.");
+        crate::shared::errlog::write("Không lưu được tin trường.");
         return;
     }
     if let Err(err) = enrich_notifications(&snapshot) {
-        eprintln!("{err}")
+        crate::shared::errlog::write(err)
     }
 }
 
@@ -507,7 +507,7 @@ pub(super) fn detect_with_status(sites: Vec<Site>) -> Result<(Option<i32>, bool)
         && (fs::create_dir_all(platform::data_dir()).is_err()
             || reminders::save(&intake_path(), year.to_string().as_bytes()).is_err())
     {
-        eprintln!("Không lưu được khoá học.");
+        crate::shared::errlog::write("Không lưu được khoá học.");
     }
     Ok((year, answered))
 }
@@ -2705,7 +2705,7 @@ pub(crate) fn alerts(
     let mut unique = std::collections::BTreeSet::new();
     posts.retain(|post| unique.insert(post.link.clone()));
     if reminders::save(&platform::data_dir().join("news-front.json"), &pack(&posts)).is_err() {
-        eprintln!("Không lưu được nội dung tin trường.");
+        crate::shared::errlog::write("Không lưu được nội dung tin trường.");
     }
     let today = Local::now().date_naive();
     // Do not mark future-dated posts seen until their publication day.
