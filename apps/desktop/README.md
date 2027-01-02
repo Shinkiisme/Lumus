@@ -55,7 +55,7 @@ Lumus dùng Rust stable và Iced. Trên Linux, ứng dụng chỉ cần GIO và 
 
 Gói Linux x86_64 nặng khoảng 77 MB khi nén và 134 MB sau giải nén. Trình cài Linux lưu thư viện riêng tại `~/.local/lib/lumus/libonnxruntime.so`. Xem [kết quả đo hiệu năng và độ đúng](../../docs/command-reader.md).
 
-Hai mô hình INT8 và từ vựng dùng chung nằm trong `src/command/e5/data`. Cargo kiểm tra SHA-256 khi dựng. Với bản tự biên dịch, dùng Python 3 để lấy thư viện CPU theo `onnx-runtime.lock.json` trên máy dựng. Chạy trong `apps/desktop` trước khi kiểm thử hoặc đóng gói. Trên Windows dùng `python` và đặt biến môi trường bằng PowerShell.
+Hai mô hình INT8 và từ vựng dùng chung nằm trong `../shared/src/command/e5/data`. Cargo kiểm tra SHA-256 khi dựng. Với bản tự biên dịch, dùng Python 3 để lấy thư viện CPU theo `onnx-runtime.lock.json` trên máy dựng. Chạy trong `apps/desktop` trước khi kiểm thử hoặc đóng gói. Trên Windows dùng `python` và đặt biến môi trường bằng PowerShell.
 
 ```sh
 python3 ../../scripts/command/runtime.py --host --out target/release
@@ -78,7 +78,7 @@ cd Lumus
 
 Bản này được tối ưu riêng cho CPU của máy đang cài, nên đừng chép sang máy khác. Cập nhật bằng `git pull` rồi chạy lại `./install.sh`.
 
-Trong `apps/desktop`, chạy `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings` và `cargo test --locked`.
+Trong `apps/shared` rồi `apps/desktop`, chạy `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings` và `cargo test --locked`. Mã dùng chung với Android nằm trong `apps/shared`.
 
 ## Phát triển trên nhánh `main`
 
@@ -102,7 +102,7 @@ Phát hành `target/Lumus-Setup.exe` cùng `target/Lumus-Windows-PDF-Sources.zip
 
 ### Phát hành
 
-Để phát hành, chạy `./release.sh` ở thư mục gốc. Script nâng phiên bản trong `Cargo.toml`, `Cargo.lock` và `windows/lumus.iss`, kiểm tra, rồi tạo và đẩy tag `vX.Y.Z`. Workflow [Release](https://github.com/Shinkiisme/Lumus/actions/workflows/release.yml) chỉ đăng lên GitHub Releases khi cả ba hệ điều hành build và kiểm thử đạt.
+Để phát hành, chạy `./release.sh` ở thư mục gốc. Script nâng phiên bản trong `apps/desktop/Cargo.toml`, `Cargo.lock` ở thư mục gốc và `apps/desktop/windows/lumus.iss`, kiểm tra, rồi tạo và đẩy tag `vX.Y.Z`. Workflow [Release](https://github.com/Shinkiisme/Lumus/actions/workflows/release.yml) chỉ đăng lên GitHub Releases khi cả ba hệ điều hành build và kiểm thử đạt.
 
 ## Giao diện
 

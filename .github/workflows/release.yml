@@ -16,7 +16,7 @@ jobs:
       - run: |
           want="${GITHUB_REF_NAME#v}"
           toml=$(sed -n 's/^version = "\(.*\)"/\1/p' apps/desktop/Cargo.toml | head -1)
-          lock=$(awk '$0 == "name = \"lumus\"" { getline; gsub(/version = |"/, ""); print; exit }' apps/desktop/Cargo.lock)
+          lock=$(awk '$0 == "name = \"lumus\"" { getline; gsub(/version = |"/, ""); print; exit }' Cargo.lock)
           iss=$(sed -n 's/^AppVersion=\(.*\)/\1/p' apps/desktop/windows/lumus.iss | tr -d '\r')
           echo "tag=$want Cargo.toml=$toml Cargo.lock=$lock lumus.iss=$iss"
           [ "$toml" = "$want" ] && [ "$lock" = "$want" ] && [ "$iss" = "$want" ] \

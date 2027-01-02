@@ -893,8 +893,101 @@ fn design_scenes_keep_the_expected_classes_and_work() {
     assert_eq!(app.copy.1.text(), app.items[0].description.as_str());
 }
 
+// A busy but believable term: 60 deadlines, 10 courses, 200 notices, 150 posts, 20 exams.
+#[cfg(test)]
+fn crowd(app: &mut App) {
+    const NAMES: [&str; 10] = [
+        "Lập trình nâng cao",
+        "Cơ sở dữ liệu",
+        "Mạng máy tính",
+        "Trí tuệ nhân tạo",
+        "Hệ điều hành",
+        "Kỹ năng mềm",
+        "Cấu trúc dữ liệu và giải thuật",
+        "Toán rời rạc",
+        "Nhập môn công nghệ phần mềm",
+        "Xác suất thống kê",
+    ];
+    let today = app.now.date();
+    let after = |n: u64| today + chrono::Days::new(n);
+    let base = app.items[0].clone();
+    app.items = (0..60u64)
+        .map(|n| {
+            let mut i = base.clone();
+            i.id = 1000 + n;
+            i.course = NAMES[n as usize % 10].into();
+            i.title = format!("Bài tập {n}: phân tích và cài đặt");
+            i.due = after(n / 3).and_hms_opt(23, 59, 0).unwrap();
+            i.status = Status::Open;
+            i
+        })
+        .collect();
+    app.items.sort_by_key(Item::cursor);
+    let class = app.portal.classes[0].clone();
+    let days: Vec<_> = app.portal.classes.iter().map(|c| c.day).collect();
+    app.portal.classes = (0..10)
+        .map(|n| {
+            let time = |h| chrono::NaiveTime::from_hms_opt(h, 30, 0).unwrap();
+            let mut c = class.clone();
+            c.code = format!("CSC{:05}", 10000 + n);
+            c.name = NAMES[n].into();
+            c.day = days[n % days.len()];
+            c.start = time(if n % 2 == 0 { 7 } else { 13 });
+            c.end = time(if n % 2 == 0 { 11 } else { 16 });
+            c
+        })
+        .collect();
+    app.exams.portal = (0..20)
+        .map(|n| portal::Exam {
+            term: "2026-2027/1".into(),
+            code: format!("CSC{:05}", 10000 + n % 10),
+            name: NAMES[n % 10].into(),
+            class: "24_1".into(),
+            mid: n < 10,
+            at: after(3 + n as u64 * 2).and_hms_opt(9, 55, 0).unwrap(),
+            room: "cs2:E105".into(),
+            place: String::new(),
+        })
+        .collect();
+    app.exams.merge_portal();
+    let at = app
+        .now
+        .and_local_timezone(Local)
+        .earliest()
+        .unwrap()
+        .timestamp();
+    app.set_notices(
+        (0..200i64)
+            .map(|n| {
+                (
+                    at - n * 3600,
+                    ["Bài mới", "Đổi phòng", "Điểm", "Diễn đàn"][n as usize % 4].into(),
+                    format!("Thông báo số {n}\n{}", NAMES[n as usize % 10]),
+                    String::new(),
+                    "Nộp trước 23:59 ngày 30/12. Xem thêm trên Courses.".into(),
+                )
+            })
+            .collect(),
+    );
+    app.news = news::State::samples(today);
+    app.news.posts = (0..150u64)
+        .map(|n| {
+            let day = (today - chrono::Days::new(n / 3)).to_string();
+            let topic = ["Đăng ký học phần", "Học bổng", "Học phí", "Hội thảo việc làm", "Thi cuối kỳ"];
+            news::sample_post(
+                ["hcmus", "fit", "ktdbcl"][n as usize % 3],
+                &format!("{} học kỳ 2 năm học 2026-2027, đợt {n}", topic[n as usize % 5]),
+                "<div class=\"entry-content\"><p>Sinh viên khoá 2024 đăng ký trước 17h00 ngày 30/12/2026.</p></div>",
+                &format!("https://hcmus.edu.vn/tin-{n}"),
+                &day,
+            )
+        })
+        .collect();
+    app.advance_clock(app.now);
+}
+
 // How long each part of a frame takes, on the graphics card of this computer:
-// cargo test --release --bin lumus frame_times -- --ignored --nocapture
+// CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=true cargo test --release --bin lumus frame_times -- --ignored --nocapture
 #[test]
 #[ignore = "measures, needs a graphics card"]
 fn frame_times() {
@@ -918,80 +1011,222 @@ fn frame_times() {
         .unwrap();
     let (scale, size) = (1.25, Size::new(1520., 810.));
     let pixels = Size::new(1900, 1012);
-    let (mut app, _) = App::new(true);
-    let _ = app.update(Msg::ScreenScale(scale));
-    let _ = app.update(Msg::Resize(size));
-    let _ = app.scene("today");
-    let _ = app.update(Msg::ScreenScale(scale));
-    let mut cache = Cache::new();
-    let mut play = |what: &str, app: &mut App, cursor: Point, event: Option<iced::Event>| {
-        let mut rows: Vec<[f32; 6]> = vec![];
-        let cursor = iced::mouse::Cursor::Available(cursor);
-        for n in 0..90 {
-            let mut t = vec![Instant::now()];
-            let now = t[0];
-            let _ = app.update(Msg::Frame(now));
-            t.push(Instant::now());
-            let mut ui =
-                UserInterface::build(app.view(), size, std::mem::take(&mut cache), &mut gpu);
-            t.push(Instant::now());
-            let mut events = vec![iced::Event::Window(window::Event::RedrawRequested(now))];
-            events.extend(event.clone().filter(|_| n % 3 == 0));
-            let mut said = vec![];
-            let _ = ui.update(&events, cursor, &mut gpu, &mut clipboard::Null, &mut said);
-            t.push(Instant::now());
-            let style = renderer::Style {
-                text_color: LIGHT.ink,
-            };
-            ui.draw(&mut gpu, &Theme::Light, &style, cursor);
-            cache = ui.into_cache();
-            t.push(Instant::now());
-            let _ = renderer::Headless::screenshot(&mut gpu, pixels, scale, Color::WHITE);
-            t.push(Instant::now());
-            for msg in said {
-                let _ = app.update(msg);
-            }
-            let mut row = [0.; 6];
-            for i in 0..5 {
-                row[i] = (t[i + 1] - t[i]).as_secs_f32() * 1000.;
-            }
-            row[5] = row[..5].iter().sum();
-            rows.push(row);
-            std::thread::sleep(Duration::from_millis(2));
+    let pictures = std::env::var_os("LUMUS_FRAME_PICTURES").map(PathBuf::from);
+    for crowded in [false, true] {
+        let (mut app, _) = App::new(true);
+        let _ = app.update(Msg::ScreenScale(scale));
+        let _ = app.update(Msg::Resize(size));
+        let _ = app.scene("today");
+        let _ = app.update(Msg::ScreenScale(scale));
+        if crowded {
+            crowd(&mut app);
         }
-        let mut line = format!("{what:<28}");
-        for (i, part) in ["update", "view", "events", "draw", "gpu", "all"]
-            .iter()
-            .enumerate()
-        {
-            let mut v: Vec<f32> = rows.iter().map(|r| r[i]).collect();
-            v.sort_by(f32::total_cmp);
-            line += &format!("{part} {:.1}/{:.1}/{:.1}  ", v[45], v[85], v[89]);
+        let mut cache = Cache::new();
+        let mut play = |what: &str,
+                        app: &mut App,
+                        cursor: Point,
+                        sweep: f32,
+                        event: Option<iced::Event>| {
+            let mut rows: Vec<[f32; 6]> = vec![];
+            let mut last = None;
+            for n in 0..90 {
+                // A sweeping pointer goes from card to card.
+                let cursor = iced::mouse::Cursor::Available(Point::new(
+                    cursor.x,
+                    cursor.y + sweep * (n % 30) as f32,
+                ));
+                let mut t = vec![Instant::now()];
+                let now = t[0];
+                let _ = app.update(Msg::Frame(now));
+                t.push(Instant::now());
+                let mut ui =
+                    UserInterface::build(app.view(), size, std::mem::take(&mut cache), &mut gpu);
+                t.push(Instant::now());
+                let mut events = vec![iced::Event::Window(window::Event::RedrawRequested(now))];
+                if sweep != 0. {
+                    events.push(iced::Event::Mouse(iced::mouse::Event::CursorMoved {
+                        position: cursor.position().unwrap(),
+                    }));
+                }
+                events.extend(event.clone().filter(|_| n % 3 == 0));
+                let mut said = vec![];
+                let _ = ui.update(&events, cursor, &mut gpu, &mut clipboard::Null, &mut said);
+                t.push(Instant::now());
+                let style = renderer::Style {
+                    text_color: LIGHT.ink,
+                };
+                ui.draw(&mut gpu, &Theme::Light, &style, cursor);
+                cache = ui.into_cache();
+                t.push(Instant::now());
+                last = Some(renderer::Headless::screenshot(
+                    &mut gpu,
+                    pixels,
+                    scale,
+                    Color::WHITE,
+                ));
+                t.push(Instant::now());
+                for msg in said {
+                    let _ = app.update(msg);
+                }
+                let mut row = [0.; 6];
+                for i in 0..5 {
+                    row[i] = (t[i + 1] - t[i]).as_secs_f32() * 1000.;
+                }
+                row[5] = row[..5].iter().sum();
+                rows.push(row);
+                std::thread::sleep(Duration::from_millis(2));
+            }
+            let mut line = format!("{what:<28}");
+            for (i, part) in ["update", "view", "events", "draw", "gpu", "all"]
+                .iter()
+                .enumerate()
+            {
+                let mut v: Vec<f32> = rows.iter().map(|r| r[i]).collect();
+                v.sort_by(f32::total_cmp);
+                line += &format!("{part} {:.1}/{:.1}/{:.1}  ", v[45], v[85], v[89]);
+            }
+            println!("{line}");
+            if let (Some(dir), Some(rgba)) = (&pictures, last) {
+                let mut ppm = format!("P6 {} {} 255\n", pixels.width, pixels.height).into_bytes();
+                ppm.extend(
+                    rgba.as_chunks::<4>()
+                        .0
+                        .iter()
+                        .flat_map(|p| [p[0], p[1], p[2]]),
+                );
+                let name = what.replace([' ', ','], "-");
+                let set = if crowded { "big" } else { "small" };
+                fs::write(dir.join(format!("{set}-{name}.ppm")), ppm).unwrap();
+            }
+        };
+        let (away, middle) = (Point::new(700., 800.), Point::new(700., 420.));
+        let wheel = iced::Event::Mouse(iced::mouse::Event::WheelScrolled {
+            delta: iced::mouse::ScrollDelta::Lines { x: 0., y: -1. },
+        });
+        println!(
+            "{} data: middle, slow and slowest of 90 frames, ms",
+            if crowded { "big" } else { "small" }
+        );
+        play("today", &mut app, away, 0., None);
+        for (name, section) in [
+            ("to assignments", ASSIGNMENTS),
+            ("to calendar", EXAMS),
+            ("to subjects", SUBJECTS),
+            ("to news", NEWS),
+            ("back to assignments", ASSIGNMENTS),
+            ("back to calendar", EXAMS),
+            ("back to subjects", SUBJECTS),
+        ] {
+            let _ = app.update(Msg::Section(section));
+            play(name, &mut app, away, 0., None);
+            play(
+                &format!("{name}, scroll"),
+                &mut app,
+                middle,
+                0.,
+                Some(wheel.clone()),
+            );
+            play(
+                &format!("{name}, hover"),
+                &mut app,
+                Point::new(420., 180.),
+                18.,
+                None,
+            );
         }
-        println!("{line}");
-    };
-    let (away, middle) = (Point::new(700., 800.), Point::new(700., 420.));
-    let wheel = iced::Event::Mouse(iced::mouse::Event::WheelScrolled {
-        delta: iced::mouse::ScrollDelta::Lines { x: 0., y: -1. },
-    });
-    println!("middle, slow and slowest of 90 frames, ms");
-    play("today", &mut app, away, None);
-    for (name, section) in [
-        ("to assignments", ASSIGNMENTS),
-        ("to calendar", EXAMS),
-        ("to subjects", SUBJECTS),
-        ("to news", NEWS),
-        ("back to assignments", ASSIGNMENTS),
-        ("back to calendar", EXAMS),
-        ("back to subjects", SUBJECTS),
-    ] {
-        let _ = app.update(Msg::Section(section));
-        play(name, &mut app, away, None);
-        play(
-            &format!("{name}, scroll"),
-            &mut app,
-            middle,
-            Some(wheel.clone()),
+        let _ = app.update(Msg::ExamList(true));
+        let _ = app.update(Msg::Section(EXAMS));
+        let _ = app.update(Msg::ExamList(true));
+        play("exam list", &mut app, away, 0., None);
+        let _ = app.update(Msg::Section(NEWS));
+        let _ = app.update(Msg::News(news::Action::Read(Some(
+            "https://hcmus.edu.vn/tin-0".into(),
+        ))));
+        play("news open", &mut app, away, 0., None);
+        let _ = app.update(Msg::Section(ASSIGNMENTS));
+        let _ = app.update(Msg::Focus);
+        let _ = app.update(Msg::Search("bai".into()));
+        play("search", &mut app, away, 0., None);
+        let _ = app.update(Msg::Search(String::new()));
+        let _ = app.update(Msg::Inbox);
+        play("inbox", &mut app, away, 0., None);
+        play("inbox, scroll", &mut app, middle, 0., Some(wheel.clone()));
+        let _ = app.update(Msg::Settings);
+        play("settings", &mut app, away, 0., None);
+    }
+}
+
+// The work on the window's thread outside a frame, on made-up saved files. Needs a temporary
+// XDG_DATA_HOME and XDG_CONFIG_HOME, and a session bus of its own (dbus-run-session).
+#[test]
+#[ignore = "measures"]
+fn window_thread_times() {
+    for name in ["XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME"] {
+        let dir = std::env::var_os(name)
+            .map(PathBuf::from)
+            .unwrap_or_default();
+        assert!(
+            dir.starts_with(std::env::temp_dir()),
+            "{name} must be temporary"
         );
     }
+    let ms = |t: Instant| t.elapsed().as_secs_f32() * 1000.;
+    let (mut app, _) = App::new(true);
+    let _ = app.scene("today");
+    crowd(&mut app);
+    for dir in [platform::data_dir(), platform::config_dir()] {
+        fs::create_dir_all(dir).unwrap();
+    }
+    for (name, value) in [("faculty", "cntt"), ("program", "chuan")] {
+        fs::write(platform::config_dir().join(name), value).unwrap();
+    }
+    let data = platform::data_dir();
+    let notices = serde_json::to_vec(&app.notices).unwrap();
+    fs::write(data.join("notices.json"), notices).unwrap();
+    // Installed long ago, so no made-up notice is older than the install.
+    fs::write(data.join("notification-start"), "1").unwrap();
+    fs::write(cache_path(), agenda::pack(app.now, &app.items)).unwrap();
+    for n in 0..3 {
+        let t = Instant::now();
+        let _ = App::new(false);
+        println!("App::new {n}: {:.1} ms", ms(t));
+    }
+    for site in SITES {
+        let t = Instant::now();
+        let _ = crate::login::migrate_legacy_moodle_pair(site);
+        println!("migrate {}: {:.1} ms", site.key, ms(t));
+    }
+    let (mut real, _) = App::new(false);
+    real.first_run = welcome::Step::Done;
+    real.guide.step = 0;
+    real.news = std::mem::take(&mut app.news);
+    real.portal = std::mem::take(&mut app.portal);
+    let mut all = vec![];
+    for _ in 0..30 {
+        let t = Instant::now();
+        let _ = real.update(Msg::Tick);
+        all.push(ms(t));
+    }
+    println!("first Tick {:.1} ms", all[0]);
+    all.sort_by(f32::total_cmp);
+    println!("Tick middle {:.1}, slowest {:.1} ms", all[15], all[29]);
+    let t = Instant::now();
+    let _ = reminders::try_recent();
+    println!("  read notices {:.1} ms", ms(t));
+    let rows = real.raw_notices.clone();
+    let t = Instant::now();
+    real.set_notices(rows);
+    println!("  set_notices {:.1} ms", ms(t));
+    let t = Instant::now();
+    real.scan_changes();
+    println!("  scan_changes {:.1} ms", ms(t));
+    let t = Instant::now();
+    let _ = real.suggest_tasks();
+    println!("  suggest_tasks {:.1} ms", ms(t));
+    let t = Instant::now();
+    real.refresh_classroom_items();
+    println!("  classroom items {:.1} ms", ms(t));
+    let t = Instant::now();
+    let _ = real.check_page();
+    println!("  check_page {:.1} ms", ms(t));
 }

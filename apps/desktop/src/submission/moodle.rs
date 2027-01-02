@@ -2,10 +2,7 @@ use super::*;
 use crate::{INFO, LIST, STATUS, account, check, login, reminders::html_text, request};
 use reqwest::{
     Url,
-    blocking::{
-        Client,
-        multipart::{Form, Part},
-    },
+    blocking::multipart::{Form, Part},
     header::{COOKIE, HeaderMap, LOCATION, REFERER, SET_COOKIE},
 };
 use serde_json::Value;
@@ -935,7 +932,7 @@ fn safe_dashboard_redirect(site_url: &str, current: &Url, location: &str) -> Das
 }
 
 fn probe_session_user_ajax(
-    client: &Client,
+    client: &crate::Http,
     site: Site,
     referer: &Url,
     sesskey: &str,
@@ -1006,7 +1003,7 @@ fn probe_session_user_ajax(
 }
 
 fn verify_web_session_user(
-    client: &Client,
+    client: &crate::Http,
     site: Site,
     expected_account: u64,
     cookies: &mut WebCookies,
@@ -1436,8 +1433,8 @@ pub(super) fn read(site: Site, id: u64) -> Result<Snapshot> {
     Session::new(site, id)?.inspect()
 }
 pub(super) struct Session {
-    client: Client,
-    transfer: Client,
+    client: crate::Http,
+    transfer: crate::Http,
     token: String,
     site: Site,
     id: u64,
@@ -1447,7 +1444,7 @@ impl Session {
     pub(super) fn new(site: Site, id: u64) -> Result<Self> {
         Ok(Self {
             client: crate::client()?,
-            transfer: crate::client_with_timeout(Duration::from_secs(240))?,
+            transfer: crate::client_with_timeout(Duration::from_secs(600))?,
             token: login::saved(site)?.ok_or(crate::INVALID_TOKEN)?,
             site,
             id,

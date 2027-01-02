@@ -6,12 +6,14 @@ use crate::{
     check, client, login, request,
 };
 use chrono::{Local, Timelike};
+#[cfg(not(lumus_mobile))]
+pub(crate) use lumus_shared::store::save_quick;
+pub(crate) use lumus_shared::store::{STATE_ERROR, save};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs::{self, File},
-    io::Write,
 };
 
 // Per account, store only assignment IDs, due timestamps and the last reminder window.
@@ -139,9 +141,6 @@ pub(crate) fn filename(site: Site, kind: &str, account: u64) -> String {
     }
 }
 const KEPT: usize = 200;
-
-const STATE_ERROR: &str =
-    "Lumus chưa đọc hoặc ghi được lịch sử nhắc hạn. Kiểm tra quyền ghi trong thư mục dữ liệu.";
 
 fn decode_entities(input: &str) -> String {
     if !input.contains('&') {
@@ -1054,37 +1053,8 @@ fn record(path: &std::path::Path, batch: impl IntoIterator<Item = Notice>) -> Re
     save(path, &serde_json::to_vec(&all).map_err(|_| STATE_ERROR)?)
 }
 
-static TMP_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-
-pub(crate) fn save(path: &std::path::Path, bytes: &[u8]) -> Result<()> {
-    write(path, bytes, true)
-}
-/// Without waiting for the disk, for choices made in the window: waiting would hold up the frame,
-/// and a power cut loses only the last choice.
-#[cfg(not(lumus_mobile))]
-pub(crate) fn save_quick(path: &std::path::Path, bytes: &[u8]) -> Result<()> {
-    write(path, bytes, false)
-}
-fn write(path: &std::path::Path, bytes: &[u8], settled: bool) -> Result<()> {
-    // The desktop and reminder service can refresh the exam cache concurrently.
-    let seq = TMP_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let temp = path.with_extension(format!("{}.{seq}.tmp", std::process::id()));
-    let mut file = File::create(&temp).map_err(|_| STATE_ERROR)?;
-    let write = file
-        .write_all(bytes)
-        .and_then(|_| file.flush())
-        .and_then(|_| if settled { file.sync_all() } else { Ok(()) });
-    drop(file);
-    if write.and_then(|_| fs::rename(&temp, path)).is_err() {
-        let _ = fs::remove_file(&temp);
-        return Err(STATE_ERROR);
-    }
-    Ok(())
-}
-
-fn lock_file() -> Result<File> {
-    let dir = data_dir();
-    fs::create_dir_all(&dir).map_err(|_| STATE_ERROR)?;
+fn lock_file(dir: &std::path::Path) -> Result<File> {
+    fs::create_dir_all(dir).map_err(|_| STATE_ERROR)?;
     File::options()
         .create(true)
         .truncate(false)
@@ -1094,12 +1064,11 @@ fn lock_file() -> Result<File> {
 }
 /// Waits for the service to finish, as long as `wanted`. None when it took too long or nobody
 /// wants the lock any more: that is no fault of the disk.
-#[cfg(not(lumus_mobile))]
 pub(crate) fn wait_lock(
     longest: std::time::Duration,
     wanted: impl Fn() -> bool,
 ) -> Result<Option<File>> {
-    let lock = lock_file()?;
+    let lock = lock_file(&data_dir())?;
     let end = std::time::Instant::now() + longest;
     loop {
         match lock.try_lock() {
@@ -1115,18 +1084,28 @@ pub(crate) fn wait_lock(
 }
 
 pub(crate) fn lock() -> Result<File> {
-    let lock = lock_file()?;
+    lock_in(&data_dir())
+}
+
+pub(crate) fn lock_in(dir: &std::path::Path) -> Result<File> {
+    let lock = lock_file(dir)?;
     lock.try_lock()
         .map_err(|_| "Lumus đang kiểm tra nhắc hạn ở nền. Đợi một chút rồi thử lại.")?;
     Ok(lock)
 }
 pub fn run() -> Result<()> {
-    run_with(false)
+    run_with(None)
 }
 
 #[cfg(lumus_mobile)]
-pub fn run_alarm() -> Result<()> {
-    run_with(true)
+pub fn run_alarm(wanted: impl Fn() -> bool) -> Result<bool> {
+    let Some(lock) = wait_lock(std::time::Duration::from_secs(120), &wanted)? else {
+        return Ok(false);
+    };
+    if wanted() {
+        run_with(Some(lock))?;
+    }
+    Ok(true)
 }
 
 #[cfg(lumus_mobile)]
@@ -1193,7 +1172,8 @@ pub(crate) fn merge_agenda(
     let _ = save(&path, &agenda::pack(Local::now().naive_local(), &items));
 }
 
-fn run_with(force: bool) -> Result<()> {
+fn run_with(alarm_lock: Option<File>) -> Result<()> {
+    let alarm = alarm_lock.is_some();
     let studies = crate::Studies::saved();
     let ready = studies
         .faculty
@@ -1203,7 +1183,10 @@ fn run_with(force: bool) -> Result<()> {
         crate::ui::gcal::classroom::background();
     }
     let dir = data_dir();
-    let lock = lock()?;
+    let lock = match alarm_lock {
+        Some(lock) => lock,
+        None => lock()?,
+    };
     let original_mask = lock.metadata().map_err(|_| STATE_ERROR)?.len();
     let mut mask = original_mask;
     let mut pending = Pending::default();
@@ -1212,27 +1195,67 @@ fn run_with(force: bool) -> Result<()> {
     let active = crate::synced_sites(&studies, &crate::saved_off());
     let quiet = prefs.quiet(Local::now().hour());
     // The timer fires every five minutes; Courses is asked once per chosen interval.
-    let due = force
-        || sync_due(
+    let due = !alarm
+        && sync_due(
             last_check_seconds(),
             Local::now().timestamp(),
             sync_minutes(),
         );
+    #[cfg(lumus_mobile)]
+    let (started_status, account_ep) = (crate::api::status_seq(), crate::account::epoch());
+    let current = || {
+        #[cfg(lumus_mobile)]
+        return crate::account::epoch() == account_ep;
+        #[cfg(not(lumus_mobile))]
+        true
+    };
     if due {
         crate::academic::refresh();
     }
-    let sites = if due { active.as_slice() } else { &[] };
-    #[cfg(lumus_mobile)]
-    let (started_status, account_ep) = (crate::api::status_seq(), crate::account::epoch());
+    let sites = if due || alarm { active.as_slice() } else { &[] };
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(8);
     let results = crate::across_sites(sites, |site| {
-        login::saved(site).and_then(|token| {
-            token
-                .map(|token| sync(&dir, site, &token, &prefs, quiet, force))
-                .transpose()
-        })
+        let Some(token) = login::saved(site)? else {
+            return Ok(None);
+        };
+        if alarm {
+            let mut lookup = |item: &agenda::Item| {
+                let left = until.saturating_duration_since(std::time::Instant::now());
+                if left.is_zero() || !current() {
+                    return Err(crate::OFFLINE);
+                }
+                let http = crate::client_with_timeout(left)?;
+                agenda::lookup(item.id, item.team, |method, id| {
+                    request(site, &http, &token, method, id)
+                })
+            };
+            saved_reminders(
+                &dir,
+                site,
+                &token,
+                &agenda::completed()?,
+                &prefs,
+                quiet,
+                Some(&mut lookup),
+            )
+            .map(Some)
+        } else {
+            sync(&dir, site, &token, &prefs, quiet, current).map(Some)
+        }
     });
+    if !current() {
+        return Ok(());
+    }
     for (site, sync_result) in sites.iter().zip(results) {
         let index = SITES.iter().position(|s| s == site).unwrap();
+        if alarm {
+            match sync_result {
+                Ok(Some(data)) => pending.merge(index, data),
+                Ok(None) => {}
+                Err(e) => result = Err(e),
+            }
+            continue;
+        }
         if let Err(e) = pending.collect(index, sync_result, &mut mask, |title, body, id| {
             if prefs.has(Enabled) && !quiet {
                 notify(title, body, id)
@@ -1240,13 +1263,13 @@ fn run_with(force: bool) -> Result<()> {
                 Ok(())
             }
         }) {
-            eprintln!("{}: {e}", site.name);
+            crate::shared::errlog::write(format_args!("{}: {e}", site.name));
             result = Err(e);
             if let Ok(Some(token)) = login::saved(*site) {
                 let completed = agenda::completed().unwrap_or_default();
-                match saved_reminders(&dir, *site, &token, &completed, &prefs, quiet) {
+                match saved_reminders(&dir, *site, &token, &completed, &prefs, quiet, None) {
                     Ok(saved) => pending.merge(index, saved),
-                    Err(e) => eprintln!("{}: {e}", site.name),
+                    Err(e) => crate::shared::errlog::write(format_args!("{}: {e}", site.name)),
                 }
             }
         }
@@ -1254,22 +1277,30 @@ fn run_with(force: bool) -> Result<()> {
     if !prefs.has(Enabled) || quiet {
         mask = original_mask;
     }
-    if ready && let Err(e) = crate::ui::news::alerts(&studies, &active, &prefs, quiet, &mut pending)
+    if ready
+        && !alarm
+        && let Err(e) = crate::ui::news::alerts(&studies, &active, &prefs, quiet, &mut pending)
     {
-        eprintln!("Tin trường: {e}");
+        crate::shared::errlog::write(format_args!("Tin trường: {e}"));
+    }
+    if !current() {
+        return Ok(());
     }
     #[cfg(lumus_mobile)]
     if ready
+        && !alarm
         && let Err(e) = crate::ui::adjust::mobile::background(
             pending.silent.iter().chain(&pending.notices).cloned(),
         )
     {
-        eprintln!("Lịch học: {e}");
+        crate::shared::errlog::write(format_args!("Lịch học: {e}"));
     }
     if ready
-        && let Err(e) = crate::ui::exams::alerts(&studies, &active, &prefs, quiet, &mut pending)
+        && current()
+        && let Err(e) =
+            crate::ui::exams::alerts(&studies, &active, &prefs, quiet, !alarm, &mut pending)
     {
-        eprintln!("Lịch thi: {e}");
+        crate::shared::errlog::write(format_args!("Lịch thi: {e}"));
     }
     if lock.set_len(mask).is_err() {
         result = Err(STATE_ERROR);
@@ -1277,13 +1308,16 @@ fn run_with(force: bool) -> Result<()> {
     // Before the popup, whose failure ends the run; a calendar error never stops reminders.
     // Android runs calendar sync in ReminderWorker after acquiring a Google grant.
     #[cfg(not(lumus_mobile))]
-    crate::ui::gcal::background(std::mem::take(&mut pending.courses));
+    if let Err(e) = crate::ui::gcal::background(std::mem::take(&mut pending.courses)) {
+        // A broken cache is rewritten by the window; failing here would ask Courses every pass.
+        crate::shared::errlog::write(e);
+    }
     #[cfg(lumus_mobile)]
     {
         if crate::account::epoch() != account_ep {
             return Ok(());
         }
-        let submitted_pages: BTreeSet<String> = pending
+        let mut submitted_pages: BTreeSet<String> = pending
             .courses
             .iter()
             .flat_map(|(_, loaded)| loaded.items.iter())
@@ -1294,6 +1328,18 @@ fn run_with(force: bool) -> Result<()> {
             })
             .map(|i| i.page.clone())
             .collect();
+        // An in-app submission may have finished during the alarm's status check.
+        if alarm
+            && crate::api::status_seq() != started_status
+            && let Ok(raw) = fs::read(dir.join(SAVED_ITEMS))
+            && let Some((_, rows)) = agenda::unpack(&raw)
+        {
+            submitted_pages.extend(
+                rows.into_iter()
+                    .filter(|i| i.status == Status::Submitted)
+                    .map(|i| i.page),
+            );
+        }
         drop_submitted_notices(&mut pending.notices, &submitted_pages);
         drop_submitted_notices(&mut pending.silent, &submitted_pages);
         if !pending.courses.is_empty() {
@@ -1309,7 +1355,7 @@ fn run_with(force: bool) -> Result<()> {
     // and history commit even if the user disconnects in another process.
     let classroom_guard = if ready {
         crate::classroom::guard()
-            .inspect_err(|e| eprintln!("Classroom: {e}"))
+            .inspect_err(|e| crate::shared::errlog::write(format_args!("Classroom: {e}")))
             .ok()
     } else {
         None
@@ -1325,7 +1371,7 @@ fn run_with(force: bool) -> Result<()> {
                     .extend(batch.details.assignments);
                 pending.files.extend(batch.files);
             }
-            Err(e) => eprintln!("Classroom: {e}"),
+            Err(e) => crate::shared::errlog::write(format_args!("Classroom: {e}")),
         }
     }
     // State is saved only after the popup, so a failed one is retried next run.
@@ -1337,7 +1383,7 @@ fn run_with(force: bool) -> Result<()> {
         return Ok(());
     }
     let mut groups = grouping::Index::load(&dir)
-        .inspect_err(|e| eprintln!("{e}"))
+        .inspect_err(|e| crate::shared::errlog::write(e))
         .ok();
     let mut popups = match &mut groups {
         Some(index) => index.prepare(&pending),
@@ -1345,10 +1391,10 @@ fn run_with(force: bool) -> Result<()> {
     };
     let offset = pending.notices.len();
     if let Err(e) = crate::ui::personal::alerts(&prefs, quiet, &mut pending) {
-        eprintln!("{e}");
+        crate::shared::errlog::write(e);
     }
     if let Err(e) = crate::ui::edits::alerts(&prefs, quiet, &mut pending) {
-        eprintln!("{e}");
+        crate::shared::errlog::write(e);
     }
     for n in &pending.notices[offset..] {
         if let Some(idx) = &mut groups {
@@ -1413,12 +1459,9 @@ fn run_with(force: bool) -> Result<()> {
             Local::now().timestamp().to_string().as_bytes(),
         );
     }
+    drop(lock);
     #[cfg(not(lumus_mobile))]
-    if due
-        && studies
-            .faculty
-            .is_some_and(|f| f.key != crate::FACULTIES[0].key || studies.program.is_some())
-    {
+    if due && ready {
         crate::ui::school::background(&studies);
     }
     result
@@ -1640,7 +1683,7 @@ fn forums(
                 Err(crate::INVALID_TOKEN) => return Err(crate::INVALID_TOKEN),
                 // One closed forum must not hide the others.
                 Err(e) => {
-                    eprintln!("{e}");
+                    crate::shared::errlog::write(e);
                     continue;
                 }
             };
@@ -1690,6 +1733,11 @@ fn forums(
 // Asks Courses whether an item was handed in.
 type Lookup<'a> = dyn FnMut(&agenda::Item) -> Result<Status> + 'a;
 
+enum Source<'a> {
+    Live(&'a mut Lookup<'a>),
+    Saved(Option<&'a mut Lookup<'a>>),
+}
+
 // The one deadline step: what to send now for these items, and what to remember.
 fn remind(
     items: &mut [agenda::Item],
@@ -1697,8 +1745,7 @@ fn remind(
     completed: &agenda::Completed,
     prefs: &Preferences,
     quiet: bool,
-    // None for saved items: they may be out of date, so they only remind of what is already known.
-    mut live: Option<&mut Lookup>,
+    mut source: Source,
     pending: &mut Pending,
 ) -> Result<()> {
     for item in items {
@@ -1711,17 +1758,27 @@ fn remind(
         let Some(kind) = plan(old, due, now, prefs) else {
             continue;
         };
-        if live.is_none() && (old.is_none_or(|(d, _)| d != due) || item.status == Status::Submitted)
-        {
-            continue;
-        }
-        let status = if item.status == Status::Pending {
-            match &mut live {
-                Some(lookup) => lookup(item)?,
-                None => Status::Unknown,
+        let status = match &mut source {
+            Source::Live(lookup) if item.status == Status::Pending => lookup(item)?,
+            Source::Live(_) => item.status,
+            Source::Saved(lookup) => {
+                // Only a full sync can announce new or moved deadlines.
+                if old.is_none_or(|(d, _)| d != due)
+                    || item.status == Status::Submitted
+                    || prefs.holds(quiet, Local::now().naive_local(), item.due, 3600)
+                {
+                    continue;
+                }
+                let saved = if item.status == Status::Pending {
+                    Status::Unknown
+                } else {
+                    item.status
+                };
+                lookup
+                    .as_mut()
+                    .and_then(|check| check(item).ok())
+                    .unwrap_or(saved)
             }
-        } else {
-            item.status
         };
         item.status = status;
         let left = (item.due - Local::now().naive_local()).num_seconds();
@@ -1855,9 +1912,9 @@ fn classroom_remind(
         prefs,
         quiet,
         if batch.offline {
-            None
+            Source::Saved(None)
         } else {
-            Some(&mut lookup)
+            Source::Live(&mut lookup)
         },
         pending,
     )
@@ -1896,7 +1953,7 @@ fn classroom_pass(prefs: &Preferences, quiet: bool) -> Result<Pending> {
         )
     }) {
         Ok(state) => pending.files.extend(state),
-        Err(e) => eprintln!("Classroom: {e}"),
+        Err(e) => crate::shared::errlog::write(format_args!("Classroom: {e}")),
     }
     for n in pending.notices.iter_mut().chain(&mut pending.silent) {
         n.2.insert_str(0, "Classroom · ");
@@ -1941,14 +1998,15 @@ fn account_record(dir: &std::path::Path, site: Site, token: &str, account: u64) 
     ))
 }
 
-// Courses cannot be reached: remind of the saved deadlines, using only this login's own history.
-fn saved_reminders(
+// Saved deadlines use only this login's own history.
+fn saved_reminders<'a>(
     dir: &std::path::Path,
     site: Site,
     token: &str,
     completed: &agenda::Completed,
     prefs: &Preferences,
     quiet: bool,
+    lookup: Option<&'a mut Lookup<'a>>,
 ) -> Result<Pending> {
     let mut pending = Pending::default();
     let read = |name: String| fs::read(dir.join(name)).ok();
@@ -1977,7 +2035,7 @@ fn saved_reminders(
         completed,
         prefs,
         quiet,
-        None,
+        Source::Saved(lookup),
         &mut pending,
     )?;
     if history != before {
@@ -2020,9 +2078,11 @@ fn sync(
     token: &str,
     prefs: &Preferences,
     quiet: bool,
-    // An Android exact alarm is in a hurry: it does not look at course contents.
-    alarm: bool,
+    current: impl Fn() -> bool + Sync,
 ) -> Result<Pending> {
+    if !current() {
+        return Err(crate::OFFLINE);
+    }
     let client = client()?;
     let check_data = |data: Result<Value>| -> Result<Value> {
         let data = data?;
@@ -2032,10 +2092,21 @@ fn sync(
         }
         Ok(data)
     };
-    let fetch = |method: &str, id| check_data(request(site, &client, token, method, id));
+    let fetch = |method: &str, id| {
+        if !current() {
+            return Err(crate::OFFLINE);
+        }
+        check_data(request(site, &client, token, method, id))
+    };
     let info = crate::site_data(site, &client, token, false)?;
     let account = crate::account(&info)?;
+    if !current() {
+        return Err(crate::OFFLINE);
+    }
     let course_ids = crate::active_courses(site, &client, token)?;
+    if !current() {
+        return Err(crate::OFFLINE);
+    }
     let want_forums = prefs.has(Enabled) && prefs.has(Forum);
     let (list, quizzes, forum_list) = std::thread::scope(|scope| {
         let quiz = scope.spawn(|| {
@@ -2084,7 +2155,7 @@ fn sync(
         match forums(site, dir, account, &list, forum_list, fetch, &mut pending) {
             Err(crate::INVALID_TOKEN) => return Err(crate::INVALID_TOKEN),
             Err(e) => {
-                eprintln!("Diễn đàn: {e}");
+                crate::shared::errlog::write(format_args!("Diễn đàn: {e}"));
                 None
             }
             Ok(state) => Some(state),
@@ -2136,11 +2207,11 @@ fn sync(
         &completed,
         prefs,
         quiet,
-        Some(
+        Source::Live(
             &mut |item| match agenda::lookup(item.id, item.team, fetch) {
                 Err(crate::INVALID_TOKEN) => Err(crate::INVALID_TOKEN),
                 Err(e) => {
-                    eprintln!("{e}");
+                    crate::shared::errlog::write(e);
                     Ok(Status::Unknown)
                 }
                 found => found,
@@ -2162,7 +2233,7 @@ fn sync(
     ];
     files.extend(forum_state);
     // Trouble with course contents must not stop deadline or forum notices.
-    if !alarm {
+    if current() {
         let courses = contents_courses(
             crate::site_data(site, &client, token, true).ok(),
             course_ids.as_deref(),
@@ -2173,14 +2244,14 @@ fn sync(
             dir,
             account,
             &courses,
-            |id| request(site, &client, token, CONTENTS, Some(id)),
+            |id| fetch(CONTENTS, Some(id)),
             chrono::Utc::now().timestamp(),
             prefs.has(Enabled) && prefs.has(Materials),
             quiet,
             &mut pending,
         ) {
             Err(crate::INVALID_TOKEN) => return Err(crate::INVALID_TOKEN),
-            Err(e) => eprintln!("Tài liệu: {e}"),
+            Err(e) => crate::shared::errlog::write(format_args!("Tài liệu: {e}")),
             Ok(state) => files.extend(state),
         }
     }
@@ -2391,7 +2462,7 @@ mod tests {
                     &Default::default(),
                     &prefs,
                     quiet,
-                    Some(&mut |_| Ok(Status::Open)),
+                    Source::Live(&mut |_| Ok(Status::Open)),
                     pending,
                 )
                 .unwrap();
@@ -2445,8 +2516,9 @@ mod tests {
             serde_json::to_vec(&history).unwrap(),
         )
         .unwrap();
-        let run =
-            |token| saved_reminders(&dir, SITES[0], token, &completed, &prefs, false).unwrap();
+        let run = |token| {
+            saved_reminders(&dir, SITES[0], token, &completed, &prefs, false, None).unwrap()
+        };
         // Nothing says whose history that is, or it belongs to another login.
         assert_eq!(run("mine").counts(), (0, 0));
         let (path, record) = account_record(&dir, SITES[0], "mine", 5).unwrap();
@@ -2454,7 +2526,23 @@ mod tests {
         assert!(!account_changed(&dir, SITES[0], 5).unwrap());
         assert!(account_changed(&dir, SITES[0], 6).unwrap());
         assert_eq!(run("other").counts(), (0, 0));
-        let pending = run("mine");
+        let alarm = |status| {
+            saved_reminders(
+                &dir,
+                SITES[0],
+                "mine",
+                &completed,
+                &prefs,
+                false,
+                Some(&mut |item| {
+                    assert_eq!(item.id, 7);
+                    status
+                }),
+            )
+            .unwrap()
+        };
+        assert_eq!(alarm(Ok(Status::Submitted)).counts(), (0, 0));
+        let pending = alarm(Err(crate::OFFLINE));
         assert_eq!(pending.counts(), (1, 0));
         assert_eq!(pending.notices[0].1, "Sắp đến hạn");
         assert!(pending.notices[0].2.ends_with("Cần kiểm tra trạng thái"));
@@ -2462,11 +2550,16 @@ mod tests {
             fs::write(path, bytes).unwrap();
         }
         assert_eq!(run("mine").counts(), (0, 0));
+        assert_eq!(alarm(Ok(Status::Open)).counts(), (0, 0));
         // The live pass reads the same history, so it does not repeat the reminder.
         let saved: History =
             serde_json::from_slice(&fs::read(dir.join("reminders-5.json")).unwrap()).unwrap();
         let now = Local::now().naive_local().and_utc().timestamp();
         assert_eq!(plan(saved.get(&7).copied(), at, now, &prefs), None);
+        assert_eq!(
+            plan(saved.get(&7).copied(), at + 60, now, &prefs),
+            Some("Hạn nộp đã thay đổi")
+        );
         assert!(!saved.contains_key(&8) && saved[&10] == (at - 60, NONE));
         fs::remove_dir_all(&dir).unwrap();
     }
@@ -2715,6 +2808,49 @@ mod tests {
         for due in [91000, 3600] {
             assert_eq!(plan(Some((90000, 24)), due, 0), Some("Hạn nộp đã thay đổi"));
         }
+    }
+
+    #[cfg(all(target_os = "linux", not(lumus_mobile)))]
+    #[test]
+    fn background_updates_the_week_without_calendar() {
+        // GLib caches XDG paths, so isolate the cache writer in its own process.
+        if std::env::var_os("LUMUS_WEEK_TEST").is_none() {
+            let root = std::env::temp_dir().join(format!("lumus-week-{}", std::process::id()));
+            let status = std::process::Command::new(std::env::current_exe().unwrap())
+                .arg("background_updates_the_week_without_calendar")
+                .env("LUMUS_WEEK_TEST", "1")
+                .env("XDG_DATA_HOME", &root)
+                .env("XDG_CONFIG_HOME", &root)
+                .env("XDG_CACHE_HOME", &root)
+                .status()
+                .unwrap();
+            assert!(status.success());
+            fs::remove_dir_all(root).unwrap();
+            return;
+        }
+        let _pass = lock().unwrap();
+        let _busy = crate::ui::gcal::lock().unwrap();
+        let now = Local::now().naive_local();
+        let mut item = lab(now + chrono::Duration::days(1));
+        item.status = Status::Submitted;
+        let path = data_dir().join(SAVED_ITEMS);
+        save(&path, &agenda::pack(now, &[item.clone()])).unwrap();
+        item.due += chrono::Duration::days(1);
+        item.status = Status::Pending;
+        crate::ui::gcal::background(vec![(
+            item.site,
+            agenda::Loaded {
+                items: vec![item.clone()],
+                quiz_missing: false,
+            },
+        )])
+        .unwrap();
+        let (_, rows) = agenda::unpack(&fs::read(path).unwrap()).unwrap();
+        assert_eq!(
+            rows[0].due.and_utc().timestamp(),
+            item.due.and_utc().timestamp()
+        );
+        assert_eq!(rows[0].status, Status::Submitted);
     }
 
     #[cfg(not(lumus_mobile))]

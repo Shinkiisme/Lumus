@@ -4,7 +4,7 @@ from pathlib import Path
 from zipfile import ZipFile
 from runtime import CRT_FILES
 
-COMMAND = Path(__file__).resolve().parents[2] / "apps/desktop/src/command"
+COMMAND = Path(__file__).resolve().parents[2] / "apps/shared/src/command"
 
 
 def verify_core(data):
@@ -13,9 +13,6 @@ def verify_core(data):
         _, name = line.split(maxsplit=1)
         if (manifest.parent / name).read_bytes() not in data:
             raise ValueError("Missing " + name)
-    for name in ("intent.bin", "tagger.bin", "split.bin"):
-        if (COMMAND / "models" / name).read_bytes() in data:
-            raise ValueError("Old model still embedded: " + name)
 
 
 def verify_apk(apk: Path, abi: str):

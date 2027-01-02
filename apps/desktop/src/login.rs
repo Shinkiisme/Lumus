@@ -95,7 +95,7 @@ pub fn save(site: Site, token: &str) -> Result<()> {
     #[cfg(not(lumus_mobile))]
     let _cred_lock = lock_credentials()?;
     if is_moodle_site(site) {
-        crate::decisions::forget(site.key)?;
+        crate::decisions::forget(&platform::data_dir(), site.key)?;
     }
     let _ = crate::submission::clear_web_session(site);
     #[cfg(not(lumus_mobile))]
@@ -135,7 +135,8 @@ pub fn logout(site: Site) -> Result<()> {
     #[cfg(not(lumus_mobile))]
     clear_courses_profile(site);
     let groups = if is_moodle_site(site) {
-        crate::submission::clear_groups(site).and(crate::decisions::forget(site.key))
+        crate::submission::clear_groups(site)
+            .and(crate::decisions::forget(&platform::data_dir(), site.key))
     } else {
         Ok(())
     };

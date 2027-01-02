@@ -1,6 +1,7 @@
 use super::{Attachment, Class, Post, Work};
 use crate::{Result, ui::subjects::web_link};
 use chrono::{DateTime, NaiveDate, Utc};
+#[cfg(test)]
 use reqwest::blocking::Client;
 use serde::Deserialize;
 use serde_json::Value;
@@ -137,7 +138,7 @@ fn posts(rows: Vec<Value>, name: &str) -> Result<Vec<Post>> {
 
 /// The classes, and whether a permission for materials or announcements is missing.
 fn read(
-    http: &Client,
+    http: &crate::Http,
     access: &str,
     endpoint: &str,
     previous: &[Class],
@@ -212,7 +213,7 @@ fn read(
                 Ok(None)
             }
             Err(e) => {
-                eprintln!("Classroom: {e}");
+                crate::shared::errlog::write(format_args!("Classroom: {e}"));
                 Ok(kept.cloned())
             }
         }
@@ -313,7 +314,7 @@ fn assignments(work: Vec<Value>, submissions: &[Value]) -> Result<Vec<Work>> {
         .collect()
 }
 
-pub(super) fn identity(http: &Client, token: &str) -> Result<(String, String)> {
+pub(super) fn identity(http: &crate::Http, token: &str) -> Result<(String, String)> {
     let response = http
         .get("https://openidconnect.googleapis.com/v1/userinfo")
         .bearer_auth(token)
@@ -332,7 +333,11 @@ pub(super) fn identity(http: &Client, token: &str) -> Result<(String, String)> {
     ))
 }
 
-pub(super) fn fetch(http: &Client, token: &str, previous: &[Class]) -> Result<(Vec<Class>, bool)> {
+pub(super) fn fetch(
+    http: &crate::Http,
+    token: &str,
+    previous: &[Class],
+) -> Result<(Vec<Class>, bool)> {
     read(
         http,
         token,
@@ -376,12 +381,13 @@ mod tests {
         (endpoint, server)
     }
 
-    fn local() -> Client {
+    fn local() -> crate::Http {
         Client::builder()
             .no_proxy()
             .timeout(Duration::from_secs(3))
             .build()
             .unwrap()
+            .into()
     }
 
     fn two_classes() -> Value {
@@ -585,7 +591,8 @@ mod tests {
             .no_proxy()
             .timeout(Duration::from_secs(3))
             .build()
-            .unwrap();
+            .unwrap()
+            .into();
         let (rows, _) = read(&http, "test", &endpoint, &[]).unwrap();
         server.join().unwrap();
         assert_eq!(rows.len(), 2);

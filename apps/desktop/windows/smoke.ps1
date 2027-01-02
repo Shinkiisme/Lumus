@@ -94,6 +94,8 @@ try {
     $start.RedirectStandardOutput = $true
     # Exercise an upgrade against isolated roaming and local folders.
     $profileRoot = Join-Path $PWD 'target\upgrade-profile'
+    # A restored build cache brings back its empty folders, and an existing Lumus folder stops the move.
+    Remove-Item $profileRoot -Recurse -Force -ErrorAction SilentlyContinue
     foreach ($key in @('APPDATA', 'LOCALAPPDATA')) {
         $root = Join-Path $profileRoot $key
         $start.EnvironmentVariables[$key] = $root

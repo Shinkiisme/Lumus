@@ -10,14 +10,16 @@ import json
 import random
 import re
 import struct
+import unicodedata
 from pathlib import Path
 
 import numpy as np
 import scipy.sparse as sps
 from sklearn.linear_model import LogisticRegression
 
-from train import OUTPUT, TEACH, flat
-
+ROOT = Path(__file__).resolve().parent
+TEACH = ROOT / "teach"
+OUTPUT = ROOT.parents[1] / "apps/shared/src/command/models"
 WIDTH = 32768
 VIEW = {"show", "free", "sessions"}
 VERBS = set(
@@ -79,6 +81,11 @@ ABOUT = [
     "trường có {} không",
     "lớp có {} không nhỉ",
 ]
+
+
+def flat(t):
+    t = unicodedata.normalize("NFD", t.lower().replace("đ", "d"))
+    return "".join(c for c in t if unicodedata.category(c) != "Mn")
 
 
 # The same as `bins` in command/ask.rs.

@@ -425,6 +425,10 @@ pub fn command_idle() {
     TURN.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     guard.get_or_insert_default().idle();
 }
+#[uniffi::export]
+pub fn release_command_reader() -> bool {
+    crate::command::release_reader()
+}
 /// Forgets the whole request, when the student leaves Hỏi Lumus.
 #[uniffi::export]
 pub fn command_forget() {

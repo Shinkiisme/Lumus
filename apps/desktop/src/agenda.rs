@@ -1,7 +1,7 @@
 use crate::{LIST, Result, SITES, STATUS, Site, check, reminders, request};
 use chrono::{DateTime, Local, NaiveDateTime};
+pub use lumus_shared::normalize;
 use serde_json::Value;
-use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Status {
@@ -144,16 +144,6 @@ pub fn unpack(bytes: &[u8]) -> Option<(NaiveDateTime, Vec<Item>)> {
         )
         .collect::<Option<Vec<_>>>()?;
     Some((time(synced)?, items))
-}
-
-pub fn normalize(value: &str) -> String {
-    value
-        .trim()
-        .to_lowercase()
-        .nfd()
-        .filter(|c| !is_combining_mark(*c))
-        .collect::<String>()
-        .replace('đ', "d")
 }
 
 pub(crate) fn browser_url(raw: &str) -> Option<String> {
@@ -538,7 +528,7 @@ fn statuses_with(
                 Ok(s) => Ok((id, s)),
                 Err(crate::INVALID_TOKEN) => Err(crate::INVALID_TOKEN),
                 Err(e) => {
-                    eprintln!("{e}");
+                    crate::shared::errlog::write(e);
                     Ok((id, Status::Unknown))
                 }
             })
@@ -554,7 +544,7 @@ fn statuses_with(
                     Ok(s) => Ok((id, s)),
                     Err(crate::INVALID_TOKEN) => Err(crate::INVALID_TOKEN),
                     Err(e) => {
-                        eprintln!("{e}");
+                        crate::shared::errlog::write(e);
                         Ok((id, Status::Unknown))
                     }
                 })

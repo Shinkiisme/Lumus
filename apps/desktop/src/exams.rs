@@ -113,7 +113,7 @@ fn pick_plan(html: &str, program: &str) -> Option<String> {
         .then(|| url.into())
     })
 }
-fn ctda_media_pdfs(http: &Client, post_id: u64) -> Option<Vec<(String, String)>> {
+fn ctda_media_pdfs(http: &crate::Http, post_id: u64) -> Option<Vec<(String, String)>> {
     let url = format!(
         "https://www.ctda.hcmus.edu.vn/wp-json/wp/v2/media?parent={post_id}&per_page=15&_fields=source_url,title,mime_type"
     );
@@ -525,7 +525,7 @@ fn trusted(url: &Url) -> bool {
         && url.username().is_empty()
         && url.password().is_none()
 }
-fn download(http: &Client, url: Url) -> Result<Vec<u8>> {
+fn download(http: &crate::Http, url: Url) -> Result<Vec<u8>> {
     const MAX: u64 = 5_000_000;
     if !trusted(&url) {
         return Err(NETWORK);
@@ -803,7 +803,11 @@ fn revision(file: &Url) -> (String, u32) {
     (stem, 0)
 }
 
-fn attachment_rows(http: &Client, files: Vec<Url>, project: bool) -> Result<Vec<(String, Exam)>> {
+fn attachment_rows(
+    http: &crate::Http,
+    files: Vec<Url>,
+    project: bool,
+) -> Result<Vec<(String, Exam)>> {
     let mut revisions = BTreeMap::new();
     let mut other = BTreeSet::new();
     for file in files {
@@ -840,7 +844,7 @@ fn attachment_rows(http: &Client, files: Vec<Url>, project: bool) -> Result<Vec<
 }
 
 fn fetch_article(
-    http: &Client,
+    http: &crate::Http,
     url: &Url,
     id: u32,
     name: &str,
@@ -887,7 +891,7 @@ fn fetch_article(
         .collect()
 }
 
-fn ctda_exam_articles(http: &Client) -> (Vec<Article>, bool) {
+fn ctda_exam_articles(http: &crate::Http) -> (Vec<Article>, bool) {
     let Ok(list_url) = Url::parse(&crate::academic::source(
         "fit_exams",
         "https://www.ctda.hcmus.edu.vn/wp-json/wp/v2/posts?search=lich+thi&per_page=15&_fields=id,title,link,content",
@@ -957,7 +961,7 @@ fn ctda_exam_articles(http: &Client) -> (Vec<Article>, bool) {
 // Latest and previous term, the exams, their pages, and whether the latest term is incomplete.
 type Public = (Term, Option<Term>, Schedule, Pages, bool);
 fn public_with_prev(faculty: &str, program: &str) -> Result<Public> {
-    let http = Client::builder()
+    let http: crate::Http = Client::builder()
         .timeout(Duration::from_secs(25))
         .redirect(Policy::custom(|a| {
             if trusted(a.url()) && a.previous().len() < 5 {
@@ -967,7 +971,8 @@ fn public_with_prev(faculty: &str, program: &str) -> Result<Public> {
             }
         }))
         .build()
-        .map_err(|_| NETWORK)?;
+        .map_err(|_| NETWORK)?
+        .into();
     let project = matches!(program, "tcta" | "tientien");
     let ctda = if faculty == "cntt" && project {
         ctda_exam_articles(&http)
@@ -1413,7 +1418,7 @@ fn queue_save(write: impl FnOnce() + Send + 'static) {
         tx
     });
     if SAVES.send(Box::new(write)).is_err() {
-        eprintln!("Không lưu được dữ liệu lịch thi.")
+        crate::shared::errlog::write("Không lưu được dữ liệu lịch thi.")
     }
 }
 // User choices are term-specific. Only an explicit edit may change them.
@@ -1505,11 +1510,11 @@ fn save_cache(profile: String, stamp: i64, slots: &[Slot]) {
         && (fs::create_dir_all(platform::data_dir()).is_err()
             || reminders::save(&cache_path(), &bytes).is_err())
     {
-        eprintln!("Không lưu được lịch thi.");
+        crate::shared::errlog::write("Không lưu được lịch thi.");
     }
 }
 // Every course on the signed-in Courses sites, whether any site was signed in, and whether one failed.
-fn courses(http: &Client, sites: Vec<Site>) -> (Vec<serde_json::Value>, bool, bool) {
+fn courses(http: &crate::Http, sites: Vec<Site>) -> (Vec<serde_json::Value>, bool, bool) {
     let mut courses = vec![];
     let mut signed = false;
     let mut failed = false;
@@ -3039,6 +3044,7 @@ pub(crate) fn alerts(
     sites: &[Site],
     p: &crate::alerts::Preferences,
     quiet: bool,
+    refresh: bool,
     pending: &mut reminders::Pending,
 ) -> Result<()> {
     use crate::alerts::Flag::*;
@@ -3065,7 +3071,8 @@ pub(crate) fn alerts(
     let checked: Option<(String, i64)> = fs::read(&retry)
         .ok()
         .and_then(|b| serde_json::from_slice(&b).ok());
-    if !(0..TTL).contains(&(now.timestamp() - stamp))
+    if refresh
+        && !(0..TTL).contains(&(now.timestamp() - stamp))
         && !checked.is_some_and(|(k, t)| k == key && (0..1800).contains(&(now.timestamp() - t)))
     {
         pending.store(retry, &(&key, now.timestamp()))?;

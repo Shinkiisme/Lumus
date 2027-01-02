@@ -118,12 +118,8 @@ pub(super) fn run(cmd: &mut Command, input: &[u8], limit: usize) -> Option<Vec<u
     })
 }
 
-pub(super) fn download(url: &str, limit: u64, seconds: u64) -> Option<Vec<u8>> {
-    let res = crate::client_with_timeout(Duration::from_secs(seconds))
-        .ok()?
-        .get(url)
-        .send()
-        .ok()?;
+pub(super) fn download(url: &str, limit: u64) -> Option<Vec<u8>> {
+    let res = crate::download_client().ok()?.get(url).send().ok()?;
     read_pdf(res, limit)
 }
 pub(in crate::ui) fn read_pdf(res: reqwest::blocking::Response, limit: u64) -> Option<Vec<u8>> {
@@ -669,7 +665,7 @@ impl Scan {
             #[cfg(not(lumus_mobile))]
             let mut extractor = tool("pdftotext").ok_or(TOOLS)?;
             self.progress(format!("Đang tải PDF {}/{}", i + 1, files.len()));
-            let Some(bytes) = download(&target(link).ok_or(PARTIAL)?, 12 * 1024 * 1024, 15) else {
+            let Some(bytes) = download(&target(link).ok_or(PARTIAL)?, 12 * 1024 * 1024) else {
                 issue = Some(PARTIAL);
                 continue;
             };

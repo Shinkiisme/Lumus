@@ -11,6 +11,7 @@ import uniffi.lumus_core.commandDismiss
 import uniffi.lumus_core.commandForget
 import uniffi.lumus_core.commandNext
 import uniffi.lumus_core.commandSay
+import uniffi.lumus_core.releaseCommandReader
 
 class OfflineReaderTest {
     @Test
@@ -26,5 +27,10 @@ class OfflineReaderTest {
         assertEquals("Mua sách", card.about)
         assertEquals(CommandAnswer.Closed, commandDismiss())
         assertEquals(CommandAnswer.Closed, commandNext())
+        assertTrue(releaseCommandReader())
+        commandForget()
+        val again = commandSay("thêm việc mua sách tối mai 8h", "")
+        assertEquals(card, (again as CommandAnswer.Look).card)
+        commandForget()
     }
 }

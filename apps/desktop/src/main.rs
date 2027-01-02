@@ -1,15 +1,9 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod agenda;
-mod ai_feedback;
 mod alerts;
 mod classroom;
-#[allow(dead_code)]
-mod command;
-mod decisions;
-mod dom;
 mod icons;
-mod intelligence;
 mod login;
 mod mcp;
 mod mic;
@@ -24,8 +18,8 @@ mod search;
 mod shared;
 mod submission;
 mod ui;
-mod voice;
 
+use lumus_shared::{ai_feedback, command, decisions, dom, intelligence, voice};
 use serde_json::{Value, json};
 use shared::*;
 use std::{env, process::ExitCode};
@@ -197,6 +191,13 @@ fn run() -> Result<()> {
         #[cfg(target_os = "linux")]
         platform::ensure_private_dirs();
     }
+    // Not before the old folder has moved, and never while data is being removed.
+    if matches!(
+        env::args().nth(1).as_deref(),
+        None | Some("--open" | "--week" | "--widget" | "--remind" | "--remind-loop" | "--mcp")
+    ) {
+        shared::errlog::init(platform::data_dir(), env!("CARGO_PKG_VERSION"));
+    }
     match env::args().nth(1).as_deref() {
         #[cfg(any(windows, target_os = "linux"))]
         Some("--migrate") => {
@@ -328,6 +329,7 @@ fn launch_context() -> gio::AppLaunchContext {
 }
 
 fn main() -> ExitCode {
+    lumus_shared::store::set_data_dir(platform::data_dir);
     // One graphics API on the built-in GPU: probing them all costs memory, and a list of
     // deadlines does not need the second GPU. Without it the window is drawn on the CPU.
     let api = if cfg!(windows) {
@@ -357,7 +359,7 @@ fn main() -> ExitCode {
     match run() {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("{error}");
+            shared::errlog::write(error);
             ExitCode::FAILURE
         }
     }

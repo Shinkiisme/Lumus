@@ -79,9 +79,17 @@ impl Store {
         (classes, missing): (Vec<Class>, bool),
         before_publish: impl FnOnce() -> Result<()>,
     ) -> Result<()> {
-        let _guard = self.check(ticket)?;
+        let mut guard = self.check(ticket)?;
         let previous = self.load()?;
         let changed = previous.subject != subject;
+        let _pass;
+        if changed && !previous.subject.is_empty() {
+            // Account switches clear notices too. Take the reminder lock first.
+            drop(guard);
+            _pass = reminders::lock_in(&self.dir)?;
+            guard = self.check(ticket)?;
+        }
+        let _guard = guard;
         before_publish()?;
         if changed && !previous.subject.is_empty() {
             (self.clear_reminders)()?;
@@ -203,6 +211,11 @@ mod tests {
                 .is_err()
         );
         assert_eq!(store.load()?.subject, "a");
+        {
+            let _pass = reminders::lock_in(&store.dir)?;
+            assert!(publish(store.begin(true)?.0, "b").is_err());
+            assert_eq!(store.load()?.subject, "a");
+        }
         publish(store.begin(true)?.0, "b")?;
         assert!(store.load()?.modes.is_empty());
         assert_eq!(CLEARS.load(Ordering::Relaxed), 1);
@@ -211,6 +224,7 @@ mod tests {
         assert_eq!(publish(pending, "b"), Err(STALE));
         assert!(store.load()?.subject.is_empty());
         assert_eq!(CLEARS.load(Ordering::Relaxed), 2);
+        fs::remove_file(store.dir.join("reminders.lock")).unwrap();
         fs::remove_file(store.dir.join("classroom.lock")).unwrap();
         fs::remove_dir(&store.dir).unwrap();
         Ok(())
