@@ -1,13 +1,7 @@
-// The pack is immutable. Build a bilingual index once, scoring the learned
-// pairs before accepting them. Unknown words and identifiers stay literal.
+// The pack is immutable. Build a bilingual index once from the accepted pairs.
+// Unknown words and identifiers stay literal.
 use super::*;
 use std::collections::HashMap;
-
-#[derive(serde::Deserialize)]
-struct Weights {
-    groups: Vec<[String; 2]>,
-    vectors: Vec<[Vec<i8>; 2]>,
-}
 
 #[derive(serde::Deserialize)]
 struct Language {
@@ -67,24 +61,11 @@ fn phrases() -> Option<&'static HashMap<String, String>> {
         if !runtime::verified("models/faculty.json", bytes) {
             return None;
         }
-        let pack: Weights = serde_json::from_slice(bytes).ok()?;
-        if pack.groups.len() != pack.vectors.len() {
-            return None;
-        }
+        let pairs: Vec<[String; 2]> = serde_json::from_slice(bytes).ok()?;
         let mut map = HashMap::new();
-        for ([a, b], [x, y]) in pack.groups.into_iter().zip(pack.vectors) {
-            if x.len() != 256 || y.len() != 256 {
-                return None;
-            }
-            let dot: i32 = x
-                .iter()
-                .zip(y)
-                .map(|(&v, w)| i32::from(v) * i32::from(w))
-                .sum();
-            if dot as f32 / (127. * 127.) >= 0.88 {
-                map.insert(a.clone(), b.clone());
-                map.insert(b, a);
-            }
+        for [a, b] in pairs {
+            map.insert(a.clone(), b.clone());
+            map.insert(b, a);
         }
         for [a, b] in &language()?.groups {
             map.insert(a.clone(), b.clone());
