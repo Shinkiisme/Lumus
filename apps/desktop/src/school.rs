@@ -1,6 +1,6 @@
 // The school's public PDFs never use a Courses session.
 use super::*;
-use reqwest::header::{CONTENT_LENGTH, ETAG, HeaderMap, LAST_MODIFIED};
+use reqwest::header::{ACCEPT_ENCODING, CONTENT_LENGTH, ETAG, HeaderMap, LAST_MODIFIED};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
@@ -200,14 +200,15 @@ impl Document {
         let previous = fs::read(&meta)
             .ok()
             .and_then(|bytes| serde_json::from_slice::<Cache>(&bytes).ok());
-        let http = crate::client_with_timeout(Duration::from_secs(90))?;
+        let http = crate::download_client()?;
         // Drive may send the entire file even on conditional GET.
         if let Some(c) = &previous
             && c.profile == self.key()
             && c.url == url
             && let Ok(local) = path.symlink_metadata()
             && local.is_file()
-            && let Ok(head) = http.head(&url).send()
+            // Unpacked on both, so the saved length can be compared with the server's.
+            && let Ok(head) = http.head(&url).header(ACCEPT_ENCODING, "identity").send()
             && head.status().is_success()
             && c.matches(head.headers(), local.len())
         {
@@ -216,7 +217,11 @@ impl Document {
             }
             return Ok(());
         }
-        let response = http.get(&url).send().map_err(|_| ERROR)?;
+        let response = http
+            .get(&url)
+            .header(ACCEPT_ENCODING, "identity")
+            .send()
+            .map_err(|_| ERROR)?;
         if response.status() != reqwest::StatusCode::OK {
             return Err(ERROR);
         }

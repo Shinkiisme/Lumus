@@ -1249,14 +1249,11 @@ fn run_with(alarm_lock: Option<File>) -> Result<()> {
         };
         if alarm {
             let mut lookup = |item: &agenda::Item| {
-                // Round down so the shared client pool keeps at most eight timeouts.
-                let seconds = until
-                    .saturating_duration_since(std::time::Instant::now())
-                    .as_secs();
-                if seconds == 0 || !current() {
+                let left = until.saturating_duration_since(std::time::Instant::now());
+                if left.is_zero() || !current() {
                     return Err(crate::OFFLINE);
                 }
-                let http = crate::client_with_timeout(std::time::Duration::from_secs(seconds))?;
+                let http = crate::client_with_timeout(left)?;
                 agenda::lookup(item.id, item.team, |method, id| {
                     request(site, &http, &token, method, id)
                 })

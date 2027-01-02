@@ -227,7 +227,7 @@ pub fn keep_alive_web_sessions(sites: &[Site]) {
     }
 }
 
-fn touch(client: &Client, site: Site, uid: u64, cookies: &mut WebCookies) -> WebIdentity {
+fn touch(client: &crate::Http, site: Site, uid: u64, cookies: &mut WebCookies) -> WebIdentity {
     let WebCookies::Jar(jar) = &*cookies;
     if jar.sesskey.is_none() {
         let (identity, fp) = verify_web_session_user(client, site, uid, cookies);

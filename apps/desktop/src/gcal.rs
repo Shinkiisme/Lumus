@@ -5,7 +5,7 @@ mod remote;
 use super::*;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use chrono::{Duration as Span, Local, NaiveDateTime, TimeZone};
-use reqwest::{Method, blocking::Client};
+use reqwest::Method;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -337,7 +337,7 @@ fn read_courses() -> Result<Vec<Item>> {
 }
 
 fn call(
-    http: &Client,
+    http: &crate::Http,
     token: &str,
     method: Method,
     url: &str,
@@ -355,16 +355,18 @@ fn call(
     let value = response.json().unwrap_or(Value::Null);
     Ok((status, value))
 }
+const LIMITED: &str = "Google tạm chặn vì cập nhật quá nhiều lần. Lumus sẽ thử lại sau.";
+const REFUSED: &str = "Google không nhận cập nhật lịch lần này. Lumus sẽ thử lại sau.";
 fn ok(status: u16) -> Result<()> {
     match status {
         200..=299 => Ok(()),
-        403 | 429 => Err("Google tạm chặn vì cập nhật quá nhiều lần. Lumus sẽ thử lại sau."),
-        _ => Err("Google không nhận cập nhật lịch lần này. Lumus sẽ thử lại sau."),
+        403 | 429 => Err(LIMITED),
+        _ => Err(REFUSED),
     }
 }
 
 #[cfg(not(lumus_mobile))]
-fn access_token(http: &Client) -> Result<String> {
+fn access_token(http: &crate::Http) -> Result<String> {
     let (id, secret) = credentials().ok_or(NOT_SET)?;
     let refresh = platform::saved(ACCOUNT)?.ok_or(REVOKED)?;
     renew(http, id, secret, &refresh, REVOKED)
@@ -372,7 +374,7 @@ fn access_token(http: &Client) -> Result<String> {
 
 #[cfg(not(lumus_mobile))]
 fn renew(
-    http: &Client,
+    http: &crate::Http,
     id: &str,
     secret: &str,
     refresh: &str,
