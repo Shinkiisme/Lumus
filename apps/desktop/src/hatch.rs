@@ -191,9 +191,10 @@ pub(super) fn hex(c: Color) -> String {
 fn picture(w: f32, h: f32, p: Paint, s: Shape) -> svg::Handle {
     // Everything the drawing depends on.
     type Key = ([u32; 11], [[u8; 4]; 3]);
+    // Each picture with the draw it was last used in.
+    type Kept = (u64, HashMap<Key, (u64, svg::Handle)>);
     thread_local! {
-        // Each with the draw it was last used in.
-        static CACHE: RefCell<(u64, HashMap<Key, (u64, svg::Handle)>)> = RefCell::default();
+        static CACHE: RefCell<Kept> = RefCell::default();
     }
     let (wide, tall) = (crate::icons::pixels(w), crate::icons::pixels(h));
     let key = (
