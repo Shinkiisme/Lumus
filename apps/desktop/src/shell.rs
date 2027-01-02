@@ -409,6 +409,16 @@ mod tests {
 
     #[test]
     fn the_gear_stays_inside_the_narrowest_window() {
+        // The bar is measured in the app's own font, which no build machine has.
+        for font in [
+            &include_bytes!("../assets/LumusSans-Medium.ttf")[..],
+            &include_bytes!("../assets/LumusSans-SemiBold.ttf")[..],
+        ] {
+            iced::advanced::graphics::text::font_system()
+                .write()
+                .unwrap()
+                .load_font(font.into());
+        }
         let (mut app, _) = App::new(true);
         app.width = 640.;
         let _ = app.update(Msg::Section(NEWS));
