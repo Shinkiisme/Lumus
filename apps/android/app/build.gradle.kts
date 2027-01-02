@@ -27,8 +27,8 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = 26
         targetSdk = 36
-        versionCode = 29
-        versionName = "0.14.0"
+        versionCode = 30
+        versionName = "0.15.0"
     }
     // The Rust core is built for these two only, one APK each.
     splits {
