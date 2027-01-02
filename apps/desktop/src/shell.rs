@@ -26,7 +26,7 @@ impl App {
         .wrapping(text::Wrapping::None);
         let msg = Msg::Section(section);
         let item = button(container(words).center_y(36))
-            .padding([0, if slim { 13 } else { 17 }])
+            .padding([0.0, self.place_padding()])
             .on_press(msg.clone())
             .style(move |_, status| button::Style {
                 background: (!on
@@ -46,6 +46,16 @@ impl App {
             n + 1
         );
         hatch::focusable(p, p.tip(item, key), msg, 18.)
+    }
+    // Beside each name in the pill. Below 675 the usual room would push the gear off the window.
+    fn place_padding(&self) -> f32 {
+        if self.width < 675. {
+            9.
+        } else if self.width < 820. {
+            13.
+        } else {
+            17.
+        }
     }
     // A round icon button at the right of the bar.
     fn round(
@@ -226,7 +236,7 @@ impl App {
     fn pill_width(&self) -> f32 {
         use iced::advanced::text::{Paragraph as _, Renderer, Text};
         let slim = self.width < 820.;
-        let side = if slim { 13. } else { 17. };
+        let side = self.place_padding();
         let words = |&(section, _, name): &(Section, _, &'static str)| {
             let on = self.page == Page::Agenda && self.section == section;
             let text = Text {
@@ -395,6 +405,17 @@ mod tests {
         // "Lịch" is the exam page, so links and the saved last tab keep working.
         assert_eq!(SECTIONS[2].0, EXAMS);
         assert_eq!(preferences("exams", "").0, EXAMS);
+    }
+
+    #[test]
+    fn the_gear_stays_inside_the_narrowest_window() {
+        let (mut app, _) = App::new(true);
+        app.width = 640.;
+        let _ = app.update(Msg::Section(NEWS));
+        // Gutter, filter, pill, dom's spot, four buttons and the right margin.
+        let bar =
+            app.gutter() + 40. + app.pill_width() + 1. + 4. * 40. + 3. * 2. + app.gutter() - 10.;
+        assert!(bar <= app.width, "{bar}");
     }
 
     #[test]
