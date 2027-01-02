@@ -96,12 +96,13 @@ jobs:
           NOTES: |
             **Lumus __VERSION__**
 
-            - Không còn báo nhầm “Không lưu được thay đổi” khi Lumus đang kiểm tra lời nhắc.
-            - Chuyển trang bớt giật, nhất là trang Môn học.
-            - Lịch trên màn hình nền nhỏ còn khoảng một phần ba. Bấm **+** để thêm hạn.
-            - Rê chuột qua danh sách, ô sáng trượt theo từng dòng và không còn sát chữ.
-            - Công tắc và hình nhỏ không bị cắt khi màn hình đặt 125%.
-            - “Nền tối” đổi tên thành **Chế độ tối**.
+            - Nhắc hạn chắc hơn: lỡ lúc Lumus đang kiểm tra dữ liệu thì lời nhắc vẫn hiện.
+            - Lịch trên màn hình nền tự cập nhật cả khi bạn không dùng Google Calendar.
+            - Đăng xuất chờ lượt kiểm tra đang chạy xong rồi mới xoá, nên dữ liệu không bị ghi lại.
+            - Nộp bài nặng có tối đa 10 phút để tải lên.
+            - Tải dữ liệu từ trang trường nhẹ hơn. Khi Google báo quá tải, Lumus dừng đồng bộ lịch rồi thử lại ở lượt sau.
+            - Thêm **Nhật ký lỗi** trong Cài đặt → Khác. Tệp nằm trên máy bạn, Lumus không tự gửi đi.
+            - Nút Cài đặt không còn bị cắt khi cửa sổ hẹp.
 
             **Windows:** bộ cài tự cài WebView2 cho cửa sổ Portal nếu máy chưa có. **Linux:** bản tar.gz chạy được từ Ubuntu 22.04, Debian 12, Fedora 39 trở lên mà không cần cài thêm gói. Máy không có kho mật khẩu thì đăng nhập được lưu trong tệp riêng chỉ bạn đọc được. Có thêm bản Flatpak kèm sẵn mọi thứ Portal cần: tải `Lumus-Linux.flatpak` rồi chạy `flatpak install --user Lumus-Linux.flatpak`. **macOS:** nên cài bằng lệnh trên trang tải để không bị Gatekeeper chặn.
 
