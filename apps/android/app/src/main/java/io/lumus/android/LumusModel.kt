@@ -330,7 +330,7 @@ class LumusModel(application: android.app.Application) : androidx.lifecycle.Andr
     private var submitJob: Job? = null
     private var startingSample = false
 
-    private val inboxStore = InboxStore(app)
+    private val inboxStore = app.inboxStore
     private val alertLock = kotlinx.coroutines.sync.Mutex()
     private val inboxLock = kotlinx.coroutines.sync.Mutex()
     private val changesLock = kotlinx.coroutines.sync.Mutex()

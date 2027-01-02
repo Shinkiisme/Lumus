@@ -188,7 +188,7 @@ fun NewsTab(ui: UiState, modifier: Modifier, model: LumusModel, search: @Composa
                         color = lumus.ink2, style = lumusStyle(14.5f, 1.4f, -.008f, FontWeight.SemiBold))
                 }
                 items(rows, key = { "p-" + it.link }) { post ->
-                    Column(Modifier.animateItem()) { NewsRow(post, ui, model, rows === soon) }
+                    Column(Modifier.animateItem()) { NewsRow(post, ui, model, rows === soon, today) }
                 }
             }
             group("Sắp hết hạn", soon)
@@ -348,8 +348,7 @@ private fun NewsPost.MissedReport(body: String) = InlineReport(
 )
 
 @Composable
-private fun NewsRow(post: NewsPost, ui: UiState, model: LumusModel, soon: Boolean) {
-    val today = dayOf(now())
+private fun NewsRow(post: NewsPost, ui: UiState, model: LumusModel, soon: Boolean, today: LocalDate) {
     val due = post.dueDay(ui.personal)
     val expired = post.due?.expired == true
     var missed by rememberSaveable(post.link) { mutableStateOf(false) }

@@ -39,6 +39,7 @@ class LumusApp : Application() {
         set(value) { preferences.edit { putString("deadlineStatus", value?.name) } }
 
     val updates by lazy { UpdateChecker(this) }
+    val inboxStore by lazy { InboxStore(this) }
     val loginSync by lazy { LoginSyncCoordinator(this) }
     val host by lazy { AndroidHost(this) }
     internal val cookieAuthority get() = host.cookieAuthority
