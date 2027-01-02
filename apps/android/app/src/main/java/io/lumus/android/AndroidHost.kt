@@ -279,7 +279,7 @@ class AndroidHost(context: Context) : Host {
         if (pages == 0u) {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeByteArray(pdf, 0, pdf.size, bounds)
-            val options = BitmapFactory.Options()
+            val options = BitmapFactory.Options().apply { inSampleSize = 1 }
             while (maxOf(bounds.outWidth, bounds.outHeight) / options.inSampleSize > 3508) {
                 options.inSampleSize *= 2
             }
