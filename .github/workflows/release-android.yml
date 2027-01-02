@@ -60,13 +60,11 @@ jobs:
           NOTES: |
             **Lumus Android __VERSION__**
 
-            - Nhắc hạn chắc hơn: lỡ lúc Lumus đang kiểm tra dữ liệu thì lời nhắc vẫn hiện.
-            - Tệp cài đặt nhỏ hơn, còn khoảng 73 MB thay vì 118 MB.
-            - Đỡ tốn bộ nhớ khi Lumus chạy nền và khi đọc PDF scan.
-            - Dữ liệu Lumus không còn đi theo bản sao lưu hay khi chuyển sang điện thoại mới. Trên máy mới, bạn đăng nhập lại.
-            - Đăng xuất chờ lượt kiểm tra đang chạy xong rồi mới xoá, nên dữ liệu không bị ghi lại.
-            - Nộp bài nặng có tối đa 10 phút để tải lên.
-            - Thêm **Nhật ký lỗi** trong Cài đặt, hiện khi đã có lỗi. Lumus không tự gửi đi, bạn tự chọn chia sẻ.
+            - Sửa lỗi Quét không đọc được chữ trong ảnh. “Chọn ảnh” và “Chụp ảnh” giờ dùng được.
+            - Thêm nút **Dán ảnh** trong Quét.
+            - Quét đọc đúng hơn khi một câu trong ảnh bị ngắt thành nhiều dòng.
+            - Hỏi Lumus hiểu đúng “tuần sau nữa”.
+            - Nhắn “môn này hết học rồi bỏ đi” để kết thúc môn đang mở.
 
             **Cập nhật từ 0.11.1 trở về trước:** nút Cập nhật ngay sẽ báo tệp vượt dung lượng, vì bản cũ chỉ tải được tệp dưới 50 MB. Chạm **Mở trang tải** rồi cài đè. Từ bản 0.12.0 trở đi, nút Cập nhật ngay dùng lại bình thường.
 
