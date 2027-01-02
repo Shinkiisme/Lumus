@@ -743,60 +743,9 @@ mod desktop {
         Ok(state)
     }
 
-    // Google ends everything an account allowed Lumus when any one token is revoked, so this
-    // waits for the last of the two connections. An unreadable keychain counts as connected.
-    fn last_connection(email: &str, other: Result<Option<String>>, other_email: &str) -> bool {
-        match other {
-            Ok(None) => true,
-            Ok(Some(_)) => !email.is_empty() && !other_email.is_empty() && email != other_email,
-            Err(_) => false,
-        }
-    }
-    fn calendar_email() -> String {
-        bridge::read().map(|s| s.book.email).unwrap_or_default()
-    }
-    fn classroom_email() -> String {
-        crate::classroom::data()
-            .map(|d| d.email)
-            .unwrap_or_default()
-    }
-    // The token to revoke after the local disconnect, read before it is deleted.
-    fn calendar_grant() -> Option<String> {
-        let token = platform::saved(ACCOUNT).ok().flatten()?;
-        let email = classroom_email();
-        // With no keychain at all Classroom cannot be connected, and reading it fails.
-        let other = platform::read_web(crate::agenda::CLASSROOM)
-            .or_else(|e| if email.is_empty() { Ok(None) } else { Err(e) });
-        last_connection(&calendar_email(), other, &email).then_some(token)
-    }
-    pub(super) fn classroom_grant() -> Option<String> {
-        let token = platform::read_web(crate::agenda::CLASSROOM)
-            .ok()
-            .flatten()?;
-        let other = platform::saved(ACCOUNT);
-        last_connection(&classroom_email(), other, &calendar_email()).then_some(token)
-    }
-    // Best effort, on its own thread: the local disconnect never waits for Google or fails with it.
-    pub(super) fn revoke(token: Option<String>) {
-        let Some(token) = token else { return };
-        std::thread::spawn(move || {
-            let sent = crate::client_with_timeout(Duration::from_secs(5)).and_then(|http| {
-                http.post("https://oauth2.googleapis.com/revoke")
-                    .form(&[("token", token)])
-                    .send()
-                    .map_err(|_| OFFLINE)
-            });
-            if !sent.is_ok_and(|r| r.status().is_success()) {
-                crate::shared::errlog::write("Không thu hồi được quyền Google.");
-            }
-        });
-    }
-
     fn disconnect() -> Result<()> {
         let _guard = lock()?;
-        let grant = calendar_grant();
         platform::logout(ACCOUNT)?;
-        revoke(grant);
         bridge::detach()
     }
     // Local part only, also used when Lumus data is cleared or the app is removed.
@@ -815,9 +764,7 @@ mod desktop {
         forget_locked()
     }
     fn forget_locked() -> Result<()> {
-        let grant = calendar_grant();
         platform::logout(ACCOUNT)?;
-        revoke(grant);
         match fs::remove_file(path()) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
                 Err("Không xoá được thông tin kết nối Google trên máy.")
@@ -1427,15 +1374,6 @@ mod desktop {
             assert!(ongoing_exam(&event, end.naive_local() - Span::minutes(30)));
             assert!(!ongoing_exam(&event, end.naive_local()));
             assert!(!ongoing_exam(&event, end.naive_local() - Span::minutes(91)));
-        }
-        #[test]
-        fn only_the_last_connection_revokes() {
-            let token = || Ok(Some("t".to_owned()));
-            assert!(last_connection("a@x", Ok(None), ""));
-            assert!(!last_connection("a@x", token(), "a@x"));
-            assert!(!last_connection("a@x", token(), ""));
-            assert!(last_connection("a@x", token(), "b@x"));
-            assert!(!last_connection("a@x", Err("khoá"), "b@x"));
         }
         #[test]
         fn disconnect_needs_explicit_confirmation() {
