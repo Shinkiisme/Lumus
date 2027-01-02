@@ -3,7 +3,7 @@ pub(super) fn enc(s: &str) -> String {
     percent_encoding::utf8_percent_encode(s, percent_encoding::NON_ALPHANUMERIC).to_string()
 }
 pub(super) struct Remote<'a> {
-    pub http: Client,
+    pub http: crate::Http,
     pub token: &'a str,
 }
 fn collect(mut get: impl FnMut(&str) -> Result<Value>) -> Result<Vec<Value>> {

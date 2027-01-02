@@ -7,7 +7,7 @@ pub(crate) mod updates;
 use super::*;
 #[cfg(not(lumus_mobile))]
 use iced::widget::column;
-use reqwest::{Url, blocking::Client};
+use reqwest::Url;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -489,7 +489,7 @@ fn email(s: &str) -> bool {
         && s.bytes()
             .all(|c| c.is_ascii_alphanumeric() || b".-_+@".contains(&c))
 }
-fn teachers(s: &Subject, http: &Client, token: &str) -> Result<Vec<(String, Option<String>)>> {
+fn teachers(s: &Subject, http: &crate::Http, token: &str) -> Result<Vec<(String, Option<String>)>> {
     let id = s.course.id.to_string();
     let meta = crate::request_fields(
         s.site,
@@ -744,7 +744,7 @@ fn download(item: &Saved, progress: impl FnMut(u64)) -> Result<()> {
     }
     let mut url = file_url(s.site, &doc.url)?;
     url.query_pairs_mut().append_pair("token", &s.token()?);
-    let response = crate::client_with_timeout(Duration::from_secs(180))?
+    let response = crate::download_client()?
         .get(url)
         .send()
         .map_err(|_| DOWNLOAD)?;

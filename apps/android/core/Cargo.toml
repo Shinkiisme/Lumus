@@ -26,7 +26,7 @@ md5 = "0.8"
 percent-encoding = "2"
 regex-lite = "0.1"
 # rustls, so the Android build needs no OpenSSL.
-reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls", "json", "multipart"] }
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls", "gzip", "json", "multipart"] }
 flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

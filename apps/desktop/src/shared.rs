@@ -339,7 +339,7 @@ fn metadata(site: Site) -> &'static std::sync::Mutex<Option<Metadata>> {
 }
 
 // Only for display and matching. Login, submission and authorization always check live.
-pub(crate) fn site_data(site: Site, http: &Client, token: &str, courses: bool) -> Result<Value> {
+pub(crate) fn site_data(site: Site, http: &Http, token: &str, courses: bool) -> Result<Value> {
     use sha2::{Digest, Sha256};
     let session = Sha256::digest(token.as_bytes()).into();
     let mut slot = metadata(site).lock().unwrap_or_else(|e| e.into_inner());
@@ -371,7 +371,7 @@ pub(crate) fn site_data(site: Site, http: &Client, token: &str, courses: bool) -
     Ok(data)
 }
 
-pub(crate) fn active_courses(site: Site, client: &Client, token: &str) -> Result<Option<Vec<u64>>> {
+pub(crate) fn active_courses(site: Site, client: &Http, token: &str) -> Result<Option<Vec<u64>>> {
     match site_data(site, client, token, true) {
         Ok(Value::Array(list)) if !list.is_empty() => Ok(Some(active_course_ids(
             &list,
@@ -599,7 +599,7 @@ pub(crate) fn active_course_ids(
 
 pub(crate) fn request_courses(
     site: Site,
-    client: &Client,
+    client: &Http,
     token: &str,
     method: &str,
     course_ids: Option<&[u64]>,
@@ -619,7 +619,7 @@ pub(crate) fn request_courses(
 
 pub(crate) fn request(
     site: Site,
-    client: &Client,
+    client: &Http,
     token: &str,
     method: &str,
     id: Option<u64>,
@@ -642,7 +642,7 @@ pub(crate) fn request(
 
 pub(crate) fn request_fields(
     site: Site,
-    client: &Client,
+    client: &Http,
     token: &str,
     method: &str,
     fields: &[(&str, &str)],
@@ -700,26 +700,72 @@ pub(crate) fn check(data: &Value) -> Result<()> {
     Ok(())
 }
 
-pub(crate) fn client() -> Result<Client> {
+/// The one shared client, so every caller reuses its connections, with one caller's time limit
+/// on each request.
+#[derive(Clone)]
+pub(crate) struct Http {
+    client: Client,
+    limit: Option<Duration>,
+}
+impl Http {
+    pub(crate) fn request(
+        &self,
+        method: reqwest::Method,
+        url: impl reqwest::IntoUrl,
+    ) -> reqwest::blocking::RequestBuilder {
+        let request = self.client.request(method, url);
+        match self.limit {
+            Some(limit) => request.timeout(limit),
+            None => request,
+        }
+    }
+    pub(crate) fn get(&self, url: impl reqwest::IntoUrl) -> reqwest::blocking::RequestBuilder {
+        self.request(reqwest::Method::GET, url)
+    }
+    pub(crate) fn head(&self, url: impl reqwest::IntoUrl) -> reqwest::blocking::RequestBuilder {
+        self.request(reqwest::Method::HEAD, url)
+    }
+    pub(crate) fn post(&self, url: impl reqwest::IntoUrl) -> reqwest::blocking::RequestBuilder {
+        self.request(reqwest::Method::POST, url)
+    }
+    pub(crate) fn put(&self, url: impl reqwest::IntoUrl) -> reqwest::blocking::RequestBuilder {
+        self.request(reqwest::Method::PUT, url)
+    }
+}
+impl From<Client> for Http {
+    fn from(client: Client) -> Self {
+        Self {
+            client,
+            limit: None,
+        }
+    }
+}
+
+pub(crate) fn client() -> Result<Http> {
     client_with_timeout(Duration::from_secs(25))
 }
-pub(crate) fn client_with_timeout(timeout: Duration) -> Result<Client> {
-    static CLIENTS: std::sync::LazyLock<
-        std::sync::Mutex<std::collections::BTreeMap<Duration, Client>>,
-    > = std::sync::LazyLock::new(Default::default);
-    let mut clients = CLIENTS.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(client) = clients.get(&timeout) {
-        return Ok(client.clone());
+/// `timeout` bounds a whole request, its body included. Large files use `download_client`.
+pub(crate) fn client_with_timeout(timeout: Duration) -> Result<Http> {
+    Ok(Http {
+        limit: Some(timeout),
+        ..download_client()?
+    })
+}
+/// No bound on the whole request: only a wait of 90 seconds with nothing arriving ends it.
+pub(crate) fn download_client() -> Result<Http> {
+    static CLIENT: std::sync::OnceLock<Client> = std::sync::OnceLock::new();
+    if let Some(client) = CLIENT.get() {
+        return Ok(client.clone().into());
     }
     let client = Client::builder()
         // hcmus.edu.vn skips its page cache for requests without one, ~3 s instead of 0.1 s.
         .user_agent(concat!("Lumus/", env!("CARGO_PKG_VERSION")))
         .redirect(Policy::none())
-        .timeout(timeout)
+        .connect_timeout(Duration::from_secs(10))
+        .timeout(Duration::from_secs(90))
         .build()
         .map_err(|_| "Không thiết lập được kết nối an toàn. Hãy mở lại Lumus.")?;
-    clients.insert(timeout, client.clone());
-    Ok(client)
+    Ok(CLIENT.get_or_init(|| client).clone().into())
 }
 pub(crate) fn account(info: &Value) -> Result<u64> {
     info["userid"]
@@ -880,5 +926,42 @@ mod performance_tests {
             .unwrap();
         assert_eq!(hoa.available_programs(Some(cnkthh)), vec![ENGLISH]);
         assert_eq!(FACULTIES[9].available_programs(None), vec![STANDARD]);
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn one_client_reuses_its_connection_and_unpacks_gzip() {
+    use std::io::{BufRead, BufReader, Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/", listener.local_addr().unwrap());
+    // One connection only: a second client would wait for another and time out.
+    std::thread::spawn(move || {
+        let (stream, _) = listener.accept().unwrap();
+        let mut reader = BufReader::new(stream);
+        for _ in 0..2 {
+            let mut asked = String::new();
+            while !asked.ends_with("\r\n\r\n") {
+                if reader.read_line(&mut asked).unwrap() == 0 {
+                    return;
+                }
+            }
+            assert!(asked.to_lowercase().contains("accept-encoding: gzip"));
+            let mut body = vec![];
+            flate2::read::GzEncoder::new(&b"unpacked"[..], flate2::Compression::fast())
+                .read_to_end(&mut body)
+                .unwrap();
+            let mut answer = format!(
+                "HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Length: {}\r\n\r\n",
+                body.len()
+            )
+            .into_bytes();
+            answer.extend(body);
+            reader.get_mut().write_all(&answer).unwrap();
+        }
+    });
+    for client in [client(), client_with_timeout(Duration::from_secs(5))] {
+        let response = client.unwrap().get(&url).send().unwrap();
+        assert_eq!(response.text().unwrap(), "unpacked");
     }
 }

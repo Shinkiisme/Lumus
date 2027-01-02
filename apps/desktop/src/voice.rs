@@ -37,6 +37,8 @@ pub fn ready() -> bool {
 pub fn download(progress: impl Fn(f32) -> bool) -> Res<()> {
     let client = reqwest::blocking::Client::builder()
         .https_only(true)
+        // The parts are .gz files, unpacked below: a server must not unpack them on the way.
+        .no_gzip()
         .connect_timeout(Duration::from_secs(15))
         .timeout(Duration::from_secs(900))
         .build()
